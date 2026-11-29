@@ -1,0 +1,59 @@
+<h1>github-markdown-css</h1>
+<blockquote>
+<p>The minimal amount of CSS to replicate the GitHub Markdown style</p>
+</blockquote>
+<p><strong>The CSS is generated. Contributions should go to <a href="https://github.com/sindresorhus/generate-github-markdown-css">this repo</a>.</strong></p>
+<p><a href="http://sindresorhus.com/github-markdown-css" rel="nofollow"><img src="https://cloud.githubusercontent.com/assets/170270/5219062/f22a978c-7685-11e4-8316-af25b6c89bc0.png" width="300" style="max-width: 100%;"></a></p>
+<h2><a href="https://sindresorhus.com/github-markdown-css" rel="nofollow">Demo</a></h2>
+<h2>Install</h2>
+<p>Download <a href="https://raw.githubusercontent.com/sindresorhus/github-markdown-css/gh-pages/github-markdown.css" rel="nofollow">manually</a>, from <a href="https://cdnjs.com/libraries/github-markdown-css" rel="nofollow">CDNJS</a>, or with npm:</p>
+<div class="highlight highlight-source-shell"><pre class="notranslate">npm install github-markdown-css</pre></div>
+<h2>Usage</h2>
+<p>Import the <code class="notranslate">github-markdown.css</code> file and add a <code class="notranslate">markdown-body</code> class to the container of your rendered Markdown and set a width for it. GitHub uses <code class="notranslate">980px</code> width and <code class="notranslate">45px</code> padding, and <code class="notranslate">15px</code> padding for mobile.</p>
+<div class="highlight highlight-text-html-basic"><pre class="notranslate"><span class="pl-kos">&lt;</span><span class="pl-ent">meta</span> <span class="pl-c1">name</span>="<span class="pl-s">viewport</span>" <span class="pl-c1">content</span>="<span class="pl-s">width=device-width, initial-scale=1</span>"<span class="pl-kos">&gt;</span>
+<span class="pl-kos">&lt;</span><span class="pl-ent">link</span> <span class="pl-c1">rel</span>="<span class="pl-s">stylesheet</span>" <span class="pl-c1">href</span>="<span class="pl-s">github-markdown.css</span>"<span class="pl-kos">&gt;</span>
+<span class="pl-kos">&lt;</span><span class="pl-ent">style</span><span class="pl-kos">&gt;</span>
+	<span class="pl-kos">.</span><span class="pl-c1">markdown-body</span> <span class="pl-kos">{</span>
+		<span class="pl-c1">box-sizing</span><span class="pl-kos">:</span> border-box<span class="pl-kos">;</span>
+		<span class="pl-c1">min-width</span><span class="pl-kos">:</span> <span class="pl-c1">200<span class="pl-smi">px</span></span><span class="pl-kos">;</span>
+		<span class="pl-c1">max-width</span><span class="pl-kos">:</span> <span class="pl-c1">980<span class="pl-smi">px</span></span><span class="pl-kos">;</span>
+		<span class="pl-c1">margin</span><span class="pl-kos">:</span> <span class="pl-c1">0</span> auto<span class="pl-kos">;</span>
+		<span class="pl-c1">padding</span><span class="pl-kos">:</span> <span class="pl-c1">45<span class="pl-smi">px</span></span><span class="pl-kos">;</span>
+	<span class="pl-kos">}</span>
+
+	<span class="pl-k">@media</span> <span class="pl-kos">(</span><span class="pl-c1">max-width</span><span class="pl-kos">:</span> <span class="pl-c1">767<span class="pl-smi">px</span></span><span class="pl-kos">)</span> <span class="pl-kos">{</span>
+		<span class="pl-kos">.</span><span class="pl-c1">markdown-body</span> <span class="pl-kos">{</span>
+			<span class="pl-c1">padding</span><span class="pl-kos">:</span> <span class="pl-c1">15<span class="pl-smi">px</span></span><span class="pl-kos">;</span>
+		<span class="pl-kos">}</span>
+	<span class="pl-kos">}</span>
+
+	<span class="pl-k">@media</span> <span class="pl-kos">(</span><span class="pl-c1">prefers-color-scheme</span><span class="pl-kos">:</span> dark<span class="pl-kos">)</span> <span class="pl-kos">{</span>
+		<span class="pl-ent">body</span> <span class="pl-kos">{</span>
+			<span class="pl-c1">background-color</span><span class="pl-kos">:</span> <span class="pl-pds"><span class="pl-kos">#</span>0d1117</span><span class="pl-kos">;</span>
+		<span class="pl-kos">}</span>
+	<span class="pl-kos">}</span>
+<span class="pl-kos">&lt;/</span><span class="pl-ent">style</span><span class="pl-kos">&gt;</span>
+<span class="pl-kos">&lt;</span><span class="pl-ent">article</span> <span class="pl-c1">class</span>="<span class="pl-s">markdown-body</span>"<span class="pl-kos">&gt;</span>
+	<span class="pl-kos">&lt;</span><span class="pl-ent">h1</span><span class="pl-kos">&gt;</span>Unicorns<span class="pl-kos">&lt;/</span><span class="pl-ent">h1</span><span class="pl-kos">&gt;</span>
+	<span class="pl-kos">&lt;</span><span class="pl-ent">p</span><span class="pl-kos">&gt;</span>All the things<span class="pl-kos">&lt;/</span><span class="pl-ent">p</span><span class="pl-kos">&gt;</span>
+<span class="pl-kos">&lt;/</span><span class="pl-ent">article</span><span class="pl-kos">&gt;</span></pre></div>
+<p>You can use <a href="https://docs.github.com/en/free-pro-team@latest/rest/reference/markdown">GitHub's <code class="notranslate">/markdown</code> API</a> to turn Markdown into the HTML that GitHub generates, which works well with the CSS in this repo. Other Markdown parsers will mostly work with these styles too. To mimic how GitHub highlights code, you can use <a href="https://github.com/wooorm/starry-night"><code class="notranslate">starry-night</code></a> with your Markdown parser of choice.</p>
+<p>There are 7 themes provided in this package:</p>
+<ul>
+<li><strong>github-markdown.css</strong>: (default) Automatically switches between light and dark through <a href="https://developer.mozilla.org/docs/Web/CSS/@media/prefers-color-scheme" rel="nofollow"><code class="notranslate">@media (prefers-color-scheme)</code></a>.</li>
+<li><strong>github-markdown-light.css</strong>: Light-only.</li>
+<li><strong>github-markdown-dark.css</strong>: Dark-only.</li>
+<li><strong>github-markdown-dark-dimmed.css</strong>: Dark dimmed.</li>
+<li><strong>github-markdown-dark-high-contrast.css</strong>: Dark high contrast.</li>
+<li><strong>github-markdown-dark-colorblind.css</strong>: Dark Protanopia &amp; Deuteranopia.</li>
+<li><strong>github-markdown-light-colorblind.css</strong>: Light Protanopia &amp; Deuteranopia.</li>
+</ul>
+<h2>How</h2>
+<p>See <a href="https://github.com/sindresorhus/generate-github-markdown-css"><code class="notranslate">generate-github-markdown-css</code></a> for how it's generated and ability to generate your own.</p>
+<h2>Troubleshooting</h2>
+<p>If you encounter styling issues, like tables in dark mode rendering their fonts in black, the browser might uses <a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Quirks_Mode_and_Standards_Mode" rel="nofollow">quirks mode</a> by accident.</p>
+<p>To avoid quirks mode, always include a doctype at the top of your page.</p>
+<div class="highlight highlight-text-html-basic"><pre class="notranslate"><span class="pl-c1">&lt;!doctype html<span class="pl-kos">&gt;</span></span>
+<span class="pl-kos">&lt;</span><span class="pl-ent">html</span> <span class="pl-c1">lang</span>="<span class="pl-s">en</span>"<span class="pl-kos">&gt;</span><span class="pl-kos">&lt;</span><span class="pl-ent">head</span><span class="pl-kos">&gt;</span><span class="pl-kos">&lt;/</span><span class="pl-ent">head</span><span class="pl-kos">&gt;</span><span class="pl-kos">&lt;</span><span class="pl-ent">body</span><span class="pl-kos">&gt;</span><span class="pl-kos">&lt;/</span><span class="pl-ent">body</span><span class="pl-kos">&gt;</span><span class="pl-kos">&lt;/</span><span class="pl-ent">html</span><span class="pl-kos">&gt;</span></pre></div>
+<h2>Dev</h2>
+<p>Run <code class="notranslate">npm run make</code> to update the CSS.</p>

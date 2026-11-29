@@ -1,0 +1,624 @@
+// Proofsheet page runtime. Loaded as a module from mdv-asset://bundle/web/runtime.js.
+// Enhances the sanitized document (syntax highlighting now; Mermaid and math in
+// phase 4) and then tells Swift it is done via the `proofsheet` message handler.
+// Document HTML never contains script; this file is the only code on the page.
+
+const ASSETS = 'mdv-asset://bundle/'
+const handler = window.webkit?.messageHandlers?.proofsheet
+const post = (message) => { try { handler?.postMessage(message) } catch (_) { /* host gone */ } }
+const features = new Set((document.body.dataset.features || '').split(' ').filter(Boolean))
+
+// Anything the page tries to load that the content security policy blocks is reported
+// (images blocked by the remote-images setting are expected; anything else is a bug).
+document.addEventListener('securitypolicyviolation', (event) => {
+  post({ type: 'cspViolation', directive: event.effectiveDirective, uri: event.blockedURI })
+})
+
+/** Client-side highlighting with Shiki, GitHub light/dark themes, JS regex engine (no WASM). */
+async function highlightCode() {
+  const blocks = [...document.querySelectorAll('.markdown-body div.highlight > pre')]
+    .filter((pre) => !pre.parentElement.classList.contains('highlight-source-mermaid'))
+  if (blocks.length === 0) return 0
+
+  const [shiki, { default: scopes }] = await Promise.all([
+    import(ASSETS + 'vendor/shiki/shiki.js'),
+    import(ASSETS + 'vendor/linguist/shiki-scopes.js'),
+  ])
+  const [light, dark] = await Promise.all([shiki.themes.light(), shiki.themes.dark()])
+  const highlighter = await shiki.createHighlighterCore({
+    themes: [light.default, dark.default],
+    langs: [],
+    engine: shiki.createJavaScriptRegexEngine(),
+  })
+  const themes = { light: light.default.name, dark: dark.default.name }
+
+  let count = 0
+  for (const pre of blocks) {
+    const cls = [...pre.parentElement.classList].find((c) => c.startsWith('highlight-'))
+    const lang = cls && scopes[cls.slice('highlight-'.length)]
+    if (!lang) continue
+    try {
+      if (!highlighter.getLoadedLanguages().includes(lang)) {
+        const loader = shiki.bundledLanguages[lang]
+        if (!loader) continue
+        await highlighter.loadLanguage(loader)
+      }
+      const { tokens } = highlighter.codeToTokens(pre.textContent, { lang, themes, defaultColor: false })
+      const fragment = document.createDocumentFragment()
+      tokens.forEach((line, index) => {
+        if (index > 0) fragment.append('\n')
+        for (const token of line) {
+          const span = document.createElement('span')
+          span.textContent = token.content
+          for (const [key, value] of Object.entries(token.htmlStyle ?? {})) span.style.setProperty(key, value)
+          fragment.append(span)
+        }
+      })
+      pre.replaceChildren(fragment)
+      pre.classList.add('shiki')
+      count += 1
+    } catch (error) {
+      post({ type: 'log', level: 'error', message: `highlight ${lang}: ${error}` })
+    }
+  }
+  return count
+}
+
+/** #anchor links scroll in place (ids carry GitHub's user-content- prefix); others go to the host. */
+function wireLinks() {
+  document.addEventListener('click', (event) => {
+    const link = event.target.closest?.('a[href]')
+    if (!link || event.defaultPrevented || event.button !== 0) return
+    const href = link.getAttribute('href')
+    event.preventDefault()
+    if (href.startsWith('#')) {
+      const id = decodeURIComponent(href.slice(1))
+      const target = document.getElementById('user-content-' + id) || document.getElementById(id) ||
+        document.getElementsByName('user-content-' + id)[0]
+      if (target) {
+        const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+        target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
+      }
+      return
+    }
+    post({ type: 'link', href: link.href, modifiers: { command: event.metaKey, option: event.altKey, shift: event.shiftKey } })
+  })
+}
+
+/** GitHub-only emoji that can't load (remote images off) become a labeled chip, not a broken image. */
+function emojiChip(img) {
+  const chip = document.createElement('span')
+  chip.className = 'ps-emoji-chip'
+  chip.textContent = img.getAttribute('alt') || ''
+  chip.title = 'GitHub emoji — shown as an image on github.com. Allow remote images to load it.'
+  img.replaceWith(chip)
+}
+
+/** Unloadable images (sandbox, remote images off, missing file) become a quiet placeholder with the alt text. */
+function placeholder(img) {
+  if (img.dataset.placeholder) return
+  img.dataset.placeholder = '1'
+  if (img.classList.contains('emoji')) { emojiChip(img); return }
+  post({ type: 'log', message: `image placeholder: ${img.getAttribute('src') || '(no src)'}` })
+  const box = document.createElement('span')
+  box.className = 'ps-image-placeholder'
+  box.setAttribute('role', 'img')
+  const alt = img.getAttribute('alt') || ''
+  box.setAttribute('aria-label', alt || 'Image')
+  box.textContent = alt || 'Image'
+  box.title = img.currentSrc || img.getAttribute('src') || ''
+  img.replaceWith(box)
+}
+
+function wireImages() {
+  const scan = () => {
+    for (const img of [...document.images]) {
+      if (!img.getAttribute('src') || (img.complete && img.naturalWidth === 0)) placeholder(img)
+    }
+  }
+  for (const img of document.images) img.addEventListener('error', () => placeholder(img), { once: true })
+  // Images blocked by the content security policy (remote images off) may not fire 'error'.
+  document.addEventListener('securitypolicyviolation', (event) => {
+    for (const img of [...document.images]) if (img.src === event.blockedURI) placeholder(img)
+  })
+  window.addEventListener('load', scan, { once: true })
+  scan()
+}
+
+// ---------------------------------------------------------------------------
+// Mermaid (spec §5): diagrams in document order, strict security, light/dark theme,
+// per-diagram timeout, inline error box + original source on failure.
+
+const MERMAID_TIMEOUT = 5000
+let mermaidModule = null
+let mermaidRun = 0
+
+function withTimeout(promise, ms, label) {
+  let timer
+  return Promise.race([
+    promise.finally(() => clearTimeout(timer)),
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms / 1000} s`)), ms) }),
+  ])
+}
+
+function mermaidSources() {
+  return [...document.querySelectorAll('.markdown-body div.highlight-source-mermaid')]
+}
+
+function diagramLabel(svg, source) {
+  const title = svg.querySelector('title')?.textContent?.trim()
+  const desc = svg.querySelector('desc')?.textContent?.trim()
+  if (title) return desc ? `${title}. ${desc}` : title
+  const type = (source.trim().split(/\s/)[0] || 'diagram').replace(/-beta$/, '')
+  const names = { graph: 'flowchart', flowchart: 'flowchart', sequenceDiagram: 'sequence', classDiagram: 'class', stateDiagram: 'state', 'stateDiagram-v2': 'state',
+    erDiagram: 'entity relationship', gantt: 'Gantt', pie: 'pie chart', journey: 'user journey', gitGraph: 'Git graph', mindmap: 'mind map',
+    timeline: 'timeline', quadrantChart: 'quadrant chart', sankey: 'Sankey', xychart: 'XY chart', block: 'block', architecture: 'architecture', kanban: 'Kanban' }
+  return `Mermaid ${names[type] ?? type} diagram`
+}
+
+async function renderMermaid() {
+  const blocks = mermaidSources()
+  if (blocks.length === 0) return { rendered: 0, failed: 0 }
+  mermaidModule ??= (await import(ASSETS + 'vendor/mermaid/mermaid.esm.min.mjs')).default
+  const mermaid = mermaidModule
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches
+  mermaid.initialize({
+    startOnLoad: false,
+    securityLevel: 'strict',
+    theme: dark ? 'dark' : 'default',
+    fontFamily: '-apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif',
+    flowchart: { htmlLabels: true },
+    suppressErrorRendering: true,
+  })
+  const run = ++mermaidRun
+  let rendered = 0
+  let failed = 0
+  for (const [index, block] of blocks.entries()) {
+    const source = block.dataset.mermaidSource ?? block.querySelector('pre').textContent
+    block.dataset.mermaidSource = source
+    let figure = block.nextElementSibling
+    if (!figure?.classList.contains('ps-mermaid')) {
+      figure = document.createElement('div')
+      figure.className = 'ps-mermaid'
+      block.after(figure)
+    }
+    try {
+      const { svg } = await withTimeout(mermaid.render(`ps-mermaid-${run}-${index}`, source), MERMAID_TIMEOUT, 'Diagram')
+      if (run !== mermaidRun) return { rendered, failed } // superseded by an appearance change
+      figure.innerHTML = svg // Mermaid output, sanitized by Mermaid (securityLevel: strict)
+      const element = figure.querySelector('svg')
+      element?.setAttribute('role', 'img')
+      element?.setAttribute('aria-label', diagramLabel(element, source))
+      figure.classList.remove('ps-mermaid-error')
+      block.hidden = true
+      rendered += 1
+    } catch (error) {
+      document.getElementById(`ps-mermaid-${run}-${index}`)?.remove()
+      document.getElementById(`dps-mermaid-${run}-${index}`)?.remove()
+      const box = document.createElement('div')
+      box.className = 'ps-mermaid-error-box'
+      box.setAttribute('role', 'note')
+      const title = document.createElement('strong')
+      title.textContent = 'Unable to render Mermaid diagram'
+      const detail = document.createElement('pre')
+      detail.textContent = String(error?.message ?? error).trim()
+      box.append(title, detail)
+      figure.replaceChildren(box)
+      figure.classList.add('ps-mermaid-error')
+      block.hidden = false // show the original source below the error
+      figure.after(block)
+      failed += 1
+    }
+  }
+  return { rendered, failed }
+}
+
+// ---------------------------------------------------------------------------
+// Math (spec §4): MathJax 4, TeX → SVG, assistive MathML for VoiceOver; no menu,
+// no speech worker, no network (fonts come from the bundle).
+
+let mathJaxReady = null
+
+function loadMathJax() {
+  mathJaxReady ??= new Promise((resolve, reject) => {
+    window.MathJax = {
+      loader: {
+        paths: { mathjax: ASSETS + 'vendor/mathjax', fonts: ASSETS + 'vendor/mathjax-fonts' },
+        // Load only what's needed: the combined tex-svg component also starts the speech
+        // engine in a blob: Worker, which the CSP (rightly) blocks and MathJax then waits on.
+        load: ['input/tex', 'output/svg', 'a11y/assistive-mml'],
+      },
+      startup: {
+        typeset: false,
+        ready() {
+          MathJax.startup.defaultReady()
+          MathJax.startup.promise.then(() => {
+            // tex2svg doesn't add MathJax's SVG stylesheet the way typeset() would; without it
+            // fraction bars and radicals are mispositioned.
+            document.head.append(MathJax.svgStylesheet())
+            resolve()
+          }, reject)
+        },
+      },
+      tex: {
+        packages: { '[-]': ['html', 'require'] }, // no \class/\style/\cssId, no runtime extension loading
+        // \href is part of MathJax's base TeX; math must never contain live links (trust: false).
+        macros: { href: ['{#2}', 2], url: ['{\\texttt{#1}}', 1] },
+        maxBuffer: 50 * 1024,
+      },
+      // Self-contained SVG per formula (no shared defs), which also keeps print/PDF output intact.
+      svg: { fontCache: 'local' },
+      options: {
+        enableMenu: false,
+        enableSpeech: false,
+        enableBraille: false,
+        enableExplorer: false,
+        enableEnrichment: false,
+        enableComplexity: false,
+        enableAssistiveMml: true,
+      },
+    }
+    const script = document.createElement('script')
+    script.src = ASSETS + 'vendor/mathjax/startup.js'
+    script.async = true
+    script.onerror = () => reject(new Error('MathJax failed to load'))
+    document.head.append(script)
+  })
+  return mathJaxReady
+}
+
+async function renderMath() {
+  const nodes = [...document.querySelectorAll('.markdown-body math-renderer')]
+  if (nodes.length === 0) return { rendered: 0, failed: 0 }
+  await withTimeout(loadMathJax(), 10000, 'MathJax')
+  let rendered = 0
+  let failed = 0
+  for (const node of nodes) {
+    const raw = node.dataset.tex ?? node.textContent
+    node.dataset.tex = raw
+    const display = node.classList.contains('js-display-math')
+    // Inline math arrives HTML-escaped a second time (as on GitHub); undo that before typesetting.
+    const unescape = (t) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
+    const source = display ? raw : unescape(raw)
+    const tex = source.startsWith('$$') && source.endsWith('$$') ? source.slice(2, -2) : source.startsWith('$') && source.endsWith('$') ? source.slice(1, -1) : source
+    try {
+      const output = await MathJax.tex2svgPromise(tex.trim(), { display })
+      const error = output.querySelector('[data-mjx-error], [data-mml-node="merror"], merror')
+      if (error) throw new Error(error.getAttribute('data-mjx-error') || error.textContent || 'TeX error')
+      node.replaceChildren(output)
+      node.classList.remove('ps-math-error')
+      rendered += 1
+    } catch (error) {
+      node.textContent = raw
+      node.classList.add('ps-math-error')
+      node.title = `Unable to render math: ${String(error?.message ?? error)}`
+      failed += 1
+    }
+  }
+  return { rendered, failed }
+}
+
+async function main() {
+  const started = performance.now()
+  wireLinks()
+  wireImages()
+  post({ type: 'contentLoaded' })
+  const run = async (enabled, task) => (enabled ? task() : null)
+  const [highlight, diagrams, math] = await Promise.allSettled([
+    run(features.has('highlighting'), highlightCode),
+    run(features.has('mermaid'), renderMermaid),
+    run(features.has('math'), renderMath),
+  ])
+  const errors = [highlight, diagrams, math].filter((r) => r.status === 'rejected').map((r) => String(r.reason))
+  const value = (r, fallback) => (r.status === 'fulfilled' && r.value != null ? r.value : fallback)
+  post({
+    type: 'renderComplete',
+    highlighted: value(highlight, 0),
+    diagrams: value(diagrams, { rendered: 0, failed: 0 }),
+    math: value(math, { rendered: 0, failed: 0 }),
+    errors,
+    elapsed: Math.round(performance.now() - started),
+  })
+
+  // Diagrams re-render when the appearance changes (Mermaid bakes colors into the SVG).
+  if (features.has('mermaid')) {
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { renderMermaid().catch(() => {}) })
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Host API (called by the viewer via evaluateJavaScript)
+
+const body = () => document.querySelector('.markdown-body')
+
+/** Headings that have file-view anchors, in document order. */
+function anchoredHeadings() {
+  return [...document.querySelectorAll('.markdown-body .markdown-heading')].map((wrapper) => {
+    const anchor = wrapper.querySelector('a.anchor')
+    const id = anchor?.getAttribute('href')?.slice(1) ?? ''
+    return { wrapper, id }
+  }).filter((h) => h.id)
+}
+
+/** The heading whose section is at the top of the viewport. */
+function currentSection() {
+  let current = null
+  for (const h of anchoredHeadings()) {
+    if (h.wrapper.getBoundingClientRect().top <= 8) current = h
+    else break
+  }
+  return current
+}
+
+let lastSection = undefined
+function reportSection() {
+  const id = currentSection()?.id ?? null
+  if (id !== lastSection) {
+    lastSection = id
+    post({ type: 'section', anchor: id })
+  }
+}
+
+let sectionScheduled = false
+window.addEventListener('scroll', () => {
+  if (sectionScheduled) return
+  sectionScheduled = true
+  requestAnimationFrame(() => { sectionScheduled = false; reportSection() })
+}, { passive: true })
+
+/** Link hover → status overlay in the host (like Safari's). */
+document.addEventListener('mouseover', (event) => {
+  const link = event.target.closest?.('a[href]')
+  post({ type: 'hover', href: link && !link.getAttribute('href').startsWith('#') ? link.href : (link ? link.getAttribute('href') : null) })
+})
+document.addEventListener('mouseleave', () => post({ type: 'hover', href: null }))
+
+/**
+ * WebKit ignores `break-after: avoid`, so headings could end a page. Simulate pagination of
+ * the top-level blocks (including blocks WebKit moves whole to the next page because they
+ * can't split) and force a page break before any heading that wouldn't have room for at
+ * least a few lines of the content that follows it.
+ */
+const forcedBreaks = new Set()
+
+function keepHeadingsWithContent(pageHeight) {
+  const root = body()
+  const children = [...root.children]
+  for (const child of children) child.style.breakBefore = ''
+  // Breaks found by measuring a real print pass (see PrintJob.keepHeadingsWithContent).
+  for (const h of anchoredHeadings()) if (forcedBreaks.has(h.id)) h.wrapper.style.breakBefore = 'page'
+  const unsplittable = (el) => el.matches('.ps-mermaid, .markdown-alert, blockquote, math-renderer.js-display-math, themed-picture') ||
+    el.matches('.highlight:has(pre.ps-keep), pre.ps-keep') || (el.matches('p') && el.querySelector('img') && el.textContent.trim() === '')
+  const origin = root.getBoundingClientRect().top
+  let shift = 0
+  for (const child of children) {
+    const rect = child.getBoundingClientRect()
+    if (rect.height === 0) continue
+    const top = rect.top - origin + shift
+    const pageEnd = (Math.floor(top / pageHeight) + 1) * pageHeight
+    if (child.matches('.markdown-heading')) {
+      const next = child.nextElementSibling
+      const nextHeight = next ? Math.min(next.getBoundingClientRect().height, 72) : 0
+      const needed = rect.height + nextHeight
+      if (top + needed > pageEnd && needed < pageHeight) {
+        child.style.breakBefore = 'page'
+        shift += pageEnd - top
+      }
+    } else if (top + rect.height > pageEnd) {
+      if (unsplittable(child) && rect.height <= pageHeight) {
+        shift += pageEnd - top // moved whole to the next page
+      } else {
+        // Splits at a line boundary, keeping at least 3 lines on each side (orphans/widows).
+        const lineHeight = parseFloat(getComputedStyle(child).lineHeight) || 24
+        const totalLines = Math.max(1, Math.round(rect.height / lineHeight))
+        let before = Math.floor((pageEnd - top) / lineHeight)
+        if (totalLines - before < 3) before = totalLines - 3
+        if (before < 3) before = 0
+        shift += pageEnd - (top + before * lineHeight)
+      }
+    }
+  }
+}
+
+// Find: CSS Custom Highlight API (no DOM mutation), matches may span inline elements.
+const find = { query: '', ranges: [], index: -1 }
+
+function textSegments() {
+  const walker = document.createTreeWalker(body(), NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) => {
+      const parent = node.parentElement
+      if (!parent || parent.closest('[hidden], script, style, .highlight-source-mermaid[hidden]')) return NodeFilter.FILTER_REJECT
+      if (parent.closest('mjx-assistive-mml')) return NodeFilter.FILTER_REJECT
+      return NodeFilter.FILTER_ACCEPT
+    },
+  })
+  const segments = []
+  let text = ''
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    segments.push({ node, start: text.length })
+    text += node.data
+  }
+  return { segments, text }
+}
+
+function rangeFor(segments, start, end) {
+  const locate = (offset) => {
+    let lo = 0, hi = segments.length - 1
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1
+      if (segments[mid].start <= offset) lo = mid; else hi = mid - 1
+    }
+    return { node: segments[lo].node, offset: offset - segments[lo].start }
+  }
+  const a = locate(start), b = locate(end - 1)
+  const range = document.createRange()
+  range.setStart(a.node, a.offset)
+  range.setEnd(b.node, b.offset + 1)
+  return range
+}
+
+function paintFind() {
+  if (!window.CSS?.highlights) return
+  const all = new Highlight(...find.ranges)
+  all.priority = 0
+  CSS.highlights.set('ps-find', all)
+  const current = find.ranges[find.index]
+  if (current) {
+    // Explicit priority: the current match always paints above the others.
+    const highlight = new Highlight(current)
+    highlight.priority = 1
+    CSS.highlights.set('ps-find-current', highlight)
+  }
+  else CSS.highlights.delete('ps-find-current')
+}
+
+function revealCurrent() {
+  const range = find.ranges[find.index]
+  if (!range) return
+  const rect = range.getBoundingClientRect()
+  if (rect.top < 60 || rect.bottom > innerHeight - 40) {
+    scrollBy({ top: rect.top - innerHeight / 3, behavior: 'auto' })
+  }
+}
+
+window.Proofsheet = {
+  ready: main(),
+
+  /** Searches (case-insensitively) and returns { count, index } (index is 1-based, 0 = none). */
+  find(query, direction = 'next', caseSensitive = false) {
+    if (query !== find.query) {
+      find.query = query
+      find.ranges = []
+      find.index = -1
+      if (query) {
+        const { segments, text } = textSegments()
+        const haystack = caseSensitive ? text : text.toLocaleLowerCase()
+        const needle = caseSensitive ? query : query.toLocaleLowerCase()
+        for (let i = haystack.indexOf(needle); i !== -1 && find.ranges.length < 10000; i = haystack.indexOf(needle, i + needle.length)) {
+          find.ranges.push(rangeFor(segments, i, i + needle.length))
+        }
+        // Start at the first match at or below the top of the viewport.
+        const first = find.ranges.findIndex((r) => r.getBoundingClientRect().bottom >= 0)
+        find.index = find.ranges.length ? (first === -1 ? 0 : first) : -1
+      }
+    } else if (find.ranges.length) {
+      const step = direction === 'previous' ? -1 : 1
+      find.index = (find.index + step + find.ranges.length) % find.ranges.length
+    }
+    paintFind()
+    revealCurrent()
+    return { count: find.ranges.length, index: find.index + 1 }
+  },
+
+  clearFind() {
+    find.query = ''
+    find.ranges = []
+    find.index = -1
+    CSS.highlights?.clear()
+  },
+
+  selectionText() {
+    return String(getSelection() ?? '')
+  },
+
+  /** Scroll position anchored to the nearest heading (for live reload). */
+  scrollAnchor() {
+    const section = currentSection()
+    if (!section) return { id: null, offset: scrollY }
+    return { id: section.id, offset: -section.wrapper.getBoundingClientRect().top }
+  },
+
+  restoreScrollAnchor(anchor) {
+    if (!anchor) return
+    const target = anchor.id && anchoredHeadings().find((h) => h.id === anchor.id)
+    if (target) scrollTo(0, target.wrapper.getBoundingClientRect().top + scrollY + anchor.offset)
+    else scrollTo(0, anchor.offset ?? 0)
+    reportSection()
+  },
+
+  scrollToAnchor(id, smooth = true) {
+    const target = anchoredHeadings().find((h) => h.id === id)
+    if (!target) return false
+    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+    target.wrapper.scrollIntoView({ behavior: smooth && !reduceMotion ? 'smooth' : 'auto', block: 'start' })
+    return true
+  },
+
+  currentSection() {
+    return currentSection()?.id ?? null
+  },
+
+  /** HTML of a heading's section: the heading up to the next heading of the same or higher level. */
+  sectionHTML(id) {
+    const target = anchoredHeadings().find((h) => h.id === id)
+    if (!target) return null
+    const level = Number(target.wrapper.querySelector('h1,h2,h3,h4,h5,h6')?.tagName.slice(1) ?? 6)
+    const parts = [target.wrapper.outerHTML]
+    for (let node = target.wrapper.nextElementSibling; node; node = node.nextElementSibling) {
+      const heading = node.matches('.markdown-heading') ? node.querySelector('h1,h2,h3,h4,h5,h6') : null
+      if (heading && Number(heading.tagName.slice(1)) <= level) break
+      parts.push(node.outerHTML)
+    }
+    return parts.join('\n')
+  },
+
+  /** HTML of the current selection (whole blocks are kept intact by the browser's cloneContents). */
+  selectionHTML() {
+    const selection = getSelection()
+    if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null
+    const container = document.createElement('div')
+    for (let i = 0; i < selection.rangeCount; i++) container.append(selection.getRangeAt(i).cloneContents())
+    return container.innerHTML
+  },
+
+  /**
+   * Called by the print renderer before printing: marks short code blocks as unsplittable,
+   * shrinks wide tables (down to 70%, then wraps cells), and reports anything that still
+   * doesn't fit the printable box.
+   */
+  preparePrint(options) {
+    const root = document.documentElement
+    root.classList.add('ps-print')
+    root.classList.toggle('ps-fit', !!options.fitToWidth)
+    root.classList.toggle('ps-no-backgrounds', !options.backgrounds)
+    root.style.setProperty('--ps-page-height', `${Math.floor(options.pageHeight * 0.95)}px`)
+    for (const pre of document.querySelectorAll('.markdown-body pre')) {
+      const lines = pre.textContent.split('\n').length
+      pre.classList.toggle('ps-keep', lines < 25)
+    }
+    const width = body().clientWidth
+    for (const table of document.querySelectorAll('.markdown-body table')) {
+      table.style.zoom = ''
+      table.classList.remove('ps-wrap')
+      const natural = table.scrollWidth
+      if (natural > width) {
+        const scale = width / natural
+        if (scale >= 0.7) table.style.zoom = String(scale)
+        else { table.style.zoom = '0.7'; table.classList.add('ps-wrap') }
+      }
+    }
+    keepHeadingsWithContent(options.pageHeight)
+    const tooTall = [...document.querySelectorAll('.markdown-body img, .markdown-body .ps-mermaid > svg')]
+      .filter((e) => e.getBoundingClientRect().height > options.pageHeight + 1).length
+    const tooWide = [...document.querySelectorAll('.markdown-body img, .markdown-body svg, .markdown-body table')]
+      .filter((e) => e.getBoundingClientRect().right > body().getBoundingClientRect().right + 2).length
+    return { tooTall, tooWide, height: document.documentElement.scrollHeight }
+  },
+
+  /** Forces page breaks before these headings (found stranded at a page bottom). */
+  forceBreaksBefore(ids) {
+    for (const id of ids) forcedBreaks.add(id)
+    for (const h of anchoredHeadings()) if (forcedBreaks.has(h.id)) h.wrapper.style.breakBefore = 'page'
+    return forcedBreaks.size
+  },
+
+  resetForcedBreaks() { forcedBreaks.clear() },
+
+  /** Heading anchors with their text, for the PDF outline. */
+  headingOutline() {
+    return anchoredHeadings().map((h) => {
+      const el = h.wrapper.querySelector('h1,h2,h3,h4,h5,h6')
+      return { id: h.id, level: Number(el.tagName.slice(1)), text: el.textContent.trim(), top: h.wrapper.getBoundingClientRect().top + scrollY }
+    })
+  },
+}

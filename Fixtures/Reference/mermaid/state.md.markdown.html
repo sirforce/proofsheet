@@ -1,0 +1,6 @@
+<div class="highlight highlight-source-mermaid"><pre><span class="pl-k">stateDiagram-v2</span>
+    <span class="pl-c1">[*]</span> <span class="pl-k">--&gt;</span> <span class="pl-v">Idle</span>
+    <span class="pl-v">Idle</span> <span class="pl-k">--&gt;</span> <span class="pl-v">Loading</span> <span class="pl-k">:</span> <span class="pl-s">open file</span>
+    <span class="pl-v">Loading</span> <span class="pl-k">--&gt;</span> <span class="pl-v">Rendered</span> <span class="pl-k">:</span> <span class="pl-s">renderComplete</span>
+    <span class="pl-v">Loading</span> <span class="pl-k">--&gt;</span> <span class="pl-v">Failed</span> <span class="pl-k">:</span> <span class="pl-s">timeout</span>
+    <span class="pl-v">Rendered</span> <span class="pl-k">--&gt;</span> <span class="pl-c1">[*]</span></pre></div>

@@ -1,0 +1,1317 @@
+<div class="markdown-heading"><h2 class="heading-element">ripgrep (rg)</h2><a id="user-content-ripgrep-rg" class="anchor" aria-label="Permalink: ripgrep (rg)" href="#ripgrep-rg"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>ripgrep is a line-oriented search tool that recursively searches the current
+directory for a regex pattern. By default, ripgrep will respect gitignore rules
+and automatically skip hidden files/directories and binary files. (To disable
+all automatic filtering by default, use <code>rg -uuu</code>.) ripgrep has first class
+support on Windows, macOS and Linux, with binary downloads available for <a href="https://github.com/BurntSushi/ripgrep/releases">every
+release</a>. ripgrep is similar to
+other popular search tools like The Silver Searcher, ack and grep.</p>
+<p><a href="https://github.com/BurntSushi/ripgrep/actions"><img src="https://github.com/BurntSushi/ripgrep/workflows/ci/badge.svg" alt="Build status" style="max-width: 100%;"></a>
+<a href="https://crates.io/crates/ripgrep" rel="nofollow"><img src="https://camo.githubusercontent.com/2fd0b64db5dfee9c0215772ce7c72fc7ea163209b3c0ceae9614947409bb578f/68747470733a2f2f696d672e736869656c64732e696f2f6372617465732f762f726970677265702e737667" alt="Crates.io" data-canonical-src="https://img.shields.io/crates/v/ripgrep.svg" style="max-width: 100%;"></a>
+<a href="https://repology.org/project/ripgrep/badges" rel="nofollow"><img src="https://camo.githubusercontent.com/b46d56393c0e4c7df2831208a8272621178b9798084cd7cbba5aac5f5ef6436e/68747470733a2f2f7265706f6c6f67792e6f72672f62616467652f74696e792d7265706f732f726970677265702e737667" alt="Packaging status" data-canonical-src="https://repology.org/badge/tiny-repos/ripgrep.svg" style="max-width: 100%;"></a></p>
+<p>Dual-licensed under MIT or the <a href="https://unlicense.org" rel="nofollow">UNLICENSE</a>.</p>
+<div class="markdown-heading"><h3 class="heading-element">CHANGELOG</h3><a id="user-content-changelog" class="anchor" aria-label="Permalink: CHANGELOG" href="#changelog"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Please see the <a href="CHANGELOG.md">CHANGELOG</a> for a release history.</p>
+<div class="markdown-heading"><h3 class="heading-element">Documentation quick links</h3><a id="user-content-documentation-quick-links" class="anchor" aria-label="Permalink: Documentation quick links" href="#documentation-quick-links"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<ul>
+<li><a href="#installation">Installation</a></li>
+<li><a href="GUIDE.md">User Guide</a></li>
+<li><a href="FAQ.md">Frequently Asked Questions</a></li>
+<li><a href="https://docs.rs/regex/1/regex/#syntax" rel="nofollow">Regex syntax</a></li>
+<li><a href="GUIDE.md#configuration-file">Configuration files</a></li>
+<li><a href="FAQ.md#complete">Shell completions</a></li>
+<li><a href="#building">Building</a></li>
+<li><a href="#translations">Translations</a></li>
+</ul>
+<div class="markdown-heading"><h3 class="heading-element">Screenshot of search results</h3><a id="user-content-screenshot-of-search-results" class="anchor" aria-label="Permalink: Screenshot of search results" href="#screenshot-of-search-results"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p><a href="https://burntsushi.net/stuff/ripgrep1.png" rel="nofollow"><img src="https://camo.githubusercontent.com/3a6ad99ebc3deeb40cc91f846d3a25b47637908bead856aac07291582b871782/68747470733a2f2f6275726e7473757368692e6e65742f73747566662f72697067726570312e706e67" alt="A screenshot of a sample search with ripgrep" data-canonical-src="https://burntsushi.net/stuff/ripgrep1.png" style="max-width: 100%;"></a></p>
+<div class="markdown-heading"><h3 class="heading-element">Quick examples comparing tools</h3><a id="user-content-quick-examples-comparing-tools" class="anchor" aria-label="Permalink: Quick examples comparing tools" href="#quick-examples-comparing-tools"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>This example searches the entire
+<a href="https://github.com/BurntSushi/linux">Linux kernel source tree</a>
+(after running <code>make defconfig &amp;&amp; make -j8</code>) for <code>[A-Z]+_SUSPEND</code>, where
+all matches must be words. Timings were collected on a system with an Intel
+i9-12900K 5.2 GHz.</p>
+<p>Please remember that a single benchmark is never enough! See my
+<a href="https://blog.burntsushi.net/ripgrep/" rel="nofollow">blog post on ripgrep</a>
+for a very detailed comparison with more benchmarks and analysis.</p>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Command</th>
+<th>Line count</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ripgrep (Unicode)</td>
+<td><code>rg -n -w '[A-Z]+_SUSPEND'</code></td>
+<td>536</td>
+<td>
+<strong>0.082s</strong> (1.00x)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/p-ranav/hypergrep">hypergrep</a></td>
+<td><code>hgrep -n -w '[A-Z]+_SUSPEND'</code></td>
+<td>536</td>
+<td>0.167s (2.04x)</td>
+</tr>
+<tr>
+<td><a href="https://www.kernel.org/pub/software/scm/git/docs/git-grep.html" rel="nofollow">git grep</a></td>
+<td><code>git grep -P -n -w '[A-Z]+_SUSPEND'</code></td>
+<td>536</td>
+<td>0.273s (3.34x)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/ggreer/the_silver_searcher">The Silver Searcher</a></td>
+<td><code>ag -w '[A-Z]+_SUSPEND'</code></td>
+<td>534</td>
+<td>0.443s (5.43x)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/Genivia/ugrep">ugrep</a></td>
+<td><code>ugrep -r --ignore-files --no-hidden -I -w '[A-Z]+_SUSPEND'</code></td>
+<td>536</td>
+<td>0.639s (7.82x)</td>
+</tr>
+<tr>
+<td><a href="https://www.kernel.org/pub/software/scm/git/docs/git-grep.html" rel="nofollow">git grep</a></td>
+<td><code>LC_ALL=C git grep -E -n -w '[A-Z]+_SUSPEND'</code></td>
+<td>536</td>
+<td>0.727s (8.91x)</td>
+</tr>
+<tr>
+<td><a href="https://www.kernel.org/pub/software/scm/git/docs/git-grep.html" rel="nofollow">git grep (Unicode)</a></td>
+<td><code>LC_ALL=en_US.UTF-8 git grep -E -n -w '[A-Z]+_SUSPEND'</code></td>
+<td>536</td>
+<td>2.670s (32.70x)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/beyondgrep/ack3">ack</a></td>
+<td><code>ack -w '[A-Z]+_SUSPEND'</code></td>
+<td>2677</td>
+<td>2.935s (35.94x)</td>
+</tr>
+</tbody>
+</table>
+<p>Here's another benchmark on the same corpus as above that disregards gitignore
+files and searches with a whitelist instead. The corpus is the same as in the
+previous benchmark, and the flags passed to each command ensure that they are
+doing equivalent work:</p>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Command</th>
+<th>Line count</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ripgrep</td>
+<td><code>rg -uuu -tc -n -w '[A-Z]+_SUSPEND'</code></td>
+<td>447</td>
+<td>
+<strong>0.063s</strong> (1.00x)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/Genivia/ugrep">ugrep</a></td>
+<td><code>ugrep -r -n --include='*.c' --include='*.h' -w '[A-Z]+_SUSPEND'</code></td>
+<td>447</td>
+<td>0.607s (9.62x)</td>
+</tr>
+<tr>
+<td><a href="https://www.gnu.org/software/grep/" rel="nofollow">GNU grep</a></td>
+<td><code>grep -E -r -n --include='*.c' --include='*.h' -w '[A-Z]+_SUSPEND'</code></td>
+<td>447</td>
+<td>0.674s (10.69x)</td>
+</tr>
+</tbody>
+</table>
+<p>Now we'll move to searching on single large file. Here is a straight-up
+comparison between ripgrep, ugrep and GNU grep on a file cached in memory
+(~13GB, <a href="https://object.pouta.csc.fi/OPUS-OpenSubtitles/v2018/mono/en.txt.gz" rel="nofollow"><code>OpenSubtitles.raw.en.gz</code></a>, decompressed):</p>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Command</th>
+<th>Line count</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ripgrep (Unicode)</td>
+<td><code>rg -w 'Sherlock [A-Z]\w+'</code></td>
+<td>7882</td>
+<td>
+<strong>1.042s</strong> (1.00x)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/Genivia/ugrep">ugrep</a></td>
+<td><code>ugrep -w 'Sherlock [A-Z]\w+'</code></td>
+<td>7882</td>
+<td>1.339s (1.28x)</td>
+</tr>
+<tr>
+<td><a href="https://www.gnu.org/software/grep/" rel="nofollow">GNU grep (Unicode)</a></td>
+<td><code>LC_ALL=en_US.UTF-8 egrep -w 'Sherlock [A-Z]\w+'</code></td>
+<td>7882</td>
+<td>6.577s (6.31x)</td>
+</tr>
+</tbody>
+</table>
+<p>In the above benchmark, passing the <code>-n</code> flag (for showing line numbers)
+increases the times to <code>1.664s</code> for ripgrep and <code>9.484s</code> for GNU grep. ugrep
+times are unaffected by the presence or absence of <code>-n</code>.</p>
+<p>Beware of performance cliffs though:</p>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Command</th>
+<th>Line count</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ripgrep (Unicode)</td>
+<td><code>rg -w '[A-Z]\w+ Sherlock [A-Z]\w+'</code></td>
+<td>485</td>
+<td>
+<strong>1.053s</strong> (1.00x)</td>
+</tr>
+<tr>
+<td><a href="https://www.gnu.org/software/grep/" rel="nofollow">GNU grep (Unicode)</a></td>
+<td><code>LC_ALL=en_US.UTF-8 grep -E -w '[A-Z]\w+ Sherlock [A-Z]\w+'</code></td>
+<td>485</td>
+<td>6.234s (5.92x)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/Genivia/ugrep">ugrep</a></td>
+<td><code>ugrep -w '[A-Z]\w+ Sherlock [A-Z]\w+'</code></td>
+<td>485</td>
+<td>28.973s (27.51x)</td>
+</tr>
+</tbody>
+</table>
+<p>And performance can drop precipitously across the board when searching big
+files for patterns without any opportunities for literal optimizations:</p>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Command</th>
+<th>Line count</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ripgrep</td>
+<td><code>rg '[A-Za-z]{30}'</code></td>
+<td>6749</td>
+<td>
+<strong>15.569s</strong> (1.00x)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/Genivia/ugrep">ugrep</a></td>
+<td><code>ugrep -E '[A-Za-z]{30}'</code></td>
+<td>6749</td>
+<td>21.857s (1.40x)</td>
+</tr>
+<tr>
+<td><a href="https://www.gnu.org/software/grep/" rel="nofollow">GNU grep</a></td>
+<td><code>LC_ALL=C grep -E '[A-Za-z]{30}'</code></td>
+<td>6749</td>
+<td>32.409s (2.08x)</td>
+</tr>
+<tr>
+<td><a href="https://www.gnu.org/software/grep/" rel="nofollow">GNU grep (Unicode)</a></td>
+<td><code>LC_ALL=en_US.UTF-8 grep -E '[A-Za-z]{30}'</code></td>
+<td>6795</td>
+<td>8m30s (32.74x)</td>
+</tr>
+</tbody>
+</table>
+<p>Finally, high match counts also tend to both tank performance and smooth
+out the differences between tools (because performance is dominated by how
+quickly one can handle a match and not the algorithm used to detect the match,
+generally speaking):</p>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Command</th>
+<th>Line count</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ripgrep</td>
+<td><code>rg the</code></td>
+<td>83499915</td>
+<td>
+<strong>6.948s</strong> (1.00x)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/Genivia/ugrep">ugrep</a></td>
+<td><code>ugrep the</code></td>
+<td>83499915</td>
+<td>11.721s (1.69x)</td>
+</tr>
+<tr>
+<td><a href="https://www.gnu.org/software/grep/" rel="nofollow">GNU grep</a></td>
+<td><code>LC_ALL=C grep the</code></td>
+<td>83499915</td>
+<td>15.217s (2.19x)</td>
+</tr>
+</tbody>
+</table>
+<div class="markdown-heading"><h3 class="heading-element">Why should I use ripgrep?</h3><a id="user-content-why-should-i-use-ripgrep" class="anchor" aria-label="Permalink: Why should I use ripgrep?" href="#why-should-i-use-ripgrep"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<ul>
+<li>It can replace many use cases served by other search tools
+because it contains most of their features and is generally faster. (See
+<a href="FAQ.md#posix4ever">the FAQ</a> for more details on whether ripgrep can truly
+replace grep.)</li>
+<li>Like other tools specialized to code search, ripgrep defaults to
+<a href="GUIDE.md#recursive-search">recursive search</a> and does <a href="GUIDE.md#automatic-filtering">automatic
+filtering</a>. Namely, ripgrep won't search files
+ignored by your <code>.gitignore</code>/<code>.ignore</code>/<code>.rgignore</code> files, it won't search
+hidden files and it won't search binary files. Automatic filtering can be
+disabled with <code>rg -uuu</code>.</li>
+<li>ripgrep can <a href="GUIDE.md#manual-filtering-file-types">search specific types of files</a>.
+For example, <code>rg -tpy foo</code> limits your search to Python files and <code>rg -Tjs foo</code> excludes JavaScript files from your search. ripgrep can be taught about
+new file types with custom matching rules.</li>
+<li>ripgrep supports many features found in <code>grep</code>, such as showing the context
+of search results, searching multiple patterns, highlighting matches with
+color and full Unicode support. Unlike GNU grep, ripgrep stays fast while
+supporting Unicode (which is always on).</li>
+<li>ripgrep has optional support for switching its regex engine to use PCRE2.
+Among other things, this makes it possible to use look-around and
+backreferences in your patterns, which are not supported in ripgrep's default
+regex engine. PCRE2 support can be enabled with <code>-P/--pcre2</code> (use PCRE2
+always) or <code>--auto-hybrid-regex</code> (use PCRE2 only if needed). An alternative
+syntax is provided via the <code>--engine (default|pcre2|auto)</code> option.</li>
+<li>ripgrep has <a href="GUIDE.md#replacements">rudimentary support for replacements</a>,
+which permit rewriting output based on what was matched.</li>
+<li>ripgrep supports <a href="GUIDE.md#file-encoding">searching files in text encodings</a>
+other than UTF-8, such as UTF-16, latin-1, GBK, EUC-JP, Shift_JIS and more.
+(Some support for automatically detecting UTF-16 is provided. Other text
+encodings must be specifically specified with the <code>-E/--encoding</code> flag.)</li>
+<li>ripgrep supports searching files compressed in a common format (brotli,
+bzip2, gzip, lz4, lzma, xz, or zstandard) with the <code>-z/--search-zip</code> flag.</li>
+<li>ripgrep supports
+<a href="GUIDE.md#preprocessor">arbitrary input preprocessing filters</a>
+which could be PDF text extraction, less supported decompression, decrypting,
+automatic encoding detection and so on.</li>
+<li>ripgrep can be configured via a
+<a href="GUIDE.md#configuration-file">configuration file</a>.</li>
+</ul>
+<p>In other words, use ripgrep if you like speed, filtering by default, fewer
+bugs and Unicode support.</p>
+<div class="markdown-heading"><h3 class="heading-element">Why shouldn't I use ripgrep?</h3><a id="user-content-why-shouldnt-i-use-ripgrep" class="anchor" aria-label="Permalink: Why shouldn't I use ripgrep?" href="#why-shouldnt-i-use-ripgrep"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Despite initially not wanting to add every feature under the sun to ripgrep,
+over time, ripgrep has grown support for most features found in other file
+searching tools. This includes searching for results spanning across multiple
+lines, and opt-in support for PCRE2, which provides look-around and
+backreference support.</p>
+<p>At this point, the primary reasons not to use ripgrep probably consist of one
+or more of the following:</p>
+<ul>
+<li>You need a portable and ubiquitous tool. While ripgrep works on Windows,
+macOS and Linux, it is not ubiquitous and it does not conform to any
+standard such as POSIX. The best tool for this job is good old grep.</li>
+<li>There still exists some other feature (or bug) not listed in this README that
+you rely on that's in another tool that isn't in ripgrep.</li>
+<li>There is a performance edge case where ripgrep doesn't do well where another
+tool does do well. (Please file a bug report!)</li>
+<li>ripgrep isn't possible to install on your machine or isn't available for your
+platform. (Please file a bug report!)</li>
+</ul>
+<div class="markdown-heading"><h3 class="heading-element">Is it really faster than everything else?</h3><a id="user-content-is-it-really-faster-than-everything-else" class="anchor" aria-label="Permalink: Is it really faster than everything else?" href="#is-it-really-faster-than-everything-else"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Generally, yes. A large number of benchmarks with detailed analysis for each is
+<a href="https://blog.burntsushi.net/ripgrep/" rel="nofollow">available on my blog</a>.</p>
+<p>Summarizing, ripgrep is fast because:</p>
+<ul>
+<li>It is built on top of
+<a href="https://github.com/rust-lang/regex">Rust's regex engine</a>.
+Rust's regex engine uses finite automata, SIMD and aggressive literal
+optimizations to make searching very fast. (PCRE2 support can be opted into
+with the <code>-P/--pcre2</code> flag.)</li>
+<li>Rust's regex library maintains performance with full Unicode support by
+building UTF-8 decoding directly into its deterministic finite automaton
+engine.</li>
+<li>It supports searching with either memory maps or by searching incrementally
+with an intermediate buffer. The former is better for single files and the
+latter is better for large directories. ripgrep chooses the best searching
+strategy for you automatically.</li>
+<li>Applies your ignore patterns in <code>.gitignore</code> files using a
+<a href="https://docs.rs/regex/1/regex/struct.RegexSet.html" rel="nofollow"><code>RegexSet</code></a>.
+That means a single file path can be matched against multiple glob patterns
+simultaneously.</li>
+<li>It uses a lock-free parallel recursive directory iterator, courtesy of
+<a href="https://docs.rs/crossbeam" rel="nofollow"><code>crossbeam</code></a> and
+<a href="https://docs.rs/ignore" rel="nofollow"><code>ignore</code></a>.</li>
+</ul>
+<div class="markdown-heading"><h3 class="heading-element">Feature comparison</h3><a id="user-content-feature-comparison" class="anchor" aria-label="Permalink: Feature comparison" href="#feature-comparison"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Andy Lester, author of <a href="https://beyondgrep.com/" rel="nofollow">ack</a>, has published an
+excellent table comparing the features of ack, ag, git-grep, GNU grep and
+ripgrep: <a href="https://beyondgrep.com/feature-comparison/" rel="nofollow">https://beyondgrep.com/feature-comparison/</a></p>
+<p>Note that ripgrep has grown a few significant new features recently that
+are not yet present in Andy's table. This includes, but is not limited to,
+configuration files, passthru, support for searching compressed files,
+multiline search and opt-in fancy regex support via PCRE2.</p>
+<div class="markdown-heading"><h3 class="heading-element">Playground</h3><a id="user-content-playground" class="anchor" aria-label="Permalink: Playground" href="#playground"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>If you'd like to try ripgrep before installing, there's an unofficial
+<a href="https://codapi.org/ripgrep/" rel="nofollow">playground</a> and an <a href="https://codapi.org/try/ripgrep/" rel="nofollow">interactive
+tutorial</a>.</p>
+<p>If you have any questions about these, please open an issue in the <a href="https://github.com/nalgeon/tryxinyminutes">tutorial
+repo</a>.</p>
+<div class="markdown-heading"><h3 class="heading-element">Installation</h3><a id="user-content-installation" class="anchor" aria-label="Permalink: Installation" href="#installation"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>The binary name for ripgrep is <code>rg</code>.</p>
+<p><strong><a href="https://github.com/BurntSushi/ripgrep/releases">Archives of precompiled binaries for ripgrep are available for Windows,
+macOS and Linux.</a></strong> Linux and
+Windows binaries are static executables. Users of platforms not explicitly
+mentioned below are advised to download one of these archives.</p>
+<p>If you're a <strong>macOS Homebrew</strong> or a <strong>Linuxbrew</strong> user, then you can install
+ripgrep from homebrew-core:</p>
+<pre><code>brew install ripgrep
+</code></pre>
+<p>If you're a <strong>MacPorts</strong> user, then you can install ripgrep from the
+<a href="https://www.macports.org/ports.php?by=name&amp;substr=ripgrep" rel="nofollow">official ports</a>:</p>
+<pre><code>sudo port install ripgrep
+</code></pre>
+<p>If you're a <strong>Windows Chocolatey</strong> user, then you can install ripgrep from the
+<a href="https://chocolatey.org/packages/ripgrep" rel="nofollow">official repo</a>:</p>
+<pre><code>choco install ripgrep
+</code></pre>
+<p>If you're a <strong>Windows Scoop</strong> user, then you can install ripgrep from the
+<a href="https://github.com/ScoopInstaller/Main/blob/master/bucket/ripgrep.json">official bucket</a>:</p>
+<pre><code>scoop install ripgrep
+</code></pre>
+<p>If you're a <strong>Windows Winget</strong> user, then you can install ripgrep from the
+<a href="https://github.com/microsoft/winget-pkgs/tree/master/manifests/b/BurntSushi/ripgrep">winget-pkgs</a>
+repository:</p>
+<pre><code>winget install BurntSushi.ripgrep.MSVC
+</code></pre>
+<p>If you're an <strong>Arch Linux</strong> user, then you can install ripgrep from the official repos:</p>
+<pre><code>sudo pacman -S ripgrep
+</code></pre>
+<p>If you're a <strong>Gentoo</strong> user, you can install ripgrep from the
+<a href="https://packages.gentoo.org/packages/sys-apps/ripgrep" rel="nofollow">official repo</a>:</p>
+<pre><code>sudo emerge sys-apps/ripgrep
+</code></pre>
+<p>If you're a <strong>Fedora</strong> user, you can install ripgrep from official
+repositories.</p>
+<pre><code>sudo dnf install ripgrep
+</code></pre>
+<p>If you're an <strong>openSUSE</strong> user, ripgrep is included in <strong>openSUSE Tumbleweed</strong>
+and <strong>openSUSE Leap</strong> since 15.1.</p>
+<pre><code>sudo zypper install ripgrep
+</code></pre>
+<p>If you're a <strong>CentOS Stream 10</strong> user, you can install ripgrep from the
+<a href="https://docs.fedoraproject.org/en-US/epel/getting-started/" rel="nofollow">EPEL</a> repository:</p>
+<pre><code>sudo dnf config-manager --set-enabled crb
+sudo dnf install https://dl.fedoraproject.org/pub/epel/epel-release-latest-10.noarch.rpm
+sudo dnf install ripgrep
+</code></pre>
+<p>If you're a <strong>Red Hat 10</strong> user, you can install ripgrep from the
+<a href="https://docs.fedoraproject.org/en-US/epel/getting-started/" rel="nofollow">EPEL</a> repository:</p>
+<pre><code>sudo subscription-manager repos --enable codeready-builder-for-rhel-10-$(arch)-rpms
+sudo dnf install https://dl.fedoraproject.org/pub/epel/epel-release-latest-10.noarch.rpm
+sudo dnf install ripgrep
+</code></pre>
+<p>If you're a <strong>Rocky Linux 10</strong> user, you can install ripgrep from the
+<a href="https://docs.fedoraproject.org/en-US/epel/getting-started/" rel="nofollow">EPEL</a> repository:</p>
+<pre><code>sudo dnf install https://dl.fedoraproject.org/pub/epel/epel-release-latest-10.noarch.rpm
+sudo dnf install ripgrep
+</code></pre>
+<p>If you're a <strong>Nix</strong> user, you can install ripgrep from
+<a href="https://github.com/NixOS/nixpkgs/blob/master/pkgs/by-name/ri/ripgrep/package.nix">nixpkgs</a>:</p>
+<pre><code>nix-env --install ripgrep
+</code></pre>
+<p>If you're a <strong>Flox</strong> user, you can install ripgrep as follows:</p>
+<pre><code>flox install ripgrep
+</code></pre>
+<p>If you're a <strong>Guix</strong> user, you can install ripgrep from the official
+package collection:</p>
+<pre><code>guix install ripgrep
+</code></pre>
+<p>If you're a <strong>Debian</strong> user (or a user of a Debian derivative like <strong>Ubuntu</strong>),
+then ripgrep can be installed using a binary <code>.deb</code> file provided in each
+<a href="https://github.com/BurntSushi/ripgrep/releases">ripgrep release</a>.</p>
+<pre><code>curl -LO https://github.com/BurntSushi/ripgrep/releases/download/14.1.1/ripgrep_14.1.1-1_amd64.deb
+sudo dpkg -i ripgrep_14.1.1-1_amd64.deb
+</code></pre>
+<p>If you run Debian stable, ripgrep is <a href="https://tracker.debian.org/pkg/rust-ripgrep" rel="nofollow">officially maintained by
+Debian</a>, although its version may
+be older than the <code>deb</code> package available in the previous step.</p>
+<pre><code>sudo apt-get install ripgrep
+</code></pre>
+<p>If you're an <strong>Ubuntu Cosmic (18.10)</strong> (or newer) user, ripgrep is
+<a href="https://launchpad.net/ubuntu/+source/rust-ripgrep" rel="nofollow">available</a> using the same
+packaging as Debian:</p>
+<pre><code>sudo apt-get install ripgrep
+</code></pre>
+<p>(N.B. Various snaps for ripgrep on Ubuntu are also available, but none of them
+seem to work right and generate a number of very strange bug reports that I
+don't know how to fix and don't have the time to fix. Therefore, it is no
+longer a recommended installation option.)</p>
+<p>If you're an <strong>ALT</strong> user, you can install ripgrep from the
+<a href="https://packages.altlinux.org/en/search?name=ripgrep" rel="nofollow">official repo</a>:</p>
+<pre><code>sudo apt-get install ripgrep
+</code></pre>
+<p>If you're a <strong>FreeBSD</strong> user, then you can install ripgrep from the
+<a href="https://www.freshports.org/textproc/ripgrep/" rel="nofollow">official ports</a>:</p>
+<pre><code>sudo pkg install ripgrep
+</code></pre>
+<p>If you're an <strong>OpenBSD</strong> user, then you can install ripgrep from the
+<a href="https://openports.se/textproc/ripgrep" rel="nofollow">official ports</a>:</p>
+<pre><code>doas pkg_add ripgrep
+</code></pre>
+<p>If you're a <strong>NetBSD</strong> user, then you can install ripgrep from
+<a href="https://pkgsrc.se/textproc/ripgrep" rel="nofollow">pkgsrc</a>:</p>
+<pre><code>sudo pkgin install ripgrep
+</code></pre>
+<p>If you're a <strong>Haiku x86_64</strong> user, then you can install ripgrep from the
+<a href="https://github.com/haikuports/haikuports/tree/master/sys-apps/ripgrep">official ports</a>:</p>
+<pre><code>sudo pkgman install ripgrep
+</code></pre>
+<p>If you're a <strong>Haiku x86_gcc2</strong> user, then you can install ripgrep from the
+same port as Haiku x86_64 using the x86 secondary architecture build:</p>
+<pre><code>sudo pkgman install ripgrep_x86
+</code></pre>
+<p>If you're a <strong>Void Linux</strong> user, then you can install ripgrep from the
+<a href="https://voidlinux.org/packages/?arch=x86_64&amp;q=ripgrep" rel="nofollow">official repository</a>:</p>
+<pre><code>sudo xbps-install -Syv ripgrep
+</code></pre>
+<p>If you're a <strong>Rust programmer</strong>, ripgrep can be installed with <code>cargo</code>.</p>
+<ul>
+<li>Note that the minimum supported version of Rust for ripgrep is <strong>1.96.0</strong>,
+although ripgrep may work with older versions.</li>
+<li>Note that the binary may be bigger than expected because it contains debug
+symbols. This is intentional. To remove debug symbols and therefore reduce
+the file size, run <code>strip</code> on the binary.</li>
+</ul>
+<pre><code>cargo install ripgrep
+</code></pre>
+<p>Alternatively, one can use <a href="https://github.com/cargo-bins/cargo-binstall"><code>cargo binstall</code></a> to install a ripgrep
+binary directly from GitHub:</p>
+<pre><code>cargo binstall ripgrep
+</code></pre>
+<div class="markdown-heading"><h3 class="heading-element">Building</h3><a id="user-content-building" class="anchor" aria-label="Permalink: Building" href="#building"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>ripgrep is written in Rust, so you'll need to grab a
+<a href="https://www.rust-lang.org/" rel="nofollow">Rust installation</a> in order to compile it.
+ripgrep compiles with Rust 1.96.0 (stable) or newer. In general, ripgrep tracks
+the latest stable release of the Rust compiler.</p>
+<p>To build ripgrep:</p>
+<pre><code>git clone https://github.com/BurntSushi/ripgrep
+cd ripgrep
+cargo build --release
+./target/release/rg --version
+0.1.3
+</code></pre>
+<p><strong>NOTE:</strong> In the past, ripgrep supported a <code>simd-accel</code> Cargo feature when
+using a Rust nightly compiler. This only benefited UTF-16 transcoding.
+Since it required unstable features, this build mode was prone to breakage.
+Because of that, support for it has been removed. If you want SIMD
+optimizations for UTF-16 transcoding, then you'll have to petition the
+<a href="https://github.com/hsivonen/encoding_rs"><code>encoding_rs</code></a> project to use stable
+APIs.</p>
+<p>Finally, optional PCRE2 support can be built with ripgrep by enabling the
+<code>pcre2</code> feature:</p>
+<pre><code>cargo build --release --features 'pcre2'
+</code></pre>
+<p>Enabling the PCRE2 feature works with a stable Rust compiler and will
+attempt to automatically find and link with your system's PCRE2 library via
+<code>pkg-config</code>. If one doesn't exist, then ripgrep will build PCRE2 from source
+using your system's C compiler and then statically link it into the final
+executable. Static linking can be forced even when there is an available PCRE2
+system library by either building ripgrep with the MUSL target or by setting
+<code>PCRE2_SYS_STATIC=1</code>.</p>
+<p>ripgrep can be built with the MUSL target on Linux by first installing the MUSL
+library on your system (consult your friendly neighborhood package manager).
+Then you just need to add MUSL support to your Rust toolchain and rebuild
+ripgrep, which yields a fully static executable:</p>
+<pre><code>rustup target add x86_64-unknown-linux-musl
+cargo build --release --target x86_64-unknown-linux-musl
+</code></pre>
+<p>Applying the <code>--features</code> flag from above works as expected. If you want to
+build a static executable with MUSL and with PCRE2, then you will need to have
+<code>musl-gcc</code> installed, which might be in a separate package from the actual
+MUSL library, depending on your Linux distribution.</p>
+<div class="markdown-heading"><h3 class="heading-element">Running tests</h3><a id="user-content-running-tests" class="anchor" aria-label="Permalink: Running tests" href="#running-tests"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>ripgrep is relatively well-tested, including both unit tests and integration
+tests. To run the full test suite, use:</p>
+<pre><code>cargo test --all
+</code></pre>
+<p>from the repository root.</p>
+<div class="markdown-heading"><h3 class="heading-element">Related tools</h3><a id="user-content-related-tools" class="anchor" aria-label="Permalink: Related tools" href="#related-tools"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<ul>
+<li>
+<a href="https://github.com/dandavison/delta">delta</a> is a syntax highlighting
+pager that supports the <code>rg --json</code> output format. So all you need to do to
+make it work is <code>rg --json pattern | delta</code>. See <a href="https://dandavison.github.io/delta/grep.html" rel="nofollow">delta's manual section on
+grep</a> for more details.</li>
+</ul>
+<div class="markdown-heading"><h3 class="heading-element">Vulnerability reporting</h3><a id="user-content-vulnerability-reporting" class="anchor" aria-label="Permalink: Vulnerability reporting" href="#vulnerability-reporting"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>For reporting a security vulnerability, please
+<a href="https://blog.burntsushi.net/about/" rel="nofollow">contact Andrew Gallant</a>.
+The contact page has my email address and PGP public key if you wish to send an
+encrypted message.</p>
+<div class="markdown-heading"><h3 class="heading-element">Translations</h3><a id="user-content-translations" class="anchor" aria-label="Permalink: Translations" href="#translations"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>The following is a list of known translations of ripgrep's documentation. These
+are unofficially maintained and may not be up to date.</p>
+<ul>
+<li><a href="https://github.com/chinanf-boy/ripgrep-zh#%E6%9B%B4%E6%96%B0-">Chinese</a></li>
+<li><a href="https://github.com/UltiRequiem/traducciones/tree/master/ripgrep">Spanish</a></li>
+</ul>
+<div class="markdown-heading"><h1 class="heading-element">Linguist</h1><a id="user-content-linguist" class="anchor" aria-label="Permalink: Linguist" href="#linguist"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p><a href="https://github.com/github/linguist/actions"><img src="https://github.com/github/linguist/workflows/Run%20Tests/badge.svg" alt="Actions Status" style="max-width: 100%;"></a></p>
+<p><a href="https://codespaces.new/github-linguist/linguist" rel="nofollow"><img src="https://github.com/codespaces/badge.svg" alt="Open in GitHub Codespaces" style="max-width: 100%;"></a></p>
+<p>This library is used on GitHub.com to detect blob languages, ignore binary or vendored files, suppress generated files in diffs, and generate language breakdown graphs.</p>
+<div class="markdown-heading"><h2 class="heading-element">Documentation</h2><a id="user-content-documentation" class="anchor" aria-label="Permalink: Documentation" href="#documentation"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<ul>
+<li><a href="/docs/how-linguist-works.md">How Linguist works</a></li>
+<li><a href="/docs/overrides.md">Change Linguist's behaviour with overrides</a></li>
+<li><a href="/docs/troubleshooting.md">Troubleshooting</a></li>
+<li><a href="CONTRIBUTING.md">Contributing guidelines</a></li>
+</ul>
+<div class="markdown-heading"><h2 class="heading-element">Installation</h2><a id="user-content-installation-1" class="anchor" aria-label="Permalink: Installation" href="#installation-1"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Install the gem:</p>
+<div class="highlight highlight-source-shell"><pre>gem install github-linguist</pre></div>
+<div class="markdown-heading"><h3 class="heading-element">Dependencies</h3><a id="user-content-dependencies" class="anchor" aria-label="Permalink: Dependencies" href="#dependencies"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Linguist is a Ruby library so you will need a recent version of Ruby installed.
+There are known problems with the macOS/Xcode supplied version of Ruby that causes problems installing some of the dependencies.
+Accordingly, we highly recommend you install a version of Ruby using Homebrew, <code>rbenv</code>, <code>rvm</code>, <code>ruby-build</code>, <code>asdf</code> or other packaging system, before attempting to install Linguist and the dependencies.</p>
+<p>Linguist uses <a href="https://github.com/brianmario/charlock_holmes"><code>charlock_holmes</code></a> for character encoding and <a href="https://github.com/libgit2/rugged"><code>rugged</code></a> for libgit2 bindings for Ruby.
+These components have their own dependencies.</p>
+<ol>
+<li>charlock_holmes
+<ul>
+<li>cmake</li>
+<li>pkg-config</li>
+<li><a href="http://site.icu-project.org/" rel="nofollow">ICU</a></li>
+<li><a href="https://zlib.net/" rel="nofollow">zlib</a></li>
+</ul>
+</li>
+<li>rugged
+<ul>
+<li><a href="https://curl.haxx.se/libcurl/" rel="nofollow">libcurl</a></li>
+<li><a href="https://www.openssl.org" rel="nofollow">OpenSSL</a></li>
+</ul>
+</li>
+</ol>
+<p>You may need to install missing dependencies before you can install Linguist.
+For example, on macOS with <a href="http://brew.sh/" rel="nofollow">Homebrew</a>:</p>
+<div class="highlight highlight-source-shell"><pre>brew install cmake pkg-config icu4c</pre></div>
+<p>On Ubuntu:</p>
+<div class="highlight highlight-source-shell"><pre>sudo apt-get install build-essential cmake pkg-config libicu-dev zlib1g-dev libcurl4-openssl-dev libssl-dev ruby-dev</pre></div>
+<div class="markdown-heading"><h2 class="heading-element">Usage</h2><a id="user-content-usage" class="anchor" aria-label="Permalink: Usage" href="#usage"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<div class="markdown-heading"><h3 class="heading-element">Application usage</h3><a id="user-content-application-usage" class="anchor" aria-label="Permalink: Application usage" href="#application-usage"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Linguist can be used in your application as follows:</p>
+<div class="highlight highlight-source-ruby"><pre><span class="pl-en">require</span> <span class="pl-s">'rugged'</span>
+<span class="pl-en">require</span> <span class="pl-s">'linguist'</span>
+
+<span class="pl-s1">repo</span> <span class="pl-c1">=</span> <span class="pl-v">Rugged</span>::<span class="pl-v">Repository</span><span class="pl-kos">.</span><span class="pl-en">new</span><span class="pl-kos">(</span><span class="pl-s">'.'</span><span class="pl-kos">)</span>
+<span class="pl-s1">project</span> <span class="pl-c1">=</span> <span class="pl-v">Linguist</span>::<span class="pl-v">Repository</span><span class="pl-kos">.</span><span class="pl-en">new</span><span class="pl-kos">(</span><span class="pl-s1">repo</span><span class="pl-kos">,</span> <span class="pl-s1">repo</span><span class="pl-kos">.</span><span class="pl-en">head</span><span class="pl-kos">.</span><span class="pl-en">target_id</span><span class="pl-kos">)</span>
+<span class="pl-s1">project</span><span class="pl-kos">.</span><span class="pl-en">language</span>       <span class="pl-c">#=&gt; "Ruby"</span>
+<span class="pl-s1">project</span><span class="pl-kos">.</span><span class="pl-en">languages</span>      <span class="pl-c">#=&gt; { "Ruby" =&gt; 119387 }</span></pre></div>
+<div class="markdown-heading"><h3 class="heading-element">Command line usage</h3><a id="user-content-command-line-usage" class="anchor" aria-label="Permalink: Command line usage" href="#command-line-usage"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>The <code>github-linguist</code> executable operates in two distinct modes:</p>
+<ol>
+<li>
+<strong><a href="#git-repository">Git Repository mode</a></strong> - Analyzes an entire Git repository (when given a directory path or no path)</li>
+<li>
+<strong><a href="#single-file">Single file mode</a></strong> - Analyzes a specific file (when given a file path)</li>
+</ol>
+<div class="markdown-heading"><h4 class="heading-element">Git Repository</h4><a id="user-content-git-repository" class="anchor" aria-label="Permalink: Git Repository" href="#git-repository"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>A repository's languages stats can be assessed from the command line using the <code>github-linguist</code> executable.
+Without any options, <code>github-linguist</code> will output the language breakdown by percentage and file size.</p>
+<div class="highlight highlight-source-shell"><pre><span class="pl-c1">cd</span> /path-to-repository
+github-linguist</pre></div>
+<p>You can try running <code>github-linguist</code> on the root directory in this repository itself:</p>
+<div class="highlight highlight-text-shell-session"><pre>$ <span class="pl-s1">github-linguist</span>
+<span class="pl-c1">66.84%  264519     Ruby</span>
+<span class="pl-c1">24.68%  97685      C</span>
+<span class="pl-c1">6.57%   25999      Go</span>
+<span class="pl-c1">1.29%   5098       Lex</span>
+<span class="pl-c1">0.32%   1257       Shell</span>
+<span class="pl-c1">0.31%   1212       Dockerfile</span></pre></div>
+<div class="markdown-heading"><h4 class="heading-element">Additional options</h4><a id="user-content-additional-options" class="anchor" aria-label="Permalink: Additional options" href="#additional-options"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<div class="markdown-heading"><h5 class="heading-element"><code>--rev REV</code></h5><a id="user-content---rev-rev" class="anchor" aria-label="Permalink: --rev REV" href="#--rev-rev"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>The <code>--rev REV</code> flag will change the git revision being analyzed to any <a href="https://git-scm.com/docs/gitrevisions#_specifying_revisions" rel="nofollow">gitrevisions(1)</a> compatible revision you specify.</p>
+<p>This is useful to analyze the makeup of a repo as of a certain tag, or in a certain branch.</p>
+<p>For example, here is the popular <a href="https://github.com/jekyll/jekyll">Jekyll open source project</a>.</p>
+<div class="highlight highlight-text-shell-session"><pre>$ <span class="pl-s1">github-linguist jekyll</span>
+
+<span class="pl-c1">70.64%  709959     Ruby</span>
+<span class="pl-c1">23.04%  231555     Gherkin</span>
+<span class="pl-c1">3.80%   38178      JavaScript</span>
+<span class="pl-c1">1.19%   11943      HTML</span>
+<span class="pl-c1">0.79%   7900       Shell</span>
+<span class="pl-c1">0.23%   2279       Dockerfile</span>
+<span class="pl-c1">0.13%   1344       Earthly</span>
+<span class="pl-c1">0.10%   1019       CSS</span>
+<span class="pl-c1">0.06%   606        SCSS</span>
+<span class="pl-c1">0.02%   234        CoffeeScript</span>
+<span class="pl-c1">0.01%   90         Hack</span></pre></div>
+<p>And here is Jekyll's published website, from the gh-pages branch inside their repository.</p>
+<div class="highlight highlight-text-shell-session"><pre>$ <span class="pl-s1">github-linguist jekyll --rev origin/gh-pages</span>
+<span class="pl-c1">100.00% 2568354    HTML</span></pre></div>
+<div class="markdown-heading"><h5 class="heading-element"><code>--breakdown</code></h5><a id="user-content---breakdown" class="anchor" aria-label="Permalink: --breakdown" href="#--breakdown"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>The <code>--breakdown</code> or <code>-b</code> flag will additionally show the breakdown of files by language.</p>
+<p>You can try running <code>github-linguist</code> on the root directory in this repository itself:</p>
+<div class="highlight highlight-text-shell-session"><pre>$ <span class="pl-s1">github-linguist --breakdown</span>
+<span class="pl-c1">66.84%  264519     Ruby</span>
+<span class="pl-c1">24.68%  97685      C</span>
+<span class="pl-c1">6.57%   25999      Go</span>
+<span class="pl-c1">1.29%   5098       Lex</span>
+<span class="pl-c1">0.32%   1257       Shell</span>
+<span class="pl-c1">0.31%   1212       Dockerfile</span>
+
+<span class="pl-c1">Ruby:</span>
+<span class="pl-c1">Gemfile</span>
+<span class="pl-c1">Rakefile</span>
+<span class="pl-c1">bin/git-linguist</span>
+<span class="pl-c1">bin/github-linguist</span>
+<span class="pl-c1">ext/linguist/extconf.rb</span>
+<span class="pl-c1">github-linguist.gemspec</span>
+<span class="pl-c1">lib/linguist.rb</span>
+<span class="pl-c1">…</span></pre></div>
+<div class="markdown-heading"><h5 class="heading-element"><code>--strategies</code></h5><a id="user-content---strategies" class="anchor" aria-label="Permalink: --strategies" href="#--strategies"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>The <code>--strategies</code> or <code>-s</code> flag will show the language detection strategy used for each file. This is useful for understanding how Linguist determined the language of specific files. Note that unless the <code>--json</code> flag is specified, this flag will set the <code>--breakdown</code> flag implicitly.</p>
+<p>You can try running <code>github-linguist</code> on the root directory in this repository itself with the strategies flag:</p>
+<div class="highlight highlight-text-shell-session"><pre>$ <span class="pl-s1">github-linguist --breakdown --strategies</span>
+<span class="pl-c1">66.84%  264519     Ruby</span>
+<span class="pl-c1">24.68%  97685      C</span>
+<span class="pl-c1">6.57%   25999      Go</span>
+<span class="pl-c1">1.29%   5098       Lex</span>
+<span class="pl-c1">0.32%   1257       Shell</span>
+<span class="pl-c1">0.31%   1212       Dockerfile</span>
+
+<span class="pl-c1">Ruby:</span>
+<span class="pl-c1">  Gemfile [Filename]</span>
+<span class="pl-c1">  Rakefile [Filename]</span>
+<span class="pl-c1">  bin/git-linguist [Extension]</span>
+<span class="pl-c1">  bin/github-linguist [Extension]</span>
+<span class="pl-c1">  lib/linguist.rb [Extension]</span>
+<span class="pl-c1">  …</span></pre></div>
+<p>If a file's language is affected by <code>.gitattributes</code>, the strategy will show the original detection method along with a note indicating whether the gitattributes setting changed the result or confirmed it.</p>
+<p>For instance, if you had the following .gitattributes overrides in your repo:</p>
+<div class="highlight highlight-source-gitattributes"><pre><span class="pl-k">*</span><span class="pl-e">.ts</span> <span class="pl-v">linguist-language</span>=<span class="pl-c1">JavaScript</span>
+<span class="pl-k">*</span><span class="pl-e">.js</span> <span class="pl-v">linguist-language</span>=<span class="pl-c1">JavaScript</span>
+</pre></div>
+<p>the output of Linguist would be something like this:</p>
+<div class="highlight highlight-text-shell-session"><pre><span class="pl-c1">100.00% 217        JavaScript</span>
+
+<span class="pl-c1">JavaScript:</span>
+<span class="pl-c1">  demo.ts [Heuristics (overridden by .gitattributes)]</span>
+<span class="pl-c1">  demo.js [Extension (confirmed by .gitattributes)]</span></pre></div>
+<div class="markdown-heading"><h5 class="heading-element"><code>--json</code></h5><a id="user-content---json" class="anchor" aria-label="Permalink: --json" href="#--json"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>The <code>--json</code> or <code>-j</code> flag output the data into JSON format.</p>
+<div class="highlight highlight-text-shell-session"><pre>$ <span class="pl-s1">github-linguist --json</span>
+<span class="pl-c1">{"Dockerfile":{"size":1212,"percentage":"0.31"},"Ruby":{"size":264519,"percentage":"66.84"},"C":{"size":97685,"percentage":"24.68"},"Lex":{"size":5098,"percentage":"1.29"},"Shell":{"size":1257,"percentage":"0.32"},"Go":{"size":25999,"percentage":"6.57"}}</span></pre></div>
+<p>This option can be used in conjunction with <code>--breakdown</code> to get a full list of files along with the size and percentage data.</p>
+<div class="highlight highlight-text-shell-session"><pre>$ <span class="pl-s1">github-linguist --breakdown --json</span>
+<span class="pl-c1">{"Dockerfile":{"size":1212,"percentage":"0.31","files":["Dockerfile","tools/grammars/Dockerfile"]},"Ruby":{"size":264519,"percentage":"66.84","files":["Gemfile","Rakefile","bin/git-linguist","bin/github-linguist","ext/linguist/extconf.rb","github-linguist.gemspec","lib/linguist.rb",...]}}</span>
+</pre></div>
+<p>NB. The <code>--strategies</code> flag has no effect, when the <code>--json</code> flag is present.</p>
+<div class="markdown-heading"><h4 class="heading-element">Single file</h4><a id="user-content-single-file" class="anchor" aria-label="Permalink: Single file" href="#single-file"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Alternatively you can find stats for a single file using the <code>github-linguist</code> executable.</p>
+<p>You can try running <code>github-linguist</code> on files in this repository itself:</p>
+<div class="highlight highlight-text-shell-session"><pre>$ <span class="pl-s1">github-linguist grammars.yml</span>
+<span class="pl-c1">grammars.yml: 884 lines (884 sloc)</span>
+<span class="pl-c1">  type:      Text</span>
+<span class="pl-c1">  mime type: text/x-yaml</span>
+<span class="pl-c1">  language:  YAML</span></pre></div>
+<div class="markdown-heading"><h4 class="heading-element">Additional options</h4><a id="user-content-additional-options-1" class="anchor" aria-label="Permalink: Additional options" href="#additional-options-1"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<div class="markdown-heading"><h5 class="heading-element"><code>--breakdown</code></h5><a id="user-content---breakdown-1" class="anchor" aria-label="Permalink: --breakdown" href="#--breakdown-1"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>This flag has no effect in <em>Single file</em> mode.</p>
+<div class="markdown-heading"><h5 class="heading-element"><code>--strategies</code></h5><a id="user-content---strategies-1" class="anchor" aria-label="Permalink: --strategies" href="#--strategies-1"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>When using the <code>--strategies</code> or <code>-s</code> flag with a single file, you can see which detection method was used:</p>
+<div class="highlight highlight-text-shell-session"><pre>$ <span class="pl-s1">github-linguist --strategies lib/linguist.rb </span>
+<span class="pl-c1">lib/linguist.rb: 105 lines (96 sloc)</span>
+<span class="pl-c1">  type:      Text</span>
+<span class="pl-c1">  mime type: application/x-ruby</span>
+<span class="pl-c1">  language:  Ruby</span>
+<span class="pl-c1">  strategy:  Extension</span></pre></div>
+<p>If a file's language is affected by <code>.gitattributes</code>, the strategy will show whether the gitattributes setting changed the result or confirmed it:</p>
+<p>In this fictitious example, it says "confirmed by .gitattributes" since the detection process (using the Filename strategy) would have given the same output as the override:</p>
+<div class="highlight highlight-text-shell-session"><pre><span class="pl-c1">.devcontainer/devcontainer.json: 27 lines (27 sloc)</span>
+<span class="pl-c1">  type:      Text</span>
+<span class="pl-c1">  mime type: application/json</span>
+<span class="pl-c1">  language:  JSON with Comments</span>
+<span class="pl-c1">  strategy:  Filename (confirmed by .gitattributes)</span></pre></div>
+<p>In this other fictitious example, it says "overridden by .gitattributes" since the gitattributes setting changes the detected language to something different:</p>
+<div class="highlight highlight-text-shell-session"><pre><span class="pl-c1">test.rb: 13 lines (11 sloc)</span>
+<span class="pl-c1">  type:      Text</span>
+<span class="pl-c1">  mime type: application/x-ruby</span>
+<span class="pl-c1">  language:  Java</span>
+<span class="pl-c1">  strategy:  Extension (overridden by .gitattributes)</span></pre></div>
+<p>Here, the <code>.rb</code> file would normally be detected as Ruby by the Extension strategy, but <code>.gitattributes</code> overrides it to be detected as Java instead.</p>
+<div class="markdown-heading"><h5 class="heading-element"><code>--json</code></h5><a id="user-content---json-1" class="anchor" aria-label="Permalink: --json" href="#--json-1"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Using the <code>--json</code> flag will give you the output for a single file in JSON format:</p>
+<div class="highlight highlight-text-shell-session"><pre>$ <span class="pl-s1">github-linguist --strategies --json  lib/linguist.rb</span>
+<span class="pl-c1">{"lib/linguist.rb":{"lines":105,"sloc":96,"type":"Text","mime_type":"application/x-ruby","language":"Ruby","large":false,"generated":false,"vendored":false}}</span></pre></div>
+<p>NB. The <code>--strategies</code> has no effect, when the <code>--json</code> flag is present.</p>
+<div class="markdown-heading"><h4 class="heading-element">Docker</h4><a id="user-content-docker" class="anchor" aria-label="Permalink: Docker" href="#docker"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>If you have Docker installed you can either build or use
+our pre-built images and run Linguist within a container:</p>
+<div class="highlight highlight-text-shell-session"><pre>$ <span class="pl-s1">docker run --rm -v <span class="pl-s"><span class="pl-pds">$(</span>pwd<span class="pl-pds">)</span></span>:<span class="pl-s"><span class="pl-pds">$(</span>pwd<span class="pl-pds">)</span></span>:Z -w <span class="pl-s"><span class="pl-pds">$(</span>pwd<span class="pl-pds">)</span></span> -t ghcr.io/github-linguist/linguist:latest</span>
+<span class="pl-c1">66.84%  264519     Ruby</span>
+<span class="pl-c1">24.68%  97685      C</span>
+<span class="pl-c1">6.57%   25999      Go</span>
+<span class="pl-c1">1.29%   5098       Lex</span>
+<span class="pl-c1">0.32%   1257       Shell</span>
+<span class="pl-c1">0.31%   1212       Dockerfile</span></pre></div>
+<div class="markdown-heading"><h5 class="heading-element">Building the image</h5><a id="user-content-building-the-image" class="anchor" aria-label="Permalink: Building the image" href="#building-the-image"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<div class="highlight highlight-text-shell-session"><pre>$ <span class="pl-s1">docker build -t linguist <span class="pl-c1">.</span></span>
+$ <span class="pl-s1">docker run --rm -v <span class="pl-s"><span class="pl-pds">$(</span>pwd<span class="pl-pds">)</span></span>:<span class="pl-s"><span class="pl-pds">$(</span>pwd<span class="pl-pds">)</span></span>:Z -w <span class="pl-s"><span class="pl-pds">$(</span>pwd<span class="pl-pds">)</span></span> -t linguist</span>
+<span class="pl-c1">66.84%  264519     Ruby</span>
+<span class="pl-c1">24.68%  97685      C</span>
+<span class="pl-c1">6.57%   25999      Go</span>
+<span class="pl-c1">1.29%   5098       Lex</span>
+<span class="pl-c1">0.32%   1257       Shell</span>
+<span class="pl-c1">0.31%   1212       Dockerfile</span>
+$ <span class="pl-s1">docker run --rm -v <span class="pl-s"><span class="pl-pds">$(</span>pwd<span class="pl-pds">)</span></span>:<span class="pl-s"><span class="pl-pds">$(</span>pwd<span class="pl-pds">)</span></span> -w <span class="pl-s"><span class="pl-pds">$(</span>pwd<span class="pl-pds">)</span></span> -t linguist github-linguist --breakdown</span>
+<span class="pl-c1">66.84%  264519     Ruby</span>
+<span class="pl-c1">24.68%  97685      C</span>
+<span class="pl-c1">6.57%   25999      Go</span>
+<span class="pl-c1">1.29%   5098       Lex</span>
+<span class="pl-c1">0.32%   1257       Shell</span>
+<span class="pl-c1">0.31%   1212       Dockerfile</span>
+
+<span class="pl-c1">Ruby:</span>
+<span class="pl-c1">Gemfile</span>
+<span class="pl-c1">Rakefile</span>
+<span class="pl-c1">bin/git-linguist</span>
+<span class="pl-c1">bin/github-linguist</span>
+<span class="pl-c1">ext/linguist/extconf.rb</span>
+<span class="pl-c1">github-linguist.gemspec</span>
+<span class="pl-c1">lib/linguist.rb</span>
+<span class="pl-c1">…</span></pre></div>
+<div class="markdown-heading"><h2 class="heading-element">Contributing</h2><a id="user-content-contributing" class="anchor" aria-label="Permalink: Contributing" href="#contributing"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Please check out our <a href="CONTRIBUTING.md">contributing guidelines</a>.</p>
+<div class="markdown-heading"><h2 class="heading-element">License</h2><a id="user-content-license" class="anchor" aria-label="Permalink: License" href="#license"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>The language grammars included in this gem are covered by their repositories' respective licenses.
+<a href="/vendor/README.md"><code>vendor/README.md</code></a> lists the repository for each grammar.</p>
+<p>All other files are covered by the MIT license, see <a href="./LICENSE"><code>LICENSE</code></a>.</p>
+<div class="markdown-heading"><h1 class="heading-element">Swift Argument Parser</h1><a id="user-content-swift-argument-parser" class="anchor" aria-label="Permalink: Swift Argument Parser" href="#swift-argument-parser"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<div class="markdown-heading"><h2 class="heading-element">Usage</h2><a id="user-content-usage-1" class="anchor" aria-label="Permalink: Usage" href="#usage-1"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Begin by declaring a type that defines the information
+that you need to collect from the command line.
+Decorate each stored property with one of <code>ArgumentParser</code>'s property wrappers,
+and then declare conformance to <code>ParsableCommand</code> and add the <code>@main</code> attribute.
+(Note, for <code>async</code> renditions of <code>run</code>, conform to <code>AsyncParsableCommand</code> rather
+than <code>ParsableCommand</code>.)
+Finally, implement your command's logic in the <code>run()</code> method.</p>
+<div class="highlight highlight-source-swift"><pre><span class="pl-k">import</span> <span class="pl-s1">ArgumentParser</span>
+
+<span class="pl-c1">@</span><span class="pl-c1">main</span>
+<span class="pl-k">struct</span> <span class="pl-smi">Repeat</span><span class="pl-kos">:</span> <span class="pl-smi">ParsableCommand</span> <span class="pl-kos">{</span>
+    <span class="pl-c1">@</span><span class="pl-c1">Flag</span><span class="pl-kos">(</span><span class="pl-s1">help</span><span class="pl-kos">:</span> <span class="pl-s">"</span><span class="pl-s">Include a counter with each repetition.</span><span class="pl-s">"</span><span class="pl-kos">)</span>
+    <span class="pl-k">var</span> <span class="pl-s1">includeCounter</span> <span class="pl-c1">=</span> <span class="pl-c1">false</span>
+
+    <span class="pl-c1">@</span><span class="pl-c1">Option</span><span class="pl-kos">(</span><span class="pl-s1">name</span><span class="pl-kos">:</span> <span class="pl-kos">.</span><span class="pl-s1">shortAndLong</span><span class="pl-kos">,</span> <span class="pl-s1">help</span><span class="pl-kos">:</span> <span class="pl-s">"</span><span class="pl-s">How many times to repeat 'phrase'.</span><span class="pl-s">"</span><span class="pl-kos">)</span>
+    <span class="pl-k">var</span> <span class="pl-s1">count</span><span class="pl-kos">:</span> <span class="pl-smi">Int</span><span class="pl-c1"><span class="pl-c1">?</span></span> <span class="pl-c1">=</span> <span class="pl-c1">nil</span>
+
+    <span class="pl-c1">@</span><span class="pl-c1">Argument</span><span class="pl-kos">(</span><span class="pl-s1">help</span><span class="pl-kos">:</span> <span class="pl-s">"</span><span class="pl-s">The phrase to repeat.</span><span class="pl-s">"</span><span class="pl-kos">)</span>
+    <span class="pl-k">var</span> <span class="pl-s1">phrase</span><span class="pl-kos">:</span> <span class="pl-smi">String</span>
+
+    <span class="pl-k">mutating</span> <span class="pl-en">func</span> <span class="pl-en">run</span><span class="pl-kos">(</span><span class="pl-kos">)</span> <span class="pl-k">throws</span> <span class="pl-kos">{</span>
+        <span class="pl-k">let</span> <span class="pl-s1">repeatCount</span> <span class="pl-c1">=</span> <span class="pl-s1">count</span> <span class="pl-c1">??</span> <span class="pl-c1">2</span>
+
+        <span class="pl-k">for</span> <span class="pl-s1">i</span> <span class="pl-k">in</span> <span class="pl-c1">1</span><span class="pl-c1">...</span><span class="pl-s1">repeatCount</span> <span class="pl-kos">{</span>
+            <span class="pl-k">if</span> <span class="pl-s1">includeCounter</span> <span class="pl-kos">{</span>
+                <span class="pl-en">print</span><span class="pl-kos">(</span><span class="pl-s">"</span><span class="pl-kos">\(</span><span class="pl-s1">i</span><span class="pl-kos">)</span><span class="pl-s">: </span><span class="pl-kos">\(</span><span class="pl-s1">phrase</span><span class="pl-kos">)</span><span class="pl-s">"</span><span class="pl-kos">)</span>
+            <span class="pl-kos">}</span> <span class="pl-k">else</span> <span class="pl-kos">{</span>
+                <span class="pl-en">print</span><span class="pl-kos">(</span><span class="pl-s1">phrase</span><span class="pl-kos">)</span>
+            <span class="pl-kos">}</span>
+        <span class="pl-kos">}</span>
+    <span class="pl-kos">}</span>
+<span class="pl-kos">}</span></pre></div>
+<p>The <code>ArgumentParser</code> library parses the command-line arguments,
+instantiates your command type, and then either executes your <code>run()</code> method
+or exits with a useful message.</p>
+<p><code>ArgumentParser</code> uses your properties' names and type information,
+along with the details you provide using property wrappers,
+to supply useful error messages and detailed help:</p>
+<pre><code>$ repeat hello --count 3
+hello
+hello
+hello
+$ repeat --count 3
+Error: Missing expected argument 'phrase'.
+Help:  &lt;phrase&gt;  The phrase to repeat.
+Usage: repeat [--count &lt;count&gt;] [--include-counter] &lt;phrase&gt;
+  See 'repeat --help' for more information.
+$ repeat --help
+USAGE: repeat [--count &lt;count&gt;] [--include-counter] &lt;phrase&gt;
+
+ARGUMENTS:
+  &lt;phrase&gt;                The phrase to repeat.
+
+OPTIONS:
+  --include-counter       Include a counter with each repetition.
+  -c, --count &lt;count&gt;     The number of times to repeat 'phrase'.
+  -h, --help              Show help for this command.
+</code></pre>
+<div class="markdown-heading"><h2 class="heading-element">Documentation</h2><a id="user-content-documentation-1" class="anchor" aria-label="Permalink: Documentation" href="#documentation-1"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>For guides, articles, and API documentation see the
+<a href="https://swiftpackageindex.com/apple/swift-argument-parser/documentation/argumentparser" rel="nofollow">library's documentation on the Web</a> or in Xcode.</p>
+<ul>
+<li><a href="https://swiftpackageindex.com/apple/swift-argument-parser/documentation/argumentparser" rel="nofollow">ArgumentParser documentation</a></li>
+<li><a href="https://swiftpackageindex.com/apple/swift-argument-parser/documentation/argumentparser/gettingstarted" rel="nofollow">Getting Started with ArgumentParser</a></li>
+<li><a href="https://swiftpackageindex.com/apple/swift-argument-parser/documentation/argumentparser/parsablecommand" rel="nofollow"><code>ParsableCommand</code> documentation</a></li>
+<li><a href="https://swiftpackageindex.com/apple/swift-argument-parser/documentation/argumentparser/asyncparsablecommand" rel="nofollow"><code>AsyncParsableCommand</code> documentation</a></li>
+</ul>
+<div class="markdown-heading"><h4 class="heading-element">Examples</h4><a id="user-content-examples" class="anchor" aria-label="Permalink: Examples" href="#examples"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>This repository includes a few examples of using the library:</p>
+<ul>
+<li>
+<a href="Examples/repeat/Repeat.swift"><code>repeat</code></a> is the example shown above.</li>
+<li>
+<a href="Examples/roll/main.swift"><code>roll</code></a> is a simple utility implemented as a straight-line script.</li>
+<li>
+<a href="Examples/math/Math.swift"><code>math</code></a> is an annotated example of using nested commands and subcommands.</li>
+<li>
+<a href="Examples/count-lines/CountLines.swift"><code>count-lines</code></a> uses <code>async</code>/<code>await</code> code in its implementation.</li>
+<li>
+<a href="Examples/default-as-flag/DefaultAsFlag.swift"><code>default-as-flag</code></a> demonstrates hybrid options that can work both as flags and as options with values.</li>
+</ul>
+<p>You can also see examples of <code>ArgumentParser</code> adoption among Swift project tools:</p>
+<ul>
+<li>
+<a href="https://github.com/apple/swift-format/"><code>swift-format</code></a> uses some advanced features, like custom option values and hidden flags.</li>
+<li>
+<a href="https://github.com/apple/swift-package-manager/"><code>swift-package-manager</code></a> includes a deep command hierarchy and extensive use of option groups.</li>
+</ul>
+<div class="markdown-heading"><h2 class="heading-element">Project Status</h2><a id="user-content-project-status" class="anchor" aria-label="Permalink: Project Status" href="#project-status"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>The Swift Argument Parser package is source-stable;
+version numbers follow semantic versioning.
+Source-breaking changes to public API can only land in a new major version.</p>
+<p>The public API of version 1.0.0 of the <code>swift-argument-parser</code> package
+consists of non-underscored declarations that are marked public in the <code>ArgumentParser</code> module.
+Interfaces that aren't part of the public API may continue to change in any release,
+including the exact wording and formatting of the autogenerated help and error messages,
+as well as the package’s examples, tests, utilities, and documentation.</p>
+<p>Future minor versions of the package may introduce changes to these rules as needed.</p>
+<p>We want this package to quickly embrace Swift language and toolchain improvements that are relevant to its mandate.
+Accordingly, from time to time,
+we expect that new versions of this package will require clients to upgrade to a more recent Swift toolchain release.
+Requiring a new Swift release will only require a minor version bump.</p>
+<div class="markdown-heading"><h2 class="heading-element">Adding <code>ArgumentParser</code> as a Dependency</h2><a id="user-content-adding-argumentparser-as-a-dependency" class="anchor" aria-label="Permalink: Adding ArgumentParser as a Dependency" href="#adding-argumentparser-as-a-dependency"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>To use the <code>ArgumentParser</code> library in a SwiftPM project,
+add it to the dependencies for your package and your command-line executable target:</p>
+<div class="highlight highlight-source-swift"><pre><span class="pl-k">let</span> <span class="pl-s1">package</span> <span class="pl-c1">=</span> <span class="pl-en">Package</span><span class="pl-kos">(</span>
+    // name, platforms, products, etc.
+    <span class="pl-s1">dependencies</span><span class="pl-kos">:</span> <span class="pl-kos">[</span>
+        // other dependencies
+        <span class="pl-kos">.</span><span class="pl-en">package</span><span class="pl-kos">(</span><span class="pl-s1">url</span><span class="pl-kos">:</span> <span class="pl-s">"</span><span class="pl-s">https://github.com/apple/swift-argument-parser</span><span class="pl-s">"</span><span class="pl-kos">,</span> <span class="pl-s1">from</span><span class="pl-kos">:</span> <span class="pl-s">"</span><span class="pl-s">1.7.0</span><span class="pl-s">"</span><span class="pl-kos">)</span><span class="pl-kos">,</span>
+    <span class="pl-kos">]</span><span class="pl-kos">,</span>
+    <span class="pl-s1">targets</span><span class="pl-kos">:</span> <span class="pl-kos">[</span>
+        <span class="pl-kos">.</span><span class="pl-en">executableTarget</span><span class="pl-kos">(</span><span class="pl-s1">name</span><span class="pl-kos">:</span> <span class="pl-s">"</span><span class="pl-s">&lt;command-line-tool&gt;</span><span class="pl-s">"</span><span class="pl-kos">,</span> <span class="pl-s1">dependencies</span><span class="pl-kos">:</span> <span class="pl-kos">[</span>
+            // other dependencies
+            <span class="pl-kos">.</span><span class="pl-en">product</span><span class="pl-kos">(</span><span class="pl-s1">name</span><span class="pl-kos">:</span> <span class="pl-s">"</span><span class="pl-s">ArgumentParser</span><span class="pl-s">"</span><span class="pl-kos">,</span> <span class="pl-s1">package</span><span class="pl-kos">:</span> <span class="pl-s">"</span><span class="pl-s">swift-argument-parser</span><span class="pl-s">"</span><span class="pl-kos">)</span><span class="pl-kos">,</span>
+        <span class="pl-kos">]</span><span class="pl-kos">)</span><span class="pl-kos">,</span>
+        // other targets
+    <span class="pl-kos">]</span>
+<span class="pl-kos">)</span></pre></div>
+<div class="markdown-heading"><h3 class="heading-element">Supported Versions</h3><a id="user-content-supported-versions" class="anchor" aria-label="Permalink: Supported Versions" href="#supported-versions"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>The minimum Swift version supported by swift-argument-parser releases are detailed below:</p>
+<table>
+<thead>
+<tr>
+<th>swift-argument-parser</th>
+<th>Minimum Swift Version</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0.0.1 ..&lt; 0.2.0</code></td>
+<td>5.1</td>
+</tr>
+<tr>
+<td><code>0.2.0 ..&lt; 1.1.0</code></td>
+<td>5.2</td>
+</tr>
+<tr>
+<td><code>1.1.0 ..&lt; 1.3.0</code></td>
+<td>5.5</td>
+</tr>
+<tr>
+<td><code>1.3.0 ..&lt; 1.7.1</code></td>
+<td>5.7</td>
+</tr>
+<tr>
+<td><code>1.8.0 ...</code></td>
+<td>6.0</td>
+</tr>
+</tbody>
+</table>
+<div class="markdown-heading"><h1 class="heading-element">github-markdown-css</h1><a id="user-content-github-markdown-css" class="anchor" aria-label="Permalink: github-markdown-css" href="#github-markdown-css"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<blockquote>
+<p>The minimal amount of CSS to replicate the GitHub Markdown style</p>
+</blockquote>
+<p><strong>The CSS is generated. Contributions should go to <a href="https://github.com/sindresorhus/generate-github-markdown-css">this repo</a>.</strong></p>
+<p><a href="http://sindresorhus.com/github-markdown-css" rel="nofollow"><img src="https://cloud.githubusercontent.com/assets/170270/5219062/f22a978c-7685-11e4-8316-af25b6c89bc0.png" width="300" style="max-width: 100%;"></a></p>
+<div class="markdown-heading"><h2 class="heading-element"><a href="https://sindresorhus.com/github-markdown-css" rel="nofollow">Demo</a></h2><a id="user-content-demo" class="anchor" aria-label="Permalink: Demo" href="#demo"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<div class="markdown-heading"><h2 class="heading-element">Install</h2><a id="user-content-install" class="anchor" aria-label="Permalink: Install" href="#install"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Download <a href="https://raw.githubusercontent.com/sindresorhus/github-markdown-css/gh-pages/github-markdown.css" rel="nofollow">manually</a>, from <a href="https://cdnjs.com/libraries/github-markdown-css" rel="nofollow">CDNJS</a>, or with npm:</p>
+<div class="highlight highlight-source-shell"><pre>npm install github-markdown-css</pre></div>
+<div class="markdown-heading"><h2 class="heading-element">Usage</h2><a id="user-content-usage-2" class="anchor" aria-label="Permalink: Usage" href="#usage-2"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Import the <code>github-markdown.css</code> file and add a <code>markdown-body</code> class to the container of your rendered Markdown and set a width for it. GitHub uses <code>980px</code> width and <code>45px</code> padding, and <code>15px</code> padding for mobile.</p>
+<div class="highlight highlight-text-html-basic"><pre><span class="pl-kos">&lt;</span><span class="pl-ent">meta</span> <span class="pl-c1">name</span>="<span class="pl-s">viewport</span>" <span class="pl-c1">content</span>="<span class="pl-s">width=device-width, initial-scale=1</span>"<span class="pl-kos">&gt;</span>
+<span class="pl-kos">&lt;</span><span class="pl-ent">link</span> <span class="pl-c1">rel</span>="<span class="pl-s">stylesheet</span>" <span class="pl-c1">href</span>="<span class="pl-s">github-markdown.css</span>"<span class="pl-kos">&gt;</span>
+<span class="pl-kos">&lt;</span><span class="pl-ent">style</span><span class="pl-kos">&gt;</span>
+	<span class="pl-kos">.</span><span class="pl-c1">markdown-body</span> <span class="pl-kos">{</span>
+		<span class="pl-c1">box-sizing</span><span class="pl-kos">:</span> border-box<span class="pl-kos">;</span>
+		<span class="pl-c1">min-width</span><span class="pl-kos">:</span> <span class="pl-c1">200<span class="pl-smi">px</span></span><span class="pl-kos">;</span>
+		<span class="pl-c1">max-width</span><span class="pl-kos">:</span> <span class="pl-c1">980<span class="pl-smi">px</span></span><span class="pl-kos">;</span>
+		<span class="pl-c1">margin</span><span class="pl-kos">:</span> <span class="pl-c1">0</span> auto<span class="pl-kos">;</span>
+		<span class="pl-c1">padding</span><span class="pl-kos">:</span> <span class="pl-c1">45<span class="pl-smi">px</span></span><span class="pl-kos">;</span>
+	<span class="pl-kos">}</span>
+
+	<span class="pl-k">@media</span> <span class="pl-kos">(</span><span class="pl-c1">max-width</span><span class="pl-kos">:</span> <span class="pl-c1">767<span class="pl-smi">px</span></span><span class="pl-kos">)</span> <span class="pl-kos">{</span>
+		<span class="pl-kos">.</span><span class="pl-c1">markdown-body</span> <span class="pl-kos">{</span>
+			<span class="pl-c1">padding</span><span class="pl-kos">:</span> <span class="pl-c1">15<span class="pl-smi">px</span></span><span class="pl-kos">;</span>
+		<span class="pl-kos">}</span>
+	<span class="pl-kos">}</span>
+
+	<span class="pl-k">@media</span> <span class="pl-kos">(</span><span class="pl-c1">prefers-color-scheme</span><span class="pl-kos">:</span> dark<span class="pl-kos">)</span> <span class="pl-kos">{</span>
+		<span class="pl-ent">body</span> <span class="pl-kos">{</span>
+			<span class="pl-c1">background-color</span><span class="pl-kos">:</span> <span class="pl-pds"><span class="pl-kos">#</span>0d1117</span><span class="pl-kos">;</span>
+		<span class="pl-kos">}</span>
+	<span class="pl-kos">}</span>
+<span class="pl-kos">&lt;/</span><span class="pl-ent">style</span><span class="pl-kos">&gt;</span>
+<span class="pl-kos">&lt;</span><span class="pl-ent">article</span> <span class="pl-c1">class</span>="<span class="pl-s">markdown-body</span>"<span class="pl-kos">&gt;</span>
+	<span class="pl-kos">&lt;</span><span class="pl-ent">h1</span><span class="pl-kos">&gt;</span>Unicorns<span class="pl-kos">&lt;/</span><span class="pl-ent">h1</span><span class="pl-kos">&gt;</span>
+	<span class="pl-kos">&lt;</span><span class="pl-ent">p</span><span class="pl-kos">&gt;</span>All the things<span class="pl-kos">&lt;/</span><span class="pl-ent">p</span><span class="pl-kos">&gt;</span>
+<span class="pl-kos">&lt;/</span><span class="pl-ent">article</span><span class="pl-kos">&gt;</span></pre></div>
+<p>You can use <a href="https://docs.github.com/en/free-pro-team@latest/rest/reference/markdown">GitHub's <code>/markdown</code> API</a> to turn Markdown into the HTML that GitHub generates, which works well with the CSS in this repo. Other Markdown parsers will mostly work with these styles too. To mimic how GitHub highlights code, you can use <a href="https://github.com/wooorm/starry-night"><code>starry-night</code></a> with your Markdown parser of choice.</p>
+<p>There are 7 themes provided in this package:</p>
+<ul>
+<li>
+<strong>github-markdown.css</strong>: (default) Automatically switches between light and dark through <a href="https://developer.mozilla.org/docs/Web/CSS/@media/prefers-color-scheme" rel="nofollow"><code>@media (prefers-color-scheme)</code></a>.</li>
+<li>
+<strong>github-markdown-light.css</strong>: Light-only.</li>
+<li>
+<strong>github-markdown-dark.css</strong>: Dark-only.</li>
+<li>
+<strong>github-markdown-dark-dimmed.css</strong>: Dark dimmed.</li>
+<li>
+<strong>github-markdown-dark-high-contrast.css</strong>: Dark high contrast.</li>
+<li>
+<strong>github-markdown-dark-colorblind.css</strong>: Dark Protanopia &amp; Deuteranopia.</li>
+<li>
+<strong>github-markdown-light-colorblind.css</strong>: Light Protanopia &amp; Deuteranopia.</li>
+</ul>
+<div class="markdown-heading"><h2 class="heading-element">How</h2><a id="user-content-how" class="anchor" aria-label="Permalink: How" href="#how"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>See <a href="https://github.com/sindresorhus/generate-github-markdown-css"><code>generate-github-markdown-css</code></a> for how it's generated and ability to generate your own.</p>
+<div class="markdown-heading"><h2 class="heading-element">Troubleshooting</h2><a id="user-content-troubleshooting" class="anchor" aria-label="Permalink: Troubleshooting" href="#troubleshooting"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>If you encounter styling issues, like tables in dark mode rendering their fonts in black, the browser might uses <a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Quirks_Mode_and_Standards_Mode" rel="nofollow">quirks mode</a> by accident.</p>
+<p>To avoid quirks mode, always include a doctype at the top of your page.</p>
+<div class="highlight highlight-text-html-basic"><pre><span class="pl-c1">&lt;!doctype html<span class="pl-kos">&gt;</span></span>
+<span class="pl-kos">&lt;</span><span class="pl-ent">html</span> <span class="pl-c1">lang</span>="<span class="pl-s">en</span>"<span class="pl-kos">&gt;</span><span class="pl-kos">&lt;</span><span class="pl-ent">head</span><span class="pl-kos">&gt;</span><span class="pl-kos">&lt;/</span><span class="pl-ent">head</span><span class="pl-kos">&gt;</span><span class="pl-kos">&lt;</span><span class="pl-ent">body</span><span class="pl-kos">&gt;</span><span class="pl-kos">&lt;/</span><span class="pl-ent">body</span><span class="pl-kos">&gt;</span><span class="pl-kos">&lt;/</span><span class="pl-ent">html</span><span class="pl-kos">&gt;</span></pre></div>
+<div class="markdown-heading"><h2 class="heading-element">Dev</h2><a id="user-content-dev" class="anchor" aria-label="Permalink: Dev" href="#dev"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Run <code>npm run make</code> to update the CSS.</p>
+<div class="markdown-heading"><h1 class="heading-element">jq</h1><a id="user-content-jq" class="anchor" aria-label="Permalink: jq" href="#jq"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p><code>jq</code> is a lightweight and flexible command-line JSON processor akin to <code>sed</code>,<code>awk</code>,<code>grep</code>, and friends for JSON data. It's written in portable C and has zero runtime dependencies, allowing you to easily slice, filter, map, and transform structured data.</p>
+<div class="markdown-heading"><h2 class="heading-element">Documentation</h2><a id="user-content-documentation-2" class="anchor" aria-label="Permalink: Documentation" href="#documentation-2"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<ul>
+<li>
+<strong>Official Documentation</strong>: <a href="https://jqlang.org" rel="nofollow">jqlang.org</a>
+</li>
+<li>
+<strong>Try jq Online</strong>: <a href="https://play.jqlang.org" rel="nofollow">play.jqlang.org</a>
+</li>
+</ul>
+<div class="markdown-heading"><h2 class="heading-element">Installation</h2><a id="user-content-installation-2" class="anchor" aria-label="Permalink: Installation" href="#installation-2"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<div class="markdown-heading"><h3 class="heading-element">Prebuilt Binaries</h3><a id="user-content-prebuilt-binaries" class="anchor" aria-label="Permalink: Prebuilt Binaries" href="#prebuilt-binaries"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Download the latest releases from the <a href="https://github.com/jqlang/jq/releases">GitHub release page</a>.
+The platform-specific assets are standalone executables, not archives. On macOS and Linux,
+rename the downloaded file to <code>jq</code> and make it executable with <code>chmod +x jq</code>.</p>
+<div class="markdown-heading"><h3 class="heading-element">Docker Image</h3><a id="user-content-docker-image" class="anchor" aria-label="Permalink: Docker Image" href="#docker-image"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Pull the <a href="https://github.com/jqlang/jq/pkgs/container/jq">jq image</a> to start quickly with Docker.</p>
+<div class="markdown-heading"><h4 class="heading-element">Run with Docker</h4><a id="user-content-run-with-docker" class="anchor" aria-label="Permalink: Run with Docker" href="#run-with-docker"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<div class="markdown-heading"><h5 class="heading-element">Example: Extracting the version from a <code>package.json</code> file</h5><a id="user-content-example-extracting-the-version-from-a-packagejson-file" class="anchor" aria-label="Permalink: Example: Extracting the version from a package.json file" href="#example-extracting-the-version-from-a-packagejson-file"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<div class="highlight highlight-source-shell"><pre>docker run --rm -i ghcr.io/jqlang/jq:latest <span class="pl-k">&lt;</span> package.json <span class="pl-s"><span class="pl-pds">'</span>.version<span class="pl-pds">'</span></span></pre></div>
+<div class="markdown-heading"><h5 class="heading-element">Example: Extracting the version from a <code>package.json</code> file with a mounted volume</h5><a id="user-content-example-extracting-the-version-from-a-packagejson-file-with-a-mounted-volume" class="anchor" aria-label="Permalink: Example: Extracting the version from a package.json file with a mounted volume" href="#example-extracting-the-version-from-a-packagejson-file-with-a-mounted-volume"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<div class="highlight highlight-source-shell"><pre>docker run --rm -i -v <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$PWD</span>:<span class="pl-smi">$PWD</span><span class="pl-pds">"</span></span> -w <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$PWD</span><span class="pl-pds">"</span></span> ghcr.io/jqlang/jq:latest <span class="pl-s"><span class="pl-pds">'</span>.version<span class="pl-pds">'</span></span> package.json</pre></div>
+<div class="markdown-heading"><h3 class="heading-element">Building from source</h3><a id="user-content-building-from-source" class="anchor" aria-label="Permalink: Building from source" href="#building-from-source"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<div class="markdown-heading"><h4 class="heading-element">Dependencies</h4><a id="user-content-dependencies-1" class="anchor" aria-label="Permalink: Dependencies" href="#dependencies-1"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<ul>
+<li>libtool</li>
+<li>make</li>
+<li>automake</li>
+<li>autoconf</li>
+</ul>
+<div class="markdown-heading"><h4 class="heading-element">Instructions</h4><a id="user-content-instructions" class="anchor" aria-label="Permalink: Instructions" href="#instructions"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<div class="highlight highlight-text-shell-session"><pre><span class="pl-c1">git submodule update --init    # if building from git to get oniguruma</span>
+<span class="pl-c1">autoreconf -i                  # if building from git</span>
+<span class="pl-c1">./configure --with-oniguruma=builtin</span>
+<span class="pl-c1">make clean                     # if upgrading from a version previously built from source</span>
+<span class="pl-c1">make -j8</span>
+<span class="pl-c1">make check</span>
+<span class="pl-c1">sudo make install</span>
+<span class="pl-c1">sudo ldconfig                  # on Linux, if jq cannot find libjq.so</span></pre></div>
+<p>Build a statically linked version:</p>
+<div class="highlight highlight-text-shell-session"><pre><span class="pl-c1">make clean</span>
+<span class="pl-c1">make LDFLAGS=-all-static</span></pre></div>
+<p>If you're not using the latest git version but instead building a released tarball (available on the release page), skip the <code>autoreconf</code> step, and flex or bison won't be needed.</p>
+<div class="markdown-heading"><h5 class="heading-element">Cross-Compilation</h5><a id="user-content-cross-compilation" class="anchor" aria-label="Permalink: Cross-Compilation" href="#cross-compilation"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>For details on cross-compilation, check out the <a href=".github/workflows/ci.yml">GitHub Actions file</a> and the <a href="https://github.com/jqlang/jq/wiki/Cross-compilation">cross-compilation wiki page</a>.</p>
+<div class="markdown-heading"><h2 class="heading-element">Community &amp; Support</h2><a id="user-content-community--support" class="anchor" aria-label="Permalink: Community &amp; Support" href="#community--support"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<ul>
+<li>Questions &amp; Help: <a href="https://stackoverflow.com/questions/tagged/jq" rel="nofollow">Stack Overflow (jq tag)</a>
+</li>
+<li>Chat &amp; Community: <a href="https://discord.gg/yg6yjNmgAC" rel="nofollow">Join us on Discord</a>
+</li>
+<li>Wiki &amp; Advanced Topics: <a href="https://github.com/jqlang/jq/wiki">Explore the Wiki</a>
+</li>
+</ul>
+<div class="markdown-heading"><h2 class="heading-element">License</h2><a id="user-content-license-1" class="anchor" aria-label="Permalink: License" href="#license-1"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<div class="markdown-heading"><h1 class="heading-element">
+<code>jq</code> is released under the <a href="COPYING">MIT License</a>. <code>jq</code>'s documentation is
+licensed under the <a href="COPYING">Creative Commons CC BY 3.0</a>.
+<code>jq</code> uses parts of the open source C library "decNumber", which is distributed
+under <a href="COPYING">ICU License</a>
+gemoji</h1><a id="user-content-jq-is-released-under-the-mit-license-jqs-documentation-islicensed-under-the-creative-commons-cc-by-30jq-uses-parts-of-the-open-source-c-library-decnumber-which-is-distributedunder-icu-licensegemoji" class="anchor" aria-label="Permalink: jq is released under the MIT License. jq's documentation is
+licensed under the Creative Commons CC BY 3.0.
+jq uses parts of the open source C library &quot;decNumber&quot;, which is distributed
+under ICU License
+gemoji" href="#jq-is-released-under-the-mit-license-jqs-documentation-islicensed-under-the-creative-commons-cc-by-30jq-uses-parts-of-the-open-source-c-library-decnumber-which-is-distributedunder-icu-licensegemoji"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>This library contains character information about native emojis.</p>
+<div class="markdown-heading"><h2 class="heading-element">Installation</h2><a id="user-content-installation-3" class="anchor" aria-label="Permalink: Installation" href="#installation-3"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Add <code>gemoji</code> to your Gemfile.</p>
+<div class="highlight highlight-source-ruby"><pre><span class="pl-en">gem</span> <span class="pl-s">'gemoji'</span></pre></div>
+<div class="markdown-heading"><h2 class="heading-element">Example Rails Helper</h2><a id="user-content-example-rails-helper" class="anchor" aria-label="Permalink: Example Rails Helper" href="#example-rails-helper"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>This would allow emojifying content such as: <code>it's raining :cat:s and :dog:s!</code></p>
+<p>See the <a href="http://www.emoji-cheat-sheet.com" rel="nofollow">Emoji cheat sheet</a> for more examples.</p>
+<div class="highlight highlight-source-ruby"><pre><span class="pl-k">module</span> <span class="pl-v">EmojiHelper</span>
+  <span class="pl-k">def</span> <span class="pl-en">emojify</span><span class="pl-kos">(</span><span class="pl-s1">content</span><span class="pl-kos">)</span>
+    <span class="pl-en">h</span><span class="pl-kos">(</span><span class="pl-s1">content</span><span class="pl-kos">)</span><span class="pl-kos">.</span><span class="pl-en">to_str</span><span class="pl-kos">.</span><span class="pl-en">gsub</span><span class="pl-kos">(</span><span class="pl-sr">/:([<span class="pl-cce">\w</span>+-]+):/</span><span class="pl-kos">)</span> <span class="pl-k">do</span> |<span class="pl-s1">match</span>|
+      <span class="pl-k">if</span> <span class="pl-s1">emoji</span> <span class="pl-c1">=</span> <span class="pl-v">Emoji</span><span class="pl-kos">.</span><span class="pl-en">find_by_alias</span><span class="pl-kos">(</span>$1<span class="pl-kos">)</span>
+        <span class="pl-s">%(&lt;img alt="#$1" src="<span class="pl-s1"><span class="pl-kos">#{</span><span class="pl-en">image_path</span><span class="pl-kos">(</span><span class="pl-s">"emoji/<span class="pl-s1"><span class="pl-kos">#{</span><span class="pl-s1">emoji</span><span class="pl-kos">.</span><span class="pl-en">image_filename</span><span class="pl-kos">}</span></span>"</span><span class="pl-kos">)</span><span class="pl-kos">}</span></span>" style="vertical-align:middle" width="20" height="20" /&gt;)</span>
+      <span class="pl-k">else</span>
+        <span class="pl-s1">match</span>
+      <span class="pl-k">end</span>
+    <span class="pl-k">end</span><span class="pl-kos">.</span><span class="pl-en">html_safe</span> <span class="pl-k">if</span> <span class="pl-s1">content</span><span class="pl-kos">.</span><span class="pl-en">present?</span>
+  <span class="pl-k">end</span>
+<span class="pl-k">end</span></pre></div>
+<div class="markdown-heading"><h2 class="heading-element">Unicode mapping</h2><a id="user-content-unicode-mapping" class="anchor" aria-label="Permalink: Unicode mapping" href="#unicode-mapping"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Translate emoji names to unicode and vice versa.</p>
+<div class="highlight highlight-source-ruby"><pre>&gt;&gt; <span class="pl-v">Emoji</span><span class="pl-kos">.</span><span class="pl-en">find_by_alias</span><span class="pl-kos">(</span><span class="pl-s">"cat"</span><span class="pl-kos">)</span><span class="pl-kos">.</span><span class="pl-en">raw</span><span class="pl-en"></span>
+<span class="pl-c1">=&gt;</span> <span class="pl-s">"🐱"</span>  <span class="pl-c"># Don't see a cat? That's U+1F431.</span><span class="pl-en"></span>
+
+&gt;&gt; <span class="pl-v">Emoji</span><span class="pl-kos">.</span><span class="pl-en">find_by_unicode</span><span class="pl-kos">(</span><span class="pl-s">"<span class="pl-cce">\u{1f431}</span>"</span><span class="pl-kos">)</span><span class="pl-kos">.</span><span class="pl-en">name</span>
+<span class="pl-c1">=&gt;</span> <span class="pl-s">"cat"</span></pre></div>
+<div class="markdown-heading"><h2 class="heading-element">Adding new emoji</h2><a id="user-content-adding-new-emoji" class="anchor" aria-label="Permalink: Adding new emoji" href="#adding-new-emoji"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>You can add new emoji characters to the <code>Emoji.all</code> list:</p>
+<div class="highlight highlight-source-ruby"><pre><span class="pl-s1">emoji</span> <span class="pl-c1">=</span> <span class="pl-v">Emoji</span><span class="pl-kos">.</span><span class="pl-en">create</span><span class="pl-kos">(</span><span class="pl-s">"music"</span><span class="pl-kos">)</span> <span class="pl-k">do</span> |<span class="pl-s1">char</span>|
+  <span class="pl-s1">char</span><span class="pl-kos">.</span><span class="pl-en">add_alias</span> <span class="pl-s">"song"</span>
+  <span class="pl-s1">char</span><span class="pl-kos">.</span><span class="pl-en">add_unicode_alias</span> <span class="pl-s">"<span class="pl-cce">\u{266b}</span>"</span>
+  <span class="pl-s1">char</span><span class="pl-kos">.</span><span class="pl-en">add_tag</span> <span class="pl-s">"notes"</span>
+<span class="pl-k">end</span>
+
+<span class="pl-s1">emoji</span><span class="pl-kos">.</span><span class="pl-en">name</span> <span class="pl-c">#=&gt; "music"</span>
+<span class="pl-s1">emoji</span><span class="pl-kos">.</span><span class="pl-en">raw</span>  <span class="pl-c">#=&gt; "♫"</span>
+<span class="pl-s1">emoji</span><span class="pl-kos">.</span><span class="pl-en">image_filename</span> <span class="pl-c">#=&gt; "unicode/266b.png"</span>
+
+<span class="pl-c"># Creating custom emoji (no Unicode aliases):</span>
+<span class="pl-s1">emoji</span> <span class="pl-c1">=</span> <span class="pl-v">Emoji</span><span class="pl-kos">.</span><span class="pl-en">create</span><span class="pl-kos">(</span><span class="pl-s">"music"</span><span class="pl-kos">)</span> <span class="pl-k">do</span> |<span class="pl-s1">char</span>|
+  <span class="pl-s1">char</span><span class="pl-kos">.</span><span class="pl-en">add_tag</span> <span class="pl-s">"notes"</span>
+<span class="pl-k">end</span>
+
+<span class="pl-s1">emoji</span><span class="pl-kos">.</span><span class="pl-en">custom?</span> <span class="pl-c">#=&gt; true</span>
+<span class="pl-s1">emoji</span><span class="pl-kos">.</span><span class="pl-en">image_filename</span> <span class="pl-c">#=&gt; "music.png"</span></pre></div>
+<p>As you create new emoji, you must ensure that you also create and put the images
+they reference by their <code>image_filename</code> to your assets directory.</p>
+<p>You can customize <code>image_filename</code> with:</p>
+<div class="highlight highlight-source-ruby"><pre><span class="pl-s1">emoji</span> <span class="pl-c1">=</span> <span class="pl-v">Emoji</span><span class="pl-kos">.</span><span class="pl-en">create</span><span class="pl-kos">(</span><span class="pl-s">"music"</span><span class="pl-kos">)</span> <span class="pl-k">do</span> |<span class="pl-s1">char</span>|
+  <span class="pl-s1">char</span><span class="pl-kos">.</span><span class="pl-en">image_filename</span> <span class="pl-c1">=</span> <span class="pl-s">"subdirectory/my_emoji.gif"</span>
+<span class="pl-k">end</span></pre></div>
+<p>For existing emojis, you can edit the list of aliases or add new tags in an edit block:</p>
+<div class="highlight highlight-source-ruby"><pre><span class="pl-s1">emoji</span> <span class="pl-c1">=</span> <span class="pl-v">Emoji</span><span class="pl-kos">.</span><span class="pl-en">find_by_alias</span> <span class="pl-s">"musical_note"</span>
+
+<span class="pl-v">Emoji</span><span class="pl-kos">.</span><span class="pl-en">edit_emoji</span><span class="pl-kos">(</span><span class="pl-s1">emoji</span><span class="pl-kos">)</span> <span class="pl-k">do</span> |<span class="pl-s1">char</span>|
+  <span class="pl-s1">char</span><span class="pl-kos">.</span><span class="pl-en">add_alias</span> <span class="pl-s">"music"</span>
+  <span class="pl-s1">char</span><span class="pl-kos">.</span><span class="pl-en">add_unicode_alias</span> <span class="pl-s">"<span class="pl-cce">\u{266b}</span>"</span>
+  <span class="pl-s1">char</span><span class="pl-kos">.</span><span class="pl-en">add_tag</span> <span class="pl-s">"notes"</span>
+<span class="pl-k">end</span>
+
+<span class="pl-v">Emoji</span><span class="pl-kos">.</span><span class="pl-en">find_by_alias</span> <span class="pl-s">"music"</span>       <span class="pl-c">#=&gt; emoji</span>
+<span class="pl-v">Emoji</span><span class="pl-kos">.</span><span class="pl-en">find_by_unicode</span> <span class="pl-s">"<span class="pl-cce">\u{266b}</span>"</span>  <span class="pl-c">#=&gt; emoji</span></pre></div>
+<div class="markdown-heading"><h2 class="heading-element">ripgrep (rg)</h2><a id="user-content-ripgrep-rg-1" class="anchor" aria-label="Permalink: ripgrep (rg)" href="#ripgrep-rg-1"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>ripgrep is a line-oriented search tool that recursively searches the current
+directory for a regex pattern. By default, ripgrep will respect gitignore rules
+and automatically skip hidden files/directories and binary files. (To disable
+all automatic filtering by default, use <code>rg -uuu</code>.) ripgrep has first class
+support on Windows, macOS and Linux, with binary downloads available for <a href="https://github.com/BurntSushi/ripgrep/releases">every
+release</a>. ripgrep is similar to
+other popular search tools like The Silver Searcher, ack and grep.</p>
+<p><a href="https://github.com/BurntSushi/ripgrep/actions"><img src="https://github.com/BurntSushi/ripgrep/workflows/ci/badge.svg" alt="Build status" style="max-width: 100%;"></a>
+<a href="https://crates.io/crates/ripgrep" rel="nofollow"><img src="https://camo.githubusercontent.com/2fd0b64db5dfee9c0215772ce7c72fc7ea163209b3c0ceae9614947409bb578f/68747470733a2f2f696d672e736869656c64732e696f2f6372617465732f762f726970677265702e737667" alt="Crates.io" data-canonical-src="https://img.shields.io/crates/v/ripgrep.svg" style="max-width: 100%;"></a>
+<a href="https://repology.org/project/ripgrep/badges" rel="nofollow"><img src="https://camo.githubusercontent.com/b46d56393c0e4c7df2831208a8272621178b9798084cd7cbba5aac5f5ef6436e/68747470733a2f2f7265706f6c6f67792e6f72672f62616467652f74696e792d7265706f732f726970677265702e737667" alt="Packaging status" data-canonical-src="https://repology.org/badge/tiny-repos/ripgrep.svg" style="max-width: 100%;"></a></p>
+<p>Dual-licensed under MIT or the <a href="https://unlicense.org" rel="nofollow">UNLICENSE</a>.</p>
+<div class="markdown-heading"><h3 class="heading-element">CHANGELOG</h3><a id="user-content-changelog-1" class="anchor" aria-label="Permalink: CHANGELOG" href="#changelog-1"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Please see the <a href="CHANGELOG.md">CHANGELOG</a> for a release history.</p>
+<div class="markdown-heading"><h3 class="heading-element">Documentation quick links</h3><a id="user-content-documentation-quick-links-1" class="anchor" aria-label="Permalink: Documentation quick links" href="#documentation-quick-links-1"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<ul>
+<li><a href="#installation">Installation</a></li>
+<li><a href="GUIDE.md">User Guide</a></li>
+<li><a href="FAQ.md">Frequently Asked Questions</a></li>
+<li><a href="https://docs.rs/regex/1/regex/#syntax" rel="nofollow">Regex syntax</a></li>
+<li><a href="GUIDE.md#configuration-file">Configuration files</a></li>
+<li><a href="FAQ.md#complete">Shell completions</a></li>
+<li><a href="#building">Building</a></li>
+<li><a href="#translations">Translations</a></li>
+</ul>
+<div class="markdown-heading"><h3 class="heading-element">Screenshot of search results</h3><a id="user-content-screenshot-of-search-results-1" class="anchor" aria-label="Permalink: Screenshot of search results" href="#screenshot-of-search-results-1"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p><a href="https://burntsushi.net/stuff/ripgrep1.png" rel="nofollow"><img src="https://camo.githubusercontent.com/3a6ad99ebc3deeb40cc91f846d3a25b47637908bead856aac07291582b871782/68747470733a2f2f6275726e7473757368692e6e65742f73747566662f72697067726570312e706e67" alt="A screenshot of a sample search with ripgrep" data-canonical-src="https://burntsushi.net/stuff/ripgrep1.png" style="max-width: 100%;"></a></p>
+<div class="markdown-heading"><h3 class="heading-element">Quick examples comparing tools</h3><a id="user-content-quick-examples-comparing-tools-1" class="anchor" aria-label="Permalink: Quick examples comparing tools" href="#quick-examples-comparing-tools-1"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>This example searches the entire
+<a href="https://github.com/BurntSushi/linux">Linux kernel source tree</a>
+(after running <code>make defconfig &amp;&amp; make -j8</code>) for <code>[A-Z]+_SUSPEND</code>, where
+all matches must be words. Timings were collected on a system with an Intel
+i9-12900K 5.2 GHz.</p>
+<p>Please remember that a single benchmark is never enough! See my
+<a href="https://blog.burntsushi.net/ripgrep/" rel="nofollow">blog post on ripgrep</a>
+for a very detailed comparison with more benchmarks and analysis.</p>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Command</th>
+<th>Line count</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ripgrep (Unicode)</td>
+<td><code>rg -n -w '[A-Z]+_SUSPEND'</code></td>
+<td>536</td>
+<td>
+<strong>0.082s</strong> (1.00x)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/p-ranav/hypergrep">hypergrep</a></td>
+<td><code>hgrep -n -w '[A-Z]+_SUSPEND'</code></td>
+<td>536</td>
+<td>0.167s (2.04x)</td>
+</tr>
+<tr>
+<td><a href="https://www.kernel.org/pub/software/scm/git/docs/git-grep.html" rel="nofollow">git grep</a></td>
+<td><code>git grep -P -n -w '[A-Z]+_SUSPEND'</code></td>
+<td>536</td>
+<td>0.273s (3.34x)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/ggreer/the_silver_searcher">The Silver Searcher</a></td>
+<td><code>ag -w '[A-Z]+_SUSPEND'</code></td>
+<td>534</td>
+<td>0.443s (5.43x)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/Genivia/ugrep">ugrep</a></td>
+<td><code>ugrep -r --ignore-files --no-hidden -I -w '[A-Z]+_SUSPEND'</code></td>
+<td>536</td>
+<td>0.639s (7.82x)</td>
+</tr>
+<tr>
+<td><a href="https://www.kernel.org/pub/software/scm/git/docs/git-grep.html" rel="nofollow">git grep</a></td>
+<td><code>LC_ALL=C git grep -E -n -w '[A-Z]+_SUSPEND'</code></td>
+<td>536</td>
+<td>0.727s (8.91x)</td>
+</tr>
+<tr>
+<td><a href="https://www.kernel.org/pub/software/scm/git/docs/git-grep.html" rel="nofollow">git grep (Unicode)</a></td>
+<td><code>LC_ALL=en_US.UTF-8 git grep -E -n -w '[A-Z]+_SUSPEND'</code></td>
+<td>536</td>
+<td>2.670s (32.70x)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/beyondgrep/ack3">ack</a></td>
+<td><code>ack -w '[A-Z]+_SUSPEND'</code></td>
+<td>2677</td>
+<td>2.935s (35.94x)</td>
+</tr>
+</tbody>
+</table>
+<p>Here's another benchmark on the same corpus as above that disregards gitignore
+files and searches with a whitelist instead. The corpus is the same as in the
+previous benchmark, and the flags passed to each command ensure that they are
+doing equivalent work:</p>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Command</th>
+<th>Line count</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ripgrep</td>
+<td><code>rg -uuu -tc -n -w '[A-Z]+_SUSPEND'</code></td>
+<td>447</td>
+<td>
+<strong>0.063s</strong> (1.00x)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/Genivia/ugrep">ugrep</a></td>
+<td><code>ugrep -r -n --include='*.c' --include='*.h' -w '[A-Z]+_SUSPEND'</code></td>
+<td>447</td>
+<td>0.607s (9.62x)</td>
+</tr>
+<tr>
+<td><a href="https://www.gnu.org/software/grep/" rel="nofollow">GNU grep</a></td>
+<td><code>grep -E -r -n --include='*.c' --include='*.h' -w '[A-Z]+_SUSPEND'</code></td>
+<td>447</td>
+<td>0.674s (10.69x)</td>
+</tr>
+</tbody>
+</table>
+<p>Now we'll move to searching on single large file. Here is a straight-up
+comparison between ripgrep, ugrep and GNU grep on a file cached in memory
+(~13GB, <a href="https://object.pouta.csc.fi/OPUS-OpenSubtitles/v2018/mono/en.txt.gz" rel="nofollow"><code>OpenSubtitles.raw.en.gz</code></a>, decompressed):</p>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Command</th>
+<th>Line count</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ripgrep (Unicode)</td>
+<td><code>rg -w 'Sherlock [A-Z]\w+'</code></td>
+<td>7882</td>
+<td>
+<strong>1.042s</strong> (1.00x)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/Genivia/ugrep">ugrep</a></td>
+<td><code>ugrep -w 'Sherlock [A-Z]\w+'</code></td>
+<td>7882</td>
+<td>1.339s (1.28x)</td>
+</tr>
+<tr>
+<td><a href="https://www.gnu.org/software/grep/" rel="nofollow">GNU grep (Unicode)</a></td>
+<td><code>LC_ALL=en_US.UTF-8 egrep -w 'Sherlock [A-Z]\w+'</code></td>
+<td>7882</td>
+<td>6.577s (6.31x)</td>
+</tr>
+</tbody>
+</table>

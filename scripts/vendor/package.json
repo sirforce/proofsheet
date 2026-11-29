@@ -1,0 +1,21 @@
+{
+  "name": "proofsheet-vendor",
+  "private": true,
+  "description": "Build-time only: fetches and bundles pinned web assets into RenderKit/Resources/vendor. Nothing here ships except the generated output.",
+  "type": "module",
+  "dependencies": {
+    "@mathjax/mathjax-newcm-font": "4.1.3",
+    "@primer/octicons": "19.43.0",
+    "@shikijs/engine-javascript": "4.6.0",
+    "github-markdown-css": "5.9.0",
+    "mathjax": "4.1.3",
+    "mermaid": "12.3.0",
+    "shiki": "4.6.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "js-yaml": "5.5.0",
+    "tm-grammars": "1.32.22",
+    "tm-themes": "1.12.12"
+  }
+}

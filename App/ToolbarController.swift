@@ -1,0 +1,165 @@
+import AppKit
+import MarkdownRenderKit
+
+/// Unified, customizable toolbar (spec §7): Sidebar · Zoom Out/In · Actual Size ·
+/// Share · Print · Search, plus Open in Editor in the customization palette.
+@MainActor
+final class ToolbarController: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
+    let toolbar: NSToolbar
+    private weak var windowController: DocumentWindowController?
+    private var searchItem: NSSearchToolbarItem?
+    private var appearanceItem: NSMenuToolbarItem?
+
+    func updateAppearanceItem() {
+        if let appearanceItem { refresh(appearanceItem) }
+    }
+
+    private func refresh(_ item: NSMenuToolbarItem) {
+        let current = ProofsheetSettings.load().appearance
+        item.image = NSImage(systemSymbolName: current.symbolName, accessibilityDescription: String(localized: "Appearance: \(current.title)"))
+        if let windowController {
+            item.menu = ProofsheetSettings.appearanceMenu(target: windowController, action: #selector(DocumentWindowController.chooseAppearance(_:)))
+        }
+    }
+
+    private enum ID {
+        static let zoom = NSToolbarItem.Identifier("zoom")
+        static let actualSize = NSToolbarItem.Identifier("actualSize")
+        static let share = NSToolbarItem.Identifier("share")
+        static let print = NSToolbarItem.Identifier("print")
+        static let search = NSToolbarItem.Identifier("search")
+        static let editor = NSToolbarItem.Identifier("openInEditor")
+        static let toggleSidebar = NSToolbarItem.Identifier("toggleTableOfContents")
+        static let appearance = NSToolbarItem.Identifier("appearance")
+    }
+
+    init(windowController: DocumentWindowController) {
+        self.windowController = windowController
+        toolbar = NSToolbar(identifier: "ProofsheetDocumentToolbar")
+        super.init()
+        toolbar.delegate = self
+        toolbar.allowsUserCustomization = true
+        toolbar.autosavesConfiguration = true
+        toolbar.displayMode = .iconOnly
+    }
+
+    var searchString: String {
+        get { searchItem?.searchField.stringValue ?? "" }
+        set { searchItem?.searchField.stringValue = newValue }
+    }
+
+    func focusSearch() {
+        searchItem?.beginSearchInteraction()
+    }
+
+    // MARK: Delegate
+
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        [ID.toggleSidebar, .sidebarTrackingSeparator, ID.zoom, ID.actualSize, .flexibleSpace, ID.appearance, ID.share, ID.print, ID.search]
+    }
+
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        [ID.toggleSidebar, .sidebarTrackingSeparator, ID.zoom, ID.actualSize, ID.appearance, ID.share, ID.print, ID.search, ID.editor, .flexibleSpace, .space]
+    }
+
+    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        switch id {
+        case ID.toggleSidebar:
+            return button(id, label: String(localized: "Sidebar"), symbol: "sidebar.left", action: #selector(DocumentWindowController.toggleTableOfContents(_:)),
+                          tip: String(localized: "Show or hide the table of contents"))
+        case ID.zoom:
+            let group = NSToolbarItemGroup(itemIdentifier: id, images: [
+                NSImage(systemSymbolName: "minus.magnifyingglass", accessibilityDescription: String(localized: "Zoom Out"))!,
+                NSImage(systemSymbolName: "plus.magnifyingglass", accessibilityDescription: String(localized: "Zoom In"))!,
+            ], selectionMode: .momentary, labels: [String(localized: "Zoom Out"), String(localized: "Zoom In")],
+               target: self, action: #selector(zoomSegment(_:)))
+            group.label = String(localized: "Zoom")
+            group.paletteLabel = String(localized: "Zoom")
+            group.toolTip = String(localized: "Zoom out or in")
+            return group
+        case ID.actualSize:
+            return button(id, label: String(localized: "Actual Size"), symbol: "1.magnifyingglass", action: #selector(DocumentWindowController.actualSize(_:)),
+                          tip: String(localized: "Show the document at its actual size"))
+        case ID.appearance:
+            let item = NSMenuToolbarItem(itemIdentifier: id)
+            item.label = String(localized: "Appearance")
+            item.paletteLabel = String(localized: "Appearance")
+            item.toolTip = String(localized: "Choose Auto, Light or Dark")
+            item.showsIndicator = true
+            if flag { appearanceItem = item }
+            refresh(item)
+            return item
+        case ID.share:
+            let item = NSSharingServicePickerToolbarItem(itemIdentifier: id)
+            item.label = String(localized: "Share")
+            item.delegate = self
+            return item
+        case ID.print:
+            return button(id, label: String(localized: "Print"), symbol: "printer", action: #selector(NSDocument.printDocument(_:)),
+                          tip: String(localized: "Print the document"))
+        case ID.editor:
+            return button(id, label: String(localized: "Open in Editor"), symbol: "square.and.pencil", action: #selector(DocumentWindowController.openInEditor(_:)),
+                          tip: String(localized: "Open the file in your Markdown editor"))
+        case ID.search:
+            let item = NSSearchToolbarItem(itemIdentifier: id)
+            item.label = String(localized: "Search")
+            item.searchField.placeholderString = String(localized: "Search")
+            item.searchField.sendsSearchStringImmediately = false
+            item.searchField.sendsWholeSearchString = false
+            item.searchField.delegate = self
+            item.searchField.target = self
+            item.searchField.action = #selector(searchChanged(_:))
+            item.searchField.setAccessibilityIdentifier("SearchField")
+            item.searchField.identifier = NSUserInterfaceItemIdentifier("SearchField")
+            item.preferredWidthForSearchField = 200
+            // The toolbar also builds items for its customization palette; keep only the live one.
+            if flag { searchItem = item }
+            return item
+        default:
+            return nil
+        }
+    }
+
+    private func button(_ id: NSToolbarItem.Identifier, label: String, symbol: String, action: Selector, tip: String) -> NSToolbarItem {
+        let item = NSToolbarItem(itemIdentifier: id)
+        item.label = label
+        item.paletteLabel = label
+        item.toolTip = tip
+        item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+        item.action = action
+        item.isBordered = true
+        return item
+    }
+
+    @objc private func zoomSegment(_ sender: NSToolbarItemGroup) {
+        if sender.selectedIndex == 0 { windowController?.zoomOut(sender) } else { windowController?.zoomIn(sender) }
+    }
+
+    @objc private func searchChanged(_ sender: NSSearchField) {
+        windowController?.find(direction: .next, newQuery: sender.stringValue)
+    }
+
+    // Return = next match, Shift-Return = previous, Escape = clear.
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        switch selector {
+        case #selector(NSResponder.insertNewline(_:)):
+            let previous = NSApp.currentEvent?.modifierFlags.contains(.shift) == true
+            windowController?.find(direction: previous ? .previous : .next, newQuery: (control as? NSSearchField)?.stringValue)
+            return true
+        case #selector(NSResponder.cancelOperation(_:)):
+            searchString = ""
+            windowController?.find(direction: .next, newQuery: "")
+            windowController?.window?.makeFirstResponder(windowController?.content.renderer?.webView)
+            return true
+        default:
+            return false
+        }
+    }
+}
+
+extension ToolbarController: NSSharingServicePickerToolbarItemDelegate {
+    func items(for pickerToolbarItem: NSSharingServicePickerToolbarItem) -> [Any] {
+        guard let url = windowController?.markdownDocument?.fileURL else { return [] }
+        return [url]
+    }
+}

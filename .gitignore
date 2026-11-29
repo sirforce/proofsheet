@@ -1,0 +1,11 @@
+.DS_Store
+build/
+DerivedData/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+*.xcuserstate
+xcuserdata/
+.swiftpm/
+*.dmg
+scripts/vendor/node_modules/
+scripts/vendor/shiki-entry.js

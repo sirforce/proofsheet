@@ -1,0 +1,30 @@
+// Single source of truth for identifiers, team and platform settings.
+// Bundle IDs are derived here and never hard-coded elsewhere.
+
+PRODUCT_SLUG = proofsheet
+// User-visible names: change these (only) to rename the app. Bundle IDs above stay fixed.
+PRODUCT_DISPLAY_NAME = Proofsheet
+PRODUCT_DESCRIPTIVE_NAME = Proofsheet for Markdown
+BUNDLE_ID_PREFIX = com.ferree
+APP_BUNDLE_ID = $(BUNDLE_ID_PREFIX).$(PRODUCT_SLUG)
+DEVELOPMENT_TEAM = XMPGHYQJ25
+APP_GROUP_ID = $(DEVELOPMENT_TEAM).$(APP_BUNDLE_ID)
+
+MARKETING_VERSION = 1.0.0
+CURRENT_PROJECT_VERSION = 1
+
+MACOSX_DEPLOYMENT_TARGET = 26.0
+ARCHS = arm64
+ONLY_ACTIVE_ARCH = NO
+SDKROOT = macosx
+
+SWIFT_VERSION = 6.0
+SWIFT_STRICT_CONCURRENCY = complete
+SWIFT_TREAT_WARNINGS_AS_ERRORS = NO
+GCC_TREAT_WARNINGS_AS_ERRORS = NO
+
+ENABLE_HARDENED_RUNTIME = YES
+ENABLE_USER_SCRIPT_SANDBOXING = YES
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = Apple Development
+PROVISIONING_PROFILE_SPECIFIER =

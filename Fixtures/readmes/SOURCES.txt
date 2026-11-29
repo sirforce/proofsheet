@@ -1,0 +1,15 @@
+# README fixtures
+
+Pinned copies of permissively licensed READMEs used for GitHub parity testing.
+
+| File | Repository | Commit | License |
+| --- | --- | --- | --- |
+| sindresorhus-github-markdown-css.md | sindresorhus/github-markdown-css | `7f38dcb9054b` | MIT |
+| mermaid-js-mermaid.md | mermaid-js/mermaid | `6374e521f43f` | MIT |
+| github-gemoji.md | github/gemoji | `fadaeaf1f1a9` | MIT |
+| jqlang-jq.md | jqlang/jq | `5c001b18d723` | MIT (see COPYING) |
+| BurntSushi-ripgrep.md | BurntSushi/ripgrep | `3e85c6c148fd` | Unlicense |
+| apple-swift-argument-parser.md | apple/swift-argument-parser | `d225b6fe8aed` | Apache-2.0 |
+| github-linguist-linguist.md | github-linguist/linguist | `60cad80ad84d` | MIT |
+
+Each project's license text is in `LICENSES/` (fetched at the pinned commit). These files are test data only and do not ship in the app.

@@ -1,0 +1,62 @@
+<h1>gemoji</h1>
+<p>This library contains character information about native emojis.</p>
+<h2>Installation</h2>
+<p>Add <code class="notranslate">gemoji</code> to your Gemfile.</p>
+<div class="highlight highlight-source-ruby"><pre class="notranslate"><span class="pl-en">gem</span> <span class="pl-s">'gemoji'</span></pre></div>
+<h2>Example Rails Helper</h2>
+<p>This would allow emojifying content such as: <code class="notranslate">it's raining :cat:s and :dog:s!</code></p>
+<p>See the <a href="http://www.emoji-cheat-sheet.com" rel="nofollow">Emoji cheat sheet</a> for more examples.</p>
+<div class="highlight highlight-source-ruby"><pre class="notranslate"><span class="pl-k">module</span> <span class="pl-v">EmojiHelper</span>
+  <span class="pl-k">def</span> <span class="pl-en">emojify</span><span class="pl-kos">(</span><span class="pl-s1">content</span><span class="pl-kos">)</span>
+    <span class="pl-en">h</span><span class="pl-kos">(</span><span class="pl-s1">content</span><span class="pl-kos">)</span><span class="pl-kos">.</span><span class="pl-en">to_str</span><span class="pl-kos">.</span><span class="pl-en">gsub</span><span class="pl-kos">(</span><span class="pl-sr">/:([<span class="pl-cce">\w</span>+-]+):/</span><span class="pl-kos">)</span> <span class="pl-k">do</span> |<span class="pl-s1">match</span>|
+      <span class="pl-k">if</span> <span class="pl-s1">emoji</span> <span class="pl-c1">=</span> <span class="pl-v">Emoji</span><span class="pl-kos">.</span><span class="pl-en">find_by_alias</span><span class="pl-kos">(</span>$1<span class="pl-kos">)</span>
+        <span class="pl-s">%(&lt;img alt="#$1" src="<span class="pl-s1"><span class="pl-kos">#{</span><span class="pl-en">image_path</span><span class="pl-kos">(</span><span class="pl-s">"emoji/<span class="pl-s1"><span class="pl-kos">#{</span><span class="pl-s1">emoji</span><span class="pl-kos">.</span><span class="pl-en">image_filename</span><span class="pl-kos">}</span></span>"</span><span class="pl-kos">)</span><span class="pl-kos">}</span></span>" style="vertical-align:middle" width="20" height="20" /&gt;)</span>
+      <span class="pl-k">else</span>
+        <span class="pl-s1">match</span>
+      <span class="pl-k">end</span>
+    <span class="pl-k">end</span><span class="pl-kos">.</span><span class="pl-en">html_safe</span> <span class="pl-k">if</span> <span class="pl-s1">content</span><span class="pl-kos">.</span><span class="pl-en">present?</span>
+  <span class="pl-k">end</span>
+<span class="pl-k">end</span></pre></div>
+<h2>Unicode mapping</h2>
+<p>Translate emoji names to unicode and vice versa.</p>
+<div class="highlight highlight-source-ruby"><pre class="notranslate">&gt;&gt; <span class="pl-v">Emoji</span><span class="pl-kos">.</span><span class="pl-en">find_by_alias</span><span class="pl-kos">(</span><span class="pl-s">"cat"</span><span class="pl-kos">)</span><span class="pl-kos">.</span><span class="pl-en">raw</span><span class="pl-en"></span>
+<span class="pl-c1">=&gt;</span> <span class="pl-s">"🐱"</span>  <span class="pl-c"># Don't see a cat? That's U+1F431.</span><span class="pl-en"></span>
+
+&gt;&gt; <span class="pl-v">Emoji</span><span class="pl-kos">.</span><span class="pl-en">find_by_unicode</span><span class="pl-kos">(</span><span class="pl-s">"<span class="pl-cce">\u{1f431}</span>"</span><span class="pl-kos">)</span><span class="pl-kos">.</span><span class="pl-en">name</span>
+<span class="pl-c1">=&gt;</span> <span class="pl-s">"cat"</span></pre></div>
+<h2>Adding new emoji</h2>
+<p>You can add new emoji characters to the <code class="notranslate">Emoji.all</code> list:</p>
+<div class="highlight highlight-source-ruby"><pre class="notranslate"><span class="pl-s1">emoji</span> <span class="pl-c1">=</span> <span class="pl-v">Emoji</span><span class="pl-kos">.</span><span class="pl-en">create</span><span class="pl-kos">(</span><span class="pl-s">"music"</span><span class="pl-kos">)</span> <span class="pl-k">do</span> |<span class="pl-s1">char</span>|
+  <span class="pl-s1">char</span><span class="pl-kos">.</span><span class="pl-en">add_alias</span> <span class="pl-s">"song"</span>
+  <span class="pl-s1">char</span><span class="pl-kos">.</span><span class="pl-en">add_unicode_alias</span> <span class="pl-s">"<span class="pl-cce">\u{266b}</span>"</span>
+  <span class="pl-s1">char</span><span class="pl-kos">.</span><span class="pl-en">add_tag</span> <span class="pl-s">"notes"</span>
+<span class="pl-k">end</span>
+
+<span class="pl-s1">emoji</span><span class="pl-kos">.</span><span class="pl-en">name</span> <span class="pl-c">#=&gt; "music"</span>
+<span class="pl-s1">emoji</span><span class="pl-kos">.</span><span class="pl-en">raw</span>  <span class="pl-c">#=&gt; "♫"</span>
+<span class="pl-s1">emoji</span><span class="pl-kos">.</span><span class="pl-en">image_filename</span> <span class="pl-c">#=&gt; "unicode/266b.png"</span>
+
+<span class="pl-c"># Creating custom emoji (no Unicode aliases):</span>
+<span class="pl-s1">emoji</span> <span class="pl-c1">=</span> <span class="pl-v">Emoji</span><span class="pl-kos">.</span><span class="pl-en">create</span><span class="pl-kos">(</span><span class="pl-s">"music"</span><span class="pl-kos">)</span> <span class="pl-k">do</span> |<span class="pl-s1">char</span>|
+  <span class="pl-s1">char</span><span class="pl-kos">.</span><span class="pl-en">add_tag</span> <span class="pl-s">"notes"</span>
+<span class="pl-k">end</span>
+
+<span class="pl-s1">emoji</span><span class="pl-kos">.</span><span class="pl-en">custom?</span> <span class="pl-c">#=&gt; true</span>
+<span class="pl-s1">emoji</span><span class="pl-kos">.</span><span class="pl-en">image_filename</span> <span class="pl-c">#=&gt; "music.png"</span></pre></div>
+<p>As you create new emoji, you must ensure that you also create and put the images<br>
+they reference by their <code class="notranslate">image_filename</code> to your assets directory.</p>
+<p>You can customize <code class="notranslate">image_filename</code> with:</p>
+<div class="highlight highlight-source-ruby"><pre class="notranslate"><span class="pl-s1">emoji</span> <span class="pl-c1">=</span> <span class="pl-v">Emoji</span><span class="pl-kos">.</span><span class="pl-en">create</span><span class="pl-kos">(</span><span class="pl-s">"music"</span><span class="pl-kos">)</span> <span class="pl-k">do</span> |<span class="pl-s1">char</span>|
+  <span class="pl-s1">char</span><span class="pl-kos">.</span><span class="pl-en">image_filename</span> <span class="pl-c1">=</span> <span class="pl-s">"subdirectory/my_emoji.gif"</span>
+<span class="pl-k">end</span></pre></div>
+<p>For existing emojis, you can edit the list of aliases or add new tags in an edit block:</p>
+<div class="highlight highlight-source-ruby"><pre class="notranslate"><span class="pl-s1">emoji</span> <span class="pl-c1">=</span> <span class="pl-v">Emoji</span><span class="pl-kos">.</span><span class="pl-en">find_by_alias</span> <span class="pl-s">"musical_note"</span>
+
+<span class="pl-v">Emoji</span><span class="pl-kos">.</span><span class="pl-en">edit_emoji</span><span class="pl-kos">(</span><span class="pl-s1">emoji</span><span class="pl-kos">)</span> <span class="pl-k">do</span> |<span class="pl-s1">char</span>|
+  <span class="pl-s1">char</span><span class="pl-kos">.</span><span class="pl-en">add_alias</span> <span class="pl-s">"music"</span>
+  <span class="pl-s1">char</span><span class="pl-kos">.</span><span class="pl-en">add_unicode_alias</span> <span class="pl-s">"<span class="pl-cce">\u{266b}</span>"</span>
+  <span class="pl-s1">char</span><span class="pl-kos">.</span><span class="pl-en">add_tag</span> <span class="pl-s">"notes"</span>
+<span class="pl-k">end</span>
+
+<span class="pl-v">Emoji</span><span class="pl-kos">.</span><span class="pl-en">find_by_alias</span> <span class="pl-s">"music"</span>       <span class="pl-c">#=&gt; emoji</span>
+<span class="pl-v">Emoji</span><span class="pl-kos">.</span><span class="pl-en">find_by_unicode</span> <span class="pl-s">"<span class="pl-cce">\u{266b}</span>"</span>  <span class="pl-c">#=&gt; emoji</span></pre></div>

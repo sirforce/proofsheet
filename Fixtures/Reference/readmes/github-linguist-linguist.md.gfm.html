@@ -1,0 +1,229 @@
+<h1>Linguist</h1>
+<p><a href="https://github.com/github/linguist/actions"><img src="https://github.com/github/linguist/workflows/Run%20Tests/badge.svg" alt="Actions Status" style="max-width: 100%;"></a></p>
+<p><a href="https://codespaces.new/github-linguist/linguist" rel="nofollow"><img src="https://github.com/codespaces/badge.svg" alt="Open in GitHub Codespaces" style="max-width: 100%;"></a></p>
+<p>This library is used on GitHub.com to detect blob languages, ignore binary or vendored files, suppress generated files in diffs, and generate language breakdown graphs.</p>
+<h2>Documentation</h2>
+<ul>
+<li><a href="/docs/how-linguist-works.md">How Linguist works</a></li>
+<li><a href="/docs/overrides.md">Change Linguist's behaviour with overrides</a></li>
+<li><a href="/docs/troubleshooting.md">Troubleshooting</a></li>
+<li><a href="CONTRIBUTING.md">Contributing guidelines</a></li>
+</ul>
+<h2>Installation</h2>
+<p>Install the gem:</p>
+<div class="highlight highlight-source-shell"><pre class="notranslate">gem install github-linguist</pre></div>
+<h3>Dependencies</h3>
+<p>Linguist is a Ruby library so you will need a recent version of Ruby installed.<br>
+There are known problems with the macOS/Xcode supplied version of Ruby that causes problems installing some of the dependencies.<br>
+Accordingly, we highly recommend you install a version of Ruby using Homebrew, <code class="notranslate">rbenv</code>, <code class="notranslate">rvm</code>, <code class="notranslate">ruby-build</code>, <code class="notranslate">asdf</code> or other packaging system, before attempting to install Linguist and the dependencies.</p>
+<p>Linguist uses <a href="https://github.com/brianmario/charlock_holmes"><code class="notranslate">charlock_holmes</code></a> for character encoding and <a href="https://github.com/libgit2/rugged"><code class="notranslate">rugged</code></a> for libgit2 bindings for Ruby.<br>
+These components have their own dependencies.</p>
+<ol>
+<li>charlock_holmes
+<ul>
+<li>cmake</li>
+<li>pkg-config</li>
+<li><a href="http://site.icu-project.org/" rel="nofollow">ICU</a></li>
+<li><a href="https://zlib.net/" rel="nofollow">zlib</a></li>
+</ul>
+</li>
+<li>rugged
+<ul>
+<li><a href="https://curl.haxx.se/libcurl/" rel="nofollow">libcurl</a></li>
+<li><a href="https://www.openssl.org" rel="nofollow">OpenSSL</a></li>
+</ul>
+</li>
+</ol>
+<p>You may need to install missing dependencies before you can install Linguist.<br>
+For example, on macOS with <a href="http://brew.sh/" rel="nofollow">Homebrew</a>:</p>
+<div class="highlight highlight-source-shell"><pre class="notranslate">brew install cmake pkg-config icu4c</pre></div>
+<p>On Ubuntu:</p>
+<div class="highlight highlight-source-shell"><pre class="notranslate">sudo apt-get install build-essential cmake pkg-config libicu-dev zlib1g-dev libcurl4-openssl-dev libssl-dev ruby-dev</pre></div>
+<h2>Usage</h2>
+<h3>Application usage</h3>
+<p>Linguist can be used in your application as follows:</p>
+<div class="highlight highlight-source-ruby"><pre class="notranslate"><span class="pl-en">require</span> <span class="pl-s">'rugged'</span>
+<span class="pl-en">require</span> <span class="pl-s">'linguist'</span>
+
+<span class="pl-s1">repo</span> <span class="pl-c1">=</span> <span class="pl-v">Rugged</span>::<span class="pl-v">Repository</span><span class="pl-kos">.</span><span class="pl-en">new</span><span class="pl-kos">(</span><span class="pl-s">'.'</span><span class="pl-kos">)</span>
+<span class="pl-s1">project</span> <span class="pl-c1">=</span> <span class="pl-v">Linguist</span>::<span class="pl-v">Repository</span><span class="pl-kos">.</span><span class="pl-en">new</span><span class="pl-kos">(</span><span class="pl-s1">repo</span><span class="pl-kos">,</span> <span class="pl-s1">repo</span><span class="pl-kos">.</span><span class="pl-en">head</span><span class="pl-kos">.</span><span class="pl-en">target_id</span><span class="pl-kos">)</span>
+<span class="pl-s1">project</span><span class="pl-kos">.</span><span class="pl-en">language</span>       <span class="pl-c">#=&gt; "Ruby"</span>
+<span class="pl-s1">project</span><span class="pl-kos">.</span><span class="pl-en">languages</span>      <span class="pl-c">#=&gt; { "Ruby" =&gt; 119387 }</span></pre></div>
+<h3>Command line usage</h3>
+<p>The <code class="notranslate">github-linguist</code> executable operates in two distinct modes:</p>
+<ol>
+<li><strong><a href="#git-repository">Git Repository mode</a></strong> - Analyzes an entire Git repository (when given a directory path or no path)</li>
+<li><strong><a href="#single-file">Single file mode</a></strong> - Analyzes a specific file (when given a file path)</li>
+</ol>
+<h4>Git Repository</h4>
+<p>A repository's languages stats can be assessed from the command line using the <code class="notranslate">github-linguist</code> executable.<br>
+Without any options, <code class="notranslate">github-linguist</code> will output the language breakdown by percentage and file size.</p>
+<div class="highlight highlight-source-shell"><pre class="notranslate"><span class="pl-c1">cd</span> /path-to-repository
+github-linguist</pre></div>
+<p>You can try running <code class="notranslate">github-linguist</code> on the root directory in this repository itself:</p>
+<div class="highlight highlight-text-shell-session"><pre class="notranslate">$ <span class="pl-s1">github-linguist</span>
+<span class="pl-c1">66.84%  264519     Ruby</span>
+<span class="pl-c1">24.68%  97685      C</span>
+<span class="pl-c1">6.57%   25999      Go</span>
+<span class="pl-c1">1.29%   5098       Lex</span>
+<span class="pl-c1">0.32%   1257       Shell</span>
+<span class="pl-c1">0.31%   1212       Dockerfile</span></pre></div>
+<h4>Additional options</h4>
+<h5><code class="notranslate">--rev REV</code></h5>
+<p>The <code class="notranslate">--rev REV</code> flag will change the git revision being analyzed to any <a href="https://git-scm.com/docs/gitrevisions#_specifying_revisions" rel="nofollow">gitrevisions(1)</a> compatible revision you specify.</p>
+<p>This is useful to analyze the makeup of a repo as of a certain tag, or in a certain branch.</p>
+<p>For example, here is the popular <a href="https://github.com/jekyll/jekyll">Jekyll open source project</a>.</p>
+<div class="highlight highlight-text-shell-session"><pre class="notranslate">$ <span class="pl-s1">github-linguist jekyll</span>
+
+<span class="pl-c1">70.64%  709959     Ruby</span>
+<span class="pl-c1">23.04%  231555     Gherkin</span>
+<span class="pl-c1">3.80%   38178      JavaScript</span>
+<span class="pl-c1">1.19%   11943      HTML</span>
+<span class="pl-c1">0.79%   7900       Shell</span>
+<span class="pl-c1">0.23%   2279       Dockerfile</span>
+<span class="pl-c1">0.13%   1344       Earthly</span>
+<span class="pl-c1">0.10%   1019       CSS</span>
+<span class="pl-c1">0.06%   606        SCSS</span>
+<span class="pl-c1">0.02%   234        CoffeeScript</span>
+<span class="pl-c1">0.01%   90         Hack</span></pre></div>
+<p>And here is Jekyll's published website, from the gh-pages branch inside their repository.</p>
+<div class="highlight highlight-text-shell-session"><pre class="notranslate">$ <span class="pl-s1">github-linguist jekyll --rev origin/gh-pages</span>
+<span class="pl-c1">100.00% 2568354    HTML</span></pre></div>
+<h5><code class="notranslate">--breakdown</code></h5>
+<p>The <code class="notranslate">--breakdown</code> or <code class="notranslate">-b</code> flag will additionally show the breakdown of files by language.</p>
+<p>You can try running <code class="notranslate">github-linguist</code> on the root directory in this repository itself:</p>
+<div class="highlight highlight-text-shell-session"><pre class="notranslate">$ <span class="pl-s1">github-linguist --breakdown</span>
+<span class="pl-c1">66.84%  264519     Ruby</span>
+<span class="pl-c1">24.68%  97685      C</span>
+<span class="pl-c1">6.57%   25999      Go</span>
+<span class="pl-c1">1.29%   5098       Lex</span>
+<span class="pl-c1">0.32%   1257       Shell</span>
+<span class="pl-c1">0.31%   1212       Dockerfile</span>
+
+<span class="pl-c1">Ruby:</span>
+<span class="pl-c1">Gemfile</span>
+<span class="pl-c1">Rakefile</span>
+<span class="pl-c1">bin/git-linguist</span>
+<span class="pl-c1">bin/github-linguist</span>
+<span class="pl-c1">ext/linguist/extconf.rb</span>
+<span class="pl-c1">github-linguist.gemspec</span>
+<span class="pl-c1">lib/linguist.rb</span>
+<span class="pl-c1">…</span></pre></div>
+<h5><code class="notranslate">--strategies</code></h5>
+<p>The <code class="notranslate">--strategies</code> or <code class="notranslate">-s</code> flag will show the language detection strategy used for each file. This is useful for understanding how Linguist determined the language of specific files. Note that unless the <code class="notranslate">--json</code> flag is specified, this flag will set the <code class="notranslate">--breakdown</code> flag implicitly.</p>
+<p>You can try running <code class="notranslate">github-linguist</code> on the root directory in this repository itself with the strategies flag:</p>
+<div class="highlight highlight-text-shell-session"><pre class="notranslate">$ <span class="pl-s1">github-linguist --breakdown --strategies</span>
+<span class="pl-c1">66.84%  264519     Ruby</span>
+<span class="pl-c1">24.68%  97685      C</span>
+<span class="pl-c1">6.57%   25999      Go</span>
+<span class="pl-c1">1.29%   5098       Lex</span>
+<span class="pl-c1">0.32%   1257       Shell</span>
+<span class="pl-c1">0.31%   1212       Dockerfile</span>
+
+<span class="pl-c1">Ruby:</span>
+<span class="pl-c1">  Gemfile [Filename]</span>
+<span class="pl-c1">  Rakefile [Filename]</span>
+<span class="pl-c1">  bin/git-linguist [Extension]</span>
+<span class="pl-c1">  bin/github-linguist [Extension]</span>
+<span class="pl-c1">  lib/linguist.rb [Extension]</span>
+<span class="pl-c1">  …</span></pre></div>
+<p>If a file's language is affected by <code class="notranslate">.gitattributes</code>, the strategy will show the original detection method along with a note indicating whether the gitattributes setting changed the result or confirmed it.</p>
+<p>For instance, if you had the following .gitattributes overrides in your repo:</p>
+<div class="highlight highlight-source-gitattributes"><pre class="notranslate"><span class="pl-k">*</span><span class="pl-e">.ts</span> <span class="pl-v">linguist-language</span>=<span class="pl-c1">JavaScript</span>
+<span class="pl-k">*</span><span class="pl-e">.js</span> <span class="pl-v">linguist-language</span>=<span class="pl-c1">JavaScript</span>
+</pre></div>
+<p>the output of Linguist would be something like this:</p>
+<div class="highlight highlight-text-shell-session"><pre class="notranslate"><span class="pl-c1">100.00% 217        JavaScript</span>
+
+<span class="pl-c1">JavaScript:</span>
+<span class="pl-c1">  demo.ts [Heuristics (overridden by .gitattributes)]</span>
+<span class="pl-c1">  demo.js [Extension (confirmed by .gitattributes)]</span></pre></div>
+<h5><code class="notranslate">--json</code></h5>
+<p>The <code class="notranslate">--json</code> or <code class="notranslate">-j</code> flag output the data into JSON format.</p>
+<div class="highlight highlight-text-shell-session"><pre class="notranslate">$ <span class="pl-s1">github-linguist --json</span>
+<span class="pl-c1">{"Dockerfile":{"size":1212,"percentage":"0.31"},"Ruby":{"size":264519,"percentage":"66.84"},"C":{"size":97685,"percentage":"24.68"},"Lex":{"size":5098,"percentage":"1.29"},"Shell":{"size":1257,"percentage":"0.32"},"Go":{"size":25999,"percentage":"6.57"}}</span></pre></div>
+<p>This option can be used in conjunction with <code class="notranslate">--breakdown</code> to get a full list of files along with the size and percentage data.</p>
+<div class="highlight highlight-text-shell-session"><pre class="notranslate">$ <span class="pl-s1">github-linguist --breakdown --json</span>
+<span class="pl-c1">{"Dockerfile":{"size":1212,"percentage":"0.31","files":["Dockerfile","tools/grammars/Dockerfile"]},"Ruby":{"size":264519,"percentage":"66.84","files":["Gemfile","Rakefile","bin/git-linguist","bin/github-linguist","ext/linguist/extconf.rb","github-linguist.gemspec","lib/linguist.rb",...]}}</span>
+</pre></div>
+<p>NB. The <code class="notranslate">--strategies</code> flag has no effect, when the <code class="notranslate">--json</code> flag is present.</p>
+<h4>Single file</h4>
+<p>Alternatively you can find stats for a single file using the <code class="notranslate">github-linguist</code> executable.</p>
+<p>You can try running <code class="notranslate">github-linguist</code> on files in this repository itself:</p>
+<div class="highlight highlight-text-shell-session"><pre class="notranslate">$ <span class="pl-s1">github-linguist grammars.yml</span>
+<span class="pl-c1">grammars.yml: 884 lines (884 sloc)</span>
+<span class="pl-c1">  type:      Text</span>
+<span class="pl-c1">  mime type: text/x-yaml</span>
+<span class="pl-c1">  language:  YAML</span></pre></div>
+<h4>Additional options</h4>
+<h5><code class="notranslate">--breakdown</code></h5>
+<p>This flag has no effect in <em>Single file</em> mode.</p>
+<h5><code class="notranslate">--strategies</code></h5>
+<p>When using the <code class="notranslate">--strategies</code> or <code class="notranslate">-s</code> flag with a single file, you can see which detection method was used:</p>
+<div class="highlight highlight-text-shell-session"><pre class="notranslate">$ <span class="pl-s1">github-linguist --strategies lib/linguist.rb </span>
+<span class="pl-c1">lib/linguist.rb: 105 lines (96 sloc)</span>
+<span class="pl-c1">  type:      Text</span>
+<span class="pl-c1">  mime type: application/x-ruby</span>
+<span class="pl-c1">  language:  Ruby</span>
+<span class="pl-c1">  strategy:  Extension</span></pre></div>
+<p>If a file's language is affected by <code class="notranslate">.gitattributes</code>, the strategy will show whether the gitattributes setting changed the result or confirmed it:</p>
+<p>In this fictitious example, it says "confirmed by .gitattributes" since the detection process (using the Filename strategy) would have given the same output as the override:</p>
+<div class="highlight highlight-text-shell-session"><pre class="notranslate"><span class="pl-c1">.devcontainer/devcontainer.json: 27 lines (27 sloc)</span>
+<span class="pl-c1">  type:      Text</span>
+<span class="pl-c1">  mime type: application/json</span>
+<span class="pl-c1">  language:  JSON with Comments</span>
+<span class="pl-c1">  strategy:  Filename (confirmed by .gitattributes)</span></pre></div>
+<p>In this other fictitious example, it says "overridden by .gitattributes" since the gitattributes setting changes the detected language to something different:</p>
+<div class="highlight highlight-text-shell-session"><pre class="notranslate"><span class="pl-c1">test.rb: 13 lines (11 sloc)</span>
+<span class="pl-c1">  type:      Text</span>
+<span class="pl-c1">  mime type: application/x-ruby</span>
+<span class="pl-c1">  language:  Java</span>
+<span class="pl-c1">  strategy:  Extension (overridden by .gitattributes)</span></pre></div>
+<p>Here, the <code class="notranslate">.rb</code> file would normally be detected as Ruby by the Extension strategy, but <code class="notranslate">.gitattributes</code> overrides it to be detected as Java instead.</p>
+<h5><code class="notranslate">--json</code></h5>
+<p>Using the <code class="notranslate">--json</code> flag will give you the output for a single file in JSON format:</p>
+<div class="highlight highlight-text-shell-session"><pre class="notranslate">$ <span class="pl-s1">github-linguist --strategies --json  lib/linguist.rb</span>
+<span class="pl-c1">{"lib/linguist.rb":{"lines":105,"sloc":96,"type":"Text","mime_type":"application/x-ruby","language":"Ruby","large":false,"generated":false,"vendored":false}}</span></pre></div>
+<p>NB. The <code class="notranslate">--strategies</code> has no effect, when the <code class="notranslate">--json</code> flag is present.</p>
+<h4>Docker</h4>
+<p>If you have Docker installed you can either build or use<br>
+our pre-built images and run Linguist within a container:</p>
+<div class="highlight highlight-text-shell-session"><pre class="notranslate">$ <span class="pl-s1">docker run --rm -v <span class="pl-s"><span class="pl-pds">$(</span>pwd<span class="pl-pds">)</span></span>:<span class="pl-s"><span class="pl-pds">$(</span>pwd<span class="pl-pds">)</span></span>:Z -w <span class="pl-s"><span class="pl-pds">$(</span>pwd<span class="pl-pds">)</span></span> -t ghcr.io/github-linguist/linguist:latest</span>
+<span class="pl-c1">66.84%  264519     Ruby</span>
+<span class="pl-c1">24.68%  97685      C</span>
+<span class="pl-c1">6.57%   25999      Go</span>
+<span class="pl-c1">1.29%   5098       Lex</span>
+<span class="pl-c1">0.32%   1257       Shell</span>
+<span class="pl-c1">0.31%   1212       Dockerfile</span></pre></div>
+<h5>Building the image</h5>
+<div class="highlight highlight-text-shell-session"><pre class="notranslate">$ <span class="pl-s1">docker build -t linguist <span class="pl-c1">.</span></span>
+$ <span class="pl-s1">docker run --rm -v <span class="pl-s"><span class="pl-pds">$(</span>pwd<span class="pl-pds">)</span></span>:<span class="pl-s"><span class="pl-pds">$(</span>pwd<span class="pl-pds">)</span></span>:Z -w <span class="pl-s"><span class="pl-pds">$(</span>pwd<span class="pl-pds">)</span></span> -t linguist</span>
+<span class="pl-c1">66.84%  264519     Ruby</span>
+<span class="pl-c1">24.68%  97685      C</span>
+<span class="pl-c1">6.57%   25999      Go</span>
+<span class="pl-c1">1.29%   5098       Lex</span>
+<span class="pl-c1">0.32%   1257       Shell</span>
+<span class="pl-c1">0.31%   1212       Dockerfile</span>
+$ <span class="pl-s1">docker run --rm -v <span class="pl-s"><span class="pl-pds">$(</span>pwd<span class="pl-pds">)</span></span>:<span class="pl-s"><span class="pl-pds">$(</span>pwd<span class="pl-pds">)</span></span> -w <span class="pl-s"><span class="pl-pds">$(</span>pwd<span class="pl-pds">)</span></span> -t linguist github-linguist --breakdown</span>
+<span class="pl-c1">66.84%  264519     Ruby</span>
+<span class="pl-c1">24.68%  97685      C</span>
+<span class="pl-c1">6.57%   25999      Go</span>
+<span class="pl-c1">1.29%   5098       Lex</span>
+<span class="pl-c1">0.32%   1257       Shell</span>
+<span class="pl-c1">0.31%   1212       Dockerfile</span>
+
+<span class="pl-c1">Ruby:</span>
+<span class="pl-c1">Gemfile</span>
+<span class="pl-c1">Rakefile</span>
+<span class="pl-c1">bin/git-linguist</span>
+<span class="pl-c1">bin/github-linguist</span>
+<span class="pl-c1">ext/linguist/extconf.rb</span>
+<span class="pl-c1">github-linguist.gemspec</span>
+<span class="pl-c1">lib/linguist.rb</span>
+<span class="pl-c1">…</span></pre></div>
+<h2>Contributing</h2>
+<p>Please check out our <a href="CONTRIBUTING.md">contributing guidelines</a>.</p>
+<h2>License</h2>
+<p>The language grammars included in this gem are covered by their repositories' respective licenses.<br>
+<a href="/vendor/README.md"><code class="notranslate">vendor/README.md</code></a> lists the repository for each grammar.</p>
+<p>All other files are covered by the MIT license, see <a href="./LICENSE"><code class="notranslate">LICENSE</code></a>.</p>

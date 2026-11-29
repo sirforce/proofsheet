@@ -1,0 +1,121 @@
+import AppKit
+import MarkdownRenderKit
+
+/// Standard menu bar (spec §9): App, File, Edit, View, Window, Help with
+/// standard ordering and shortcuts. Actions travel the responder chain.
+@MainActor
+enum MainMenu {
+    static func make() -> NSMenu {
+        let appName = MarkdownRenderKit.displayName
+        let main = NSMenu()
+
+        // App
+        let app = submenu(appName, in: main)
+        app.addItem(withTitle: String(localized: "About \(appName)"), action: #selector(AppDelegate.showAbout(_:)), keyEquivalent: "")
+        app.addItem(withTitle: String(localized: "Acknowledgements"), action: #selector(AppDelegate.showAcknowledgements(_:)), keyEquivalent: "")
+        app.addItem(.separator())
+        app.addItem(withTitle: String(localized: "Settings…"), action: #selector(AppDelegate.showSettings(_:)), keyEquivalent: ",")
+        app.addItem(.separator())
+        let services = NSMenu(title: String(localized: "Services"))
+        app.addItem(withTitle: String(localized: "Services"), action: nil, keyEquivalent: "").submenu = services
+        NSApp.servicesMenu = services
+        app.addItem(.separator())
+        app.addItem(withTitle: String(localized: "Hide \(appName)"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        app.addItem(item(String(localized: "Hide Others"), #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]))
+        app.addItem(withTitle: String(localized: "Show All"), action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+        app.addItem(.separator())
+        app.addItem(withTitle: String(localized: "Quit \(appName)"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+
+        // File
+        let file = submenu(String(localized: "File"), in: main)
+        file.addItem(withTitle: String(localized: "Open…"), action: #selector(NSDocumentController.openDocument(_:)), keyEquivalent: "o")
+        let recent = NSMenu(title: String(localized: "Open Recent"))
+        recent.addItem(withTitle: String(localized: "Clear Menu"), action: #selector(NSDocumentController.clearRecentDocuments(_:)), keyEquivalent: "")
+        file.addItem(withTitle: String(localized: "Open Recent"), action: nil, keyEquivalent: "").submenu = recent
+        file.addItem(.separator())
+        file.addItem(withTitle: String(localized: "Close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        file.addItem(withTitle: String(localized: "Duplicate"), action: #selector(NSDocument.duplicate(_:)), keyEquivalent: "")
+        file.addItem(.separator())
+        file.addItem(item(String(localized: "Open in Editor"), #selector(DocumentWindowController.openInEditor(_:)), "e", [.command, .option]))
+        file.addItem(.separator())
+        file.addItem(withTitle: String(localized: "Export as PDF…"), action: #selector(DocumentWindowController.exportAsPDF(_:)), keyEquivalent: "")
+        file.addItem(.separator())
+        file.addItem(item(String(localized: "Page Setup…"), #selector(NSDocument.runPageLayout(_:)), "p", [.command, .shift]))
+        file.addItem(withTitle: String(localized: "Print…"), action: #selector(NSDocument.printDocument(_:)), keyEquivalent: "p")
+
+        // Edit
+        let edit = submenu(String(localized: "Edit"), in: main)
+        edit.addItem(withTitle: String(localized: "Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: String(localized: "Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(.separator())
+        let find = NSMenu(title: String(localized: "Find"))
+        find.addItem(finderItem(String(localized: "Find…"), .showFindInterface, "f"))
+        find.addItem(finderItem(String(localized: "Find Next"), .nextMatch, "g"))
+        find.addItem(finderItem(String(localized: "Find Previous"), .previousMatch, "g", [.command, .shift]))
+        find.addItem(finderItem(String(localized: "Use Selection for Find"), .setSearchString, "e"))
+        edit.addItem(withTitle: String(localized: "Find"), action: nil, keyEquivalent: "").submenu = find
+        let speech = NSMenu(title: String(localized: "Speech"))
+        speech.addItem(withTitle: String(localized: "Start Speaking"), action: #selector(NSTextView.startSpeaking(_:)), keyEquivalent: "")
+        speech.addItem(withTitle: String(localized: "Stop Speaking"), action: #selector(NSTextView.stopSpeaking(_:)), keyEquivalent: "")
+        edit.addItem(withTitle: String(localized: "Speech"), action: nil, keyEquivalent: "").submenu = speech
+
+        // View
+        let view = submenu(String(localized: "View"), in: main)
+        view.addItem(item(String(localized: "Show Sidebar"), #selector(DocumentWindowController.toggleTableOfContents(_:)), "s", [.command, .control]))
+        view.addItem(.separator())
+        view.addItem(withTitle: String(localized: "Actual Size"), action: #selector(DocumentWindowController.actualSize(_:)), keyEquivalent: "0")
+        view.addItem(withTitle: String(localized: "Zoom In"), action: #selector(DocumentWindowController.zoomIn(_:)), keyEquivalent: "+")
+        let zoomInAlt = item(String(localized: "Zoom In"), #selector(DocumentWindowController.zoomIn(_:)), "=", [.command])
+        zoomInAlt.isAlternate = false
+        zoomInAlt.isHidden = true
+        zoomInAlt.allowsKeyEquivalentWhenHidden = true
+        view.addItem(zoomInAlt)
+        view.addItem(withTitle: String(localized: "Zoom Out"), action: #selector(DocumentWindowController.zoomOut(_:)), keyEquivalent: "-")
+        view.addItem(withTitle: String(localized: "Zoom to Fit Width"), action: #selector(DocumentWindowController.zoomToFitWidth(_:)), keyEquivalent: "9")
+        view.addItem(.separator())
+        let appearance = NSMenu(title: String(localized: "Appearance"))
+        appearance.addItem(withTitle: String(localized: "System"), action: #selector(DocumentWindowController.setAppearanceSystem(_:)), keyEquivalent: "")
+        appearance.addItem(withTitle: String(localized: "Light"), action: #selector(DocumentWindowController.setAppearanceLight(_:)), keyEquivalent: "")
+        appearance.addItem(withTitle: String(localized: "Dark"), action: #selector(DocumentWindowController.setAppearanceDark(_:)), keyEquivalent: "")
+        view.addItem(withTitle: String(localized: "Appearance"), action: nil, keyEquivalent: "").submenu = appearance
+        view.addItem(item(String(localized: "Show Source"), #selector(DocumentWindowController.toggleSource(_:)), "u", [.command, .option]))
+        view.addItem(.separator())
+        view.addItem(item(String(localized: "Enter Full Screen"), #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]))
+
+        // Window
+        let window = submenu(String(localized: "Window"), in: main)
+        window.addItem(withTitle: String(localized: "Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        window.addItem(withTitle: String(localized: "Zoom"), action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        window.addItem(.separator())
+        window.addItem(withTitle: String(localized: "Bring All to Front"), action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
+        NSApp.windowsMenu = window
+
+        // Help (system adds the search field)
+        let help = submenu(String(localized: "Help"), in: main)
+        help.addItem(withTitle: String(localized: "\(appName) Help"), action: #selector(AppDelegate.showHelp(_:)), keyEquivalent: "?")
+        NSApp.helpMenu = help
+
+        return main
+    }
+
+    private static func submenu(_ title: String, in parent: NSMenu) -> NSMenu {
+        let menu = NSMenu(title: title)
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.submenu = menu
+        parent.addItem(item)
+        return menu
+    }
+
+    private static func item(_ title: String, _ action: Selector, _ key: String, _ modifiers: NSEvent.ModifierFlags) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.keyEquivalentModifierMask = modifiers
+        return item
+    }
+
+    private static func finderItem(_ title: String, _ action: NSTextFinder.Action, _ key: String, _ modifiers: NSEvent.ModifierFlags = [.command]) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: #selector(NSResponder.performTextFinderAction(_:)), keyEquivalent: key)
+        item.keyEquivalentModifierMask = modifiers
+        item.tag = action.rawValue
+        return item
+    }
+}

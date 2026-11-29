@@ -1,0 +1,146 @@
+<h1>Swift Argument Parser</h1>
+<h2>Usage</h2>
+<p>Begin by declaring a type that defines the information<br>
+that you need to collect from the command line.<br>
+Decorate each stored property with one of <code class="notranslate">ArgumentParser</code>'s property wrappers,<br>
+and then declare conformance to <code class="notranslate">ParsableCommand</code> and add the <code class="notranslate">@main</code> attribute.<br>
+(Note, for <code class="notranslate">async</code> renditions of <code class="notranslate">run</code>, conform to <code class="notranslate">AsyncParsableCommand</code> rather<br>
+than <code class="notranslate">ParsableCommand</code>.)<br>
+Finally, implement your command's logic in the <code class="notranslate">run()</code> method.</p>
+<div class="highlight highlight-source-swift"><pre class="notranslate"><span class="pl-k">import</span> <span class="pl-s1">ArgumentParser</span>
+
+<span class="pl-c1">@</span><span class="pl-c1">main</span>
+<span class="pl-k">struct</span> <span class="pl-smi">Repeat</span><span class="pl-kos">:</span> <span class="pl-smi">ParsableCommand</span> <span class="pl-kos">{</span>
+    <span class="pl-c1">@</span><span class="pl-c1">Flag</span><span class="pl-kos">(</span><span class="pl-s1">help</span><span class="pl-kos">:</span> <span class="pl-s">"</span><span class="pl-s">Include a counter with each repetition.</span><span class="pl-s">"</span><span class="pl-kos">)</span>
+    <span class="pl-k">var</span> <span class="pl-s1">includeCounter</span> <span class="pl-c1">=</span> <span class="pl-c1">false</span>
+
+    <span class="pl-c1">@</span><span class="pl-c1">Option</span><span class="pl-kos">(</span><span class="pl-s1">name</span><span class="pl-kos">:</span> <span class="pl-kos">.</span><span class="pl-s1">shortAndLong</span><span class="pl-kos">,</span> <span class="pl-s1">help</span><span class="pl-kos">:</span> <span class="pl-s">"</span><span class="pl-s">How many times to repeat 'phrase'.</span><span class="pl-s">"</span><span class="pl-kos">)</span>
+    <span class="pl-k">var</span> <span class="pl-s1">count</span><span class="pl-kos">:</span> <span class="pl-smi">Int</span><span class="pl-c1"><span class="pl-c1">?</span></span> <span class="pl-c1">=</span> <span class="pl-c1">nil</span>
+
+    <span class="pl-c1">@</span><span class="pl-c1">Argument</span><span class="pl-kos">(</span><span class="pl-s1">help</span><span class="pl-kos">:</span> <span class="pl-s">"</span><span class="pl-s">The phrase to repeat.</span><span class="pl-s">"</span><span class="pl-kos">)</span>
+    <span class="pl-k">var</span> <span class="pl-s1">phrase</span><span class="pl-kos">:</span> <span class="pl-smi">String</span>
+
+    <span class="pl-k">mutating</span> <span class="pl-en">func</span> <span class="pl-en">run</span><span class="pl-kos">(</span><span class="pl-kos">)</span> <span class="pl-k">throws</span> <span class="pl-kos">{</span>
+        <span class="pl-k">let</span> <span class="pl-s1">repeatCount</span> <span class="pl-c1">=</span> <span class="pl-s1">count</span> <span class="pl-c1">??</span> <span class="pl-c1">2</span>
+
+        <span class="pl-k">for</span> <span class="pl-s1">i</span> <span class="pl-k">in</span> <span class="pl-c1">1</span><span class="pl-c1">...</span><span class="pl-s1">repeatCount</span> <span class="pl-kos">{</span>
+            <span class="pl-k">if</span> <span class="pl-s1">includeCounter</span> <span class="pl-kos">{</span>
+                <span class="pl-en">print</span><span class="pl-kos">(</span><span class="pl-s">"</span><span class="pl-kos">\(</span><span class="pl-s1">i</span><span class="pl-kos">)</span><span class="pl-s">: </span><span class="pl-kos">\(</span><span class="pl-s1">phrase</span><span class="pl-kos">)</span><span class="pl-s">"</span><span class="pl-kos">)</span>
+            <span class="pl-kos">}</span> <span class="pl-k">else</span> <span class="pl-kos">{</span>
+                <span class="pl-en">print</span><span class="pl-kos">(</span><span class="pl-s1">phrase</span><span class="pl-kos">)</span>
+            <span class="pl-kos">}</span>
+        <span class="pl-kos">}</span>
+    <span class="pl-kos">}</span>
+<span class="pl-kos">}</span></pre></div>
+<p>The <code class="notranslate">ArgumentParser</code> library parses the command-line arguments,<br>
+instantiates your command type, and then either executes your <code class="notranslate">run()</code> method<br>
+or exits with a useful message.</p>
+<p><code class="notranslate">ArgumentParser</code> uses your properties' names and type information,<br>
+along with the details you provide using property wrappers,<br>
+to supply useful error messages and detailed help:</p>
+<pre class="notranslate"><code class="notranslate">$ repeat hello --count 3
+hello
+hello
+hello
+$ repeat --count 3
+Error: Missing expected argument 'phrase'.
+Help:  &lt;phrase&gt;  The phrase to repeat.
+Usage: repeat [--count &lt;count&gt;] [--include-counter] &lt;phrase&gt;
+  See 'repeat --help' for more information.
+$ repeat --help
+USAGE: repeat [--count &lt;count&gt;] [--include-counter] &lt;phrase&gt;
+
+ARGUMENTS:
+  &lt;phrase&gt;                The phrase to repeat.
+
+OPTIONS:
+  --include-counter       Include a counter with each repetition.
+  -c, --count &lt;count&gt;     The number of times to repeat 'phrase'.
+  -h, --help              Show help for this command.
+</code></pre>
+<h2>Documentation</h2>
+<p>For guides, articles, and API documentation see the<br>
+<a href="https://swiftpackageindex.com/apple/swift-argument-parser/documentation/argumentparser" rel="nofollow">library's documentation on the Web</a> or in Xcode.</p>
+<ul>
+<li><a href="https://swiftpackageindex.com/apple/swift-argument-parser/documentation/argumentparser" rel="nofollow">ArgumentParser documentation</a></li>
+<li><a href="https://swiftpackageindex.com/apple/swift-argument-parser/documentation/argumentparser/gettingstarted" rel="nofollow">Getting Started with ArgumentParser</a></li>
+<li><a href="https://swiftpackageindex.com/apple/swift-argument-parser/documentation/argumentparser/parsablecommand" rel="nofollow"><code class="notranslate">ParsableCommand</code> documentation</a></li>
+<li><a href="https://swiftpackageindex.com/apple/swift-argument-parser/documentation/argumentparser/asyncparsablecommand" rel="nofollow"><code class="notranslate">AsyncParsableCommand</code> documentation</a></li>
+</ul>
+<h4>Examples</h4>
+<p>This repository includes a few examples of using the library:</p>
+<ul>
+<li><a href="Examples/repeat/Repeat.swift"><code class="notranslate">repeat</code></a> is the example shown above.</li>
+<li><a href="Examples/roll/main.swift"><code class="notranslate">roll</code></a> is a simple utility implemented as a straight-line script.</li>
+<li><a href="Examples/math/Math.swift"><code class="notranslate">math</code></a> is an annotated example of using nested commands and subcommands.</li>
+<li><a href="Examples/count-lines/CountLines.swift"><code class="notranslate">count-lines</code></a> uses <code class="notranslate">async</code>/<code class="notranslate">await</code> code in its implementation.</li>
+<li><a href="Examples/default-as-flag/DefaultAsFlag.swift"><code class="notranslate">default-as-flag</code></a> demonstrates hybrid options that can work both as flags and as options with values.</li>
+</ul>
+<p>You can also see examples of <code class="notranslate">ArgumentParser</code> adoption among Swift project tools:</p>
+<ul>
+<li><a href="https://github.com/apple/swift-format/"><code class="notranslate">swift-format</code></a> uses some advanced features, like custom option values and hidden flags.</li>
+<li><a href="https://github.com/apple/swift-package-manager/"><code class="notranslate">swift-package-manager</code></a> includes a deep command hierarchy and extensive use of option groups.</li>
+</ul>
+<h2>Project Status</h2>
+<p>The Swift Argument Parser package is source-stable;<br>
+version numbers follow semantic versioning.<br>
+Source-breaking changes to public API can only land in a new major version.</p>
+<p>The public API of version 1.0.0 of the <code class="notranslate">swift-argument-parser</code> package<br>
+consists of non-underscored declarations that are marked public in the <code class="notranslate">ArgumentParser</code> module.<br>
+Interfaces that aren't part of the public API may continue to change in any release,<br>
+including the exact wording and formatting of the autogenerated help and error messages,<br>
+as well as the package’s examples, tests, utilities, and documentation.</p>
+<p>Future minor versions of the package may introduce changes to these rules as needed.</p>
+<p>We want this package to quickly embrace Swift language and toolchain improvements that are relevant to its mandate.<br>
+Accordingly, from time to time,<br>
+we expect that new versions of this package will require clients to upgrade to a more recent Swift toolchain release.<br>
+Requiring a new Swift release will only require a minor version bump.</p>
+<h2>Adding <code class="notranslate">ArgumentParser</code> as a Dependency</h2>
+<p>To use the <code class="notranslate">ArgumentParser</code> library in a SwiftPM project,<br>
+add it to the dependencies for your package and your command-line executable target:</p>
+<div class="highlight highlight-source-swift"><pre class="notranslate"><span class="pl-k">let</span> <span class="pl-s1">package</span> <span class="pl-c1">=</span> <span class="pl-en">Package</span><span class="pl-kos">(</span>
+    // name, platforms, products, etc.
+    <span class="pl-s1">dependencies</span><span class="pl-kos">:</span> <span class="pl-kos">[</span>
+        // other dependencies
+        <span class="pl-kos">.</span><span class="pl-en">package</span><span class="pl-kos">(</span><span class="pl-s1">url</span><span class="pl-kos">:</span> <span class="pl-s">"</span><span class="pl-s">https://github.com/apple/swift-argument-parser</span><span class="pl-s">"</span><span class="pl-kos">,</span> <span class="pl-s1">from</span><span class="pl-kos">:</span> <span class="pl-s">"</span><span class="pl-s">1.7.0</span><span class="pl-s">"</span><span class="pl-kos">)</span><span class="pl-kos">,</span>
+    <span class="pl-kos">]</span><span class="pl-kos">,</span>
+    <span class="pl-s1">targets</span><span class="pl-kos">:</span> <span class="pl-kos">[</span>
+        <span class="pl-kos">.</span><span class="pl-en">executableTarget</span><span class="pl-kos">(</span><span class="pl-s1">name</span><span class="pl-kos">:</span> <span class="pl-s">"</span><span class="pl-s">&lt;command-line-tool&gt;</span><span class="pl-s">"</span><span class="pl-kos">,</span> <span class="pl-s1">dependencies</span><span class="pl-kos">:</span> <span class="pl-kos">[</span>
+            // other dependencies
+            <span class="pl-kos">.</span><span class="pl-en">product</span><span class="pl-kos">(</span><span class="pl-s1">name</span><span class="pl-kos">:</span> <span class="pl-s">"</span><span class="pl-s">ArgumentParser</span><span class="pl-s">"</span><span class="pl-kos">,</span> <span class="pl-s1">package</span><span class="pl-kos">:</span> <span class="pl-s">"</span><span class="pl-s">swift-argument-parser</span><span class="pl-s">"</span><span class="pl-kos">)</span><span class="pl-kos">,</span>
+        <span class="pl-kos">]</span><span class="pl-kos">)</span><span class="pl-kos">,</span>
+        // other targets
+    <span class="pl-kos">]</span>
+<span class="pl-kos">)</span></pre></div>
+<h3>Supported Versions</h3>
+<p>The minimum Swift version supported by swift-argument-parser releases are detailed below:</p>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>swift-argument-parser</th>
+<th>Minimum Swift Version</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code class="notranslate">0.0.1 ..&lt; 0.2.0</code></td>
+<td>5.1</td>
+</tr>
+<tr>
+<td><code class="notranslate">0.2.0 ..&lt; 1.1.0</code></td>
+<td>5.2</td>
+</tr>
+<tr>
+<td><code class="notranslate">1.1.0 ..&lt; 1.3.0</code></td>
+<td>5.5</td>
+</tr>
+<tr>
+<td><code class="notranslate">1.3.0 ..&lt; 1.7.1</code></td>
+<td>5.7</td>
+</tr>
+<tr>
+<td><code class="notranslate">1.8.0 ...</code></td>
+<td>6.0</td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>

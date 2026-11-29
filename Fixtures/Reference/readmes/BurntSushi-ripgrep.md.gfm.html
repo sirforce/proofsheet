@@ -1,0 +1,567 @@
+<h2>ripgrep (rg)</h2>
+<p>ripgrep is a line-oriented search tool that recursively searches the current<br>
+directory for a regex pattern. By default, ripgrep will respect gitignore rules<br>
+and automatically skip hidden files/directories and binary files. (To disable<br>
+all automatic filtering by default, use <code class="notranslate">rg -uuu</code>.) ripgrep has first class<br>
+support on Windows, macOS and Linux, with binary downloads available for <a href="https://github.com/BurntSushi/ripgrep/releases">every<br>
+release</a>. ripgrep is similar to<br>
+other popular search tools like The Silver Searcher, ack and grep.</p>
+<p><a href="https://github.com/BurntSushi/ripgrep/actions"><img src="https://github.com/BurntSushi/ripgrep/workflows/ci/badge.svg" alt="Build status" style="max-width: 100%;"></a><br>
+<a href="https://crates.io/crates/ripgrep" rel="nofollow"><img src="https://camo.githubusercontent.com/2fd0b64db5dfee9c0215772ce7c72fc7ea163209b3c0ceae9614947409bb578f/68747470733a2f2f696d672e736869656c64732e696f2f6372617465732f762f726970677265702e737667" alt="Crates.io" data-canonical-src="https://img.shields.io/crates/v/ripgrep.svg" style="max-width: 100%;"></a><br>
+<a href="https://repology.org/project/ripgrep/badges" rel="nofollow"><img src="https://camo.githubusercontent.com/b46d56393c0e4c7df2831208a8272621178b9798084cd7cbba5aac5f5ef6436e/68747470733a2f2f7265706f6c6f67792e6f72672f62616467652f74696e792d7265706f732f726970677265702e737667" alt="Packaging status" data-canonical-src="https://repology.org/badge/tiny-repos/ripgrep.svg" style="max-width: 100%;"></a></p>
+<p>Dual-licensed under MIT or the <a href="https://unlicense.org" rel="nofollow">UNLICENSE</a>.</p>
+<h3>CHANGELOG</h3>
+<p>Please see the <a href="CHANGELOG.md">CHANGELOG</a> for a release history.</p>
+<h3>Documentation quick links</h3>
+<ul>
+<li><a href="#installation">Installation</a></li>
+<li><a href="GUIDE.md">User Guide</a></li>
+<li><a href="FAQ.md">Frequently Asked Questions</a></li>
+<li><a href="https://docs.rs/regex/1/regex/#syntax" rel="nofollow">Regex syntax</a></li>
+<li><a href="GUIDE.md#configuration-file">Configuration files</a></li>
+<li><a href="FAQ.md#complete">Shell completions</a></li>
+<li><a href="#building">Building</a></li>
+<li><a href="#translations">Translations</a></li>
+</ul>
+<h3>Screenshot of search results</h3>
+<p><a href="https://burntsushi.net/stuff/ripgrep1.png" rel="nofollow"><img src="https://camo.githubusercontent.com/3a6ad99ebc3deeb40cc91f846d3a25b47637908bead856aac07291582b871782/68747470733a2f2f6275726e7473757368692e6e65742f73747566662f72697067726570312e706e67" alt="A screenshot of a sample search with ripgrep" data-canonical-src="https://burntsushi.net/stuff/ripgrep1.png" style="max-width: 100%;"></a></p>
+<h3>Quick examples comparing tools</h3>
+<p>This example searches the entire<br>
+<a href="https://github.com/BurntSushi/linux">Linux kernel source tree</a><br>
+(after running <code class="notranslate">make defconfig &amp;&amp; make -j8</code>) for <code class="notranslate">[A-Z]+_SUSPEND</code>, where<br>
+all matches must be words. Timings were collected on a system with an Intel<br>
+i9-12900K 5.2 GHz.</p>
+<p>Please remember that a single benchmark is never enough! See my<br>
+<a href="https://blog.burntsushi.net/ripgrep/" rel="nofollow">blog post on ripgrep</a><br>
+for a very detailed comparison with more benchmarks and analysis.</p>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>Tool</th>
+<th>Command</th>
+<th>Line count</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ripgrep (Unicode)</td>
+<td><code class="notranslate">rg -n -w '[A-Z]+_SUSPEND'</code></td>
+<td>536</td>
+<td><strong>0.082s</strong> (1.00x)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/p-ranav/hypergrep">hypergrep</a></td>
+<td><code class="notranslate">hgrep -n -w '[A-Z]+_SUSPEND'</code></td>
+<td>536</td>
+<td>0.167s (2.04x)</td>
+</tr>
+<tr>
+<td><a href="https://www.kernel.org/pub/software/scm/git/docs/git-grep.html" rel="nofollow">git grep</a></td>
+<td><code class="notranslate">git grep -P -n -w '[A-Z]+_SUSPEND'</code></td>
+<td>536</td>
+<td>0.273s (3.34x)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/ggreer/the_silver_searcher">The Silver Searcher</a></td>
+<td><code class="notranslate">ag -w '[A-Z]+_SUSPEND'</code></td>
+<td>534</td>
+<td>0.443s (5.43x)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/Genivia/ugrep">ugrep</a></td>
+<td><code class="notranslate">ugrep -r --ignore-files --no-hidden -I -w '[A-Z]+_SUSPEND'</code></td>
+<td>536</td>
+<td>0.639s (7.82x)</td>
+</tr>
+<tr>
+<td><a href="https://www.kernel.org/pub/software/scm/git/docs/git-grep.html" rel="nofollow">git grep</a></td>
+<td><code class="notranslate">LC_ALL=C git grep -E -n -w '[A-Z]+_SUSPEND'</code></td>
+<td>536</td>
+<td>0.727s (8.91x)</td>
+</tr>
+<tr>
+<td><a href="https://www.kernel.org/pub/software/scm/git/docs/git-grep.html" rel="nofollow">git grep (Unicode)</a></td>
+<td><code class="notranslate">LC_ALL=en_US.UTF-8 git grep -E -n -w '[A-Z]+_SUSPEND'</code></td>
+<td>536</td>
+<td>2.670s (32.70x)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/beyondgrep/ack3">ack</a></td>
+<td><code class="notranslate">ack -w '[A-Z]+_SUSPEND'</code></td>
+<td>2677</td>
+<td>2.935s (35.94x)</td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<p>Here's another benchmark on the same corpus as above that disregards gitignore<br>
+files and searches with a whitelist instead. The corpus is the same as in the<br>
+previous benchmark, and the flags passed to each command ensure that they are<br>
+doing equivalent work:</p>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>Tool</th>
+<th>Command</th>
+<th>Line count</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ripgrep</td>
+<td><code class="notranslate">rg -uuu -tc -n -w '[A-Z]+_SUSPEND'</code></td>
+<td>447</td>
+<td><strong>0.063s</strong> (1.00x)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/Genivia/ugrep">ugrep</a></td>
+<td><code class="notranslate">ugrep -r -n --include='*.c' --include='*.h' -w '[A-Z]+_SUSPEND'</code></td>
+<td>447</td>
+<td>0.607s (9.62x)</td>
+</tr>
+<tr>
+<td><a href="https://www.gnu.org/software/grep/" rel="nofollow">GNU grep</a></td>
+<td><code class="notranslate">grep -E -r -n --include='*.c' --include='*.h' -w '[A-Z]+_SUSPEND'</code></td>
+<td>447</td>
+<td>0.674s (10.69x)</td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<p>Now we'll move to searching on single large file. Here is a straight-up<br>
+comparison between ripgrep, ugrep and GNU grep on a file cached in memory<br>
+(~13GB, <a href="https://object.pouta.csc.fi/OPUS-OpenSubtitles/v2018/mono/en.txt.gz" rel="nofollow"><code class="notranslate">OpenSubtitles.raw.en.gz</code></a>, decompressed):</p>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>Tool</th>
+<th>Command</th>
+<th>Line count</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ripgrep (Unicode)</td>
+<td><code class="notranslate">rg -w 'Sherlock [A-Z]\w+'</code></td>
+<td>7882</td>
+<td><strong>1.042s</strong> (1.00x)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/Genivia/ugrep">ugrep</a></td>
+<td><code class="notranslate">ugrep -w 'Sherlock [A-Z]\w+'</code></td>
+<td>7882</td>
+<td>1.339s (1.28x)</td>
+</tr>
+<tr>
+<td><a href="https://www.gnu.org/software/grep/" rel="nofollow">GNU grep (Unicode)</a></td>
+<td><code class="notranslate">LC_ALL=en_US.UTF-8 egrep -w 'Sherlock [A-Z]\w+'</code></td>
+<td>7882</td>
+<td>6.577s (6.31x)</td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<p>In the above benchmark, passing the <code class="notranslate">-n</code> flag (for showing line numbers)<br>
+increases the times to <code class="notranslate">1.664s</code> for ripgrep and <code class="notranslate">9.484s</code> for GNU grep. ugrep<br>
+times are unaffected by the presence or absence of <code class="notranslate">-n</code>.</p>
+<p>Beware of performance cliffs though:</p>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>Tool</th>
+<th>Command</th>
+<th>Line count</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ripgrep (Unicode)</td>
+<td><code class="notranslate">rg -w '[A-Z]\w+ Sherlock [A-Z]\w+'</code></td>
+<td>485</td>
+<td><strong>1.053s</strong> (1.00x)</td>
+</tr>
+<tr>
+<td><a href="https://www.gnu.org/software/grep/" rel="nofollow">GNU grep (Unicode)</a></td>
+<td><code class="notranslate">LC_ALL=en_US.UTF-8 grep -E -w '[A-Z]\w+ Sherlock [A-Z]\w+'</code></td>
+<td>485</td>
+<td>6.234s (5.92x)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/Genivia/ugrep">ugrep</a></td>
+<td><code class="notranslate">ugrep -w '[A-Z]\w+ Sherlock [A-Z]\w+'</code></td>
+<td>485</td>
+<td>28.973s (27.51x)</td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<p>And performance can drop precipitously across the board when searching big<br>
+files for patterns without any opportunities for literal optimizations:</p>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>Tool</th>
+<th>Command</th>
+<th>Line count</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ripgrep</td>
+<td><code class="notranslate">rg '[A-Za-z]{30}'</code></td>
+<td>6749</td>
+<td><strong>15.569s</strong> (1.00x)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/Genivia/ugrep">ugrep</a></td>
+<td><code class="notranslate">ugrep -E '[A-Za-z]{30}'</code></td>
+<td>6749</td>
+<td>21.857s (1.40x)</td>
+</tr>
+<tr>
+<td><a href="https://www.gnu.org/software/grep/" rel="nofollow">GNU grep</a></td>
+<td><code class="notranslate">LC_ALL=C grep -E '[A-Za-z]{30}'</code></td>
+<td>6749</td>
+<td>32.409s (2.08x)</td>
+</tr>
+<tr>
+<td><a href="https://www.gnu.org/software/grep/" rel="nofollow">GNU grep (Unicode)</a></td>
+<td><code class="notranslate">LC_ALL=en_US.UTF-8 grep -E '[A-Za-z]{30}'</code></td>
+<td>6795</td>
+<td>8m30s (32.74x)</td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<p>Finally, high match counts also tend to both tank performance and smooth<br>
+out the differences between tools (because performance is dominated by how<br>
+quickly one can handle a match and not the algorithm used to detect the match,<br>
+generally speaking):</p>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>Tool</th>
+<th>Command</th>
+<th>Line count</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ripgrep</td>
+<td><code class="notranslate">rg the</code></td>
+<td>83499915</td>
+<td><strong>6.948s</strong> (1.00x)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/Genivia/ugrep">ugrep</a></td>
+<td><code class="notranslate">ugrep the</code></td>
+<td>83499915</td>
+<td>11.721s (1.69x)</td>
+</tr>
+<tr>
+<td><a href="https://www.gnu.org/software/grep/" rel="nofollow">GNU grep</a></td>
+<td><code class="notranslate">LC_ALL=C grep the</code></td>
+<td>83499915</td>
+<td>15.217s (2.19x)</td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<h3>Why should I use ripgrep?</h3>
+<ul>
+<li>It can replace many use cases served by other search tools<br>
+because it contains most of their features and is generally faster. (See<br>
+<a href="FAQ.md#posix4ever">the FAQ</a> for more details on whether ripgrep can truly<br>
+replace grep.)</li>
+<li>Like other tools specialized to code search, ripgrep defaults to<br>
+<a href="GUIDE.md#recursive-search">recursive search</a> and does <a href="GUIDE.md#automatic-filtering">automatic<br>
+filtering</a>. Namely, ripgrep won't search files<br>
+ignored by your <code class="notranslate">.gitignore</code>/<code class="notranslate">.ignore</code>/<code class="notranslate">.rgignore</code> files, it won't search<br>
+hidden files and it won't search binary files. Automatic filtering can be<br>
+disabled with <code class="notranslate">rg -uuu</code>.</li>
+<li>ripgrep can <a href="GUIDE.md#manual-filtering-file-types">search specific types of files</a>.<br>
+For example, <code class="notranslate">rg -tpy foo</code> limits your search to Python files and <code class="notranslate">rg -Tjs foo</code> excludes JavaScript files from your search. ripgrep can be taught about<br>
+new file types with custom matching rules.</li>
+<li>ripgrep supports many features found in <code class="notranslate">grep</code>, such as showing the context<br>
+of search results, searching multiple patterns, highlighting matches with<br>
+color and full Unicode support. Unlike GNU grep, ripgrep stays fast while<br>
+supporting Unicode (which is always on).</li>
+<li>ripgrep has optional support for switching its regex engine to use PCRE2.<br>
+Among other things, this makes it possible to use look-around and<br>
+backreferences in your patterns, which are not supported in ripgrep's default<br>
+regex engine. PCRE2 support can be enabled with <code class="notranslate">-P/--pcre2</code> (use PCRE2<br>
+always) or <code class="notranslate">--auto-hybrid-regex</code> (use PCRE2 only if needed). An alternative<br>
+syntax is provided via the <code class="notranslate">--engine (default|pcre2|auto)</code> option.</li>
+<li>ripgrep has <a href="GUIDE.md#replacements">rudimentary support for replacements</a>,<br>
+which permit rewriting output based on what was matched.</li>
+<li>ripgrep supports <a href="GUIDE.md#file-encoding">searching files in text encodings</a><br>
+other than UTF-8, such as UTF-16, latin-1, GBK, EUC-JP, Shift_JIS and more.<br>
+(Some support for automatically detecting UTF-16 is provided. Other text<br>
+encodings must be specifically specified with the <code class="notranslate">-E/--encoding</code> flag.)</li>
+<li>ripgrep supports searching files compressed in a common format (brotli,<br>
+bzip2, gzip, lz4, lzma, xz, or zstandard) with the <code class="notranslate">-z/--search-zip</code> flag.</li>
+<li>ripgrep supports<br>
+<a href="GUIDE.md#preprocessor">arbitrary input preprocessing filters</a><br>
+which could be PDF text extraction, less supported decompression, decrypting,<br>
+automatic encoding detection and so on.</li>
+<li>ripgrep can be configured via a<br>
+<a href="GUIDE.md#configuration-file">configuration file</a>.</li>
+</ul>
+<p>In other words, use ripgrep if you like speed, filtering by default, fewer<br>
+bugs and Unicode support.</p>
+<h3>Why shouldn't I use ripgrep?</h3>
+<p>Despite initially not wanting to add every feature under the sun to ripgrep,<br>
+over time, ripgrep has grown support for most features found in other file<br>
+searching tools. This includes searching for results spanning across multiple<br>
+lines, and opt-in support for PCRE2, which provides look-around and<br>
+backreference support.</p>
+<p>At this point, the primary reasons not to use ripgrep probably consist of one<br>
+or more of the following:</p>
+<ul>
+<li>You need a portable and ubiquitous tool. While ripgrep works on Windows,<br>
+macOS and Linux, it is not ubiquitous and it does not conform to any<br>
+standard such as POSIX. The best tool for this job is good old grep.</li>
+<li>There still exists some other feature (or bug) not listed in this README that<br>
+you rely on that's in another tool that isn't in ripgrep.</li>
+<li>There is a performance edge case where ripgrep doesn't do well where another<br>
+tool does do well. (Please file a bug report!)</li>
+<li>ripgrep isn't possible to install on your machine or isn't available for your<br>
+platform. (Please file a bug report!)</li>
+</ul>
+<h3>Is it really faster than everything else?</h3>
+<p>Generally, yes. A large number of benchmarks with detailed analysis for each is<br>
+<a href="https://blog.burntsushi.net/ripgrep/" rel="nofollow">available on my blog</a>.</p>
+<p>Summarizing, ripgrep is fast because:</p>
+<ul>
+<li>It is built on top of<br>
+<a href="https://github.com/rust-lang/regex">Rust's regex engine</a>.<br>
+Rust's regex engine uses finite automata, SIMD and aggressive literal<br>
+optimizations to make searching very fast. (PCRE2 support can be opted into<br>
+with the <code class="notranslate">-P/--pcre2</code> flag.)</li>
+<li>Rust's regex library maintains performance with full Unicode support by<br>
+building UTF-8 decoding directly into its deterministic finite automaton<br>
+engine.</li>
+<li>It supports searching with either memory maps or by searching incrementally<br>
+with an intermediate buffer. The former is better for single files and the<br>
+latter is better for large directories. ripgrep chooses the best searching<br>
+strategy for you automatically.</li>
+<li>Applies your ignore patterns in <code class="notranslate">.gitignore</code> files using a<br>
+<a href="https://docs.rs/regex/1/regex/struct.RegexSet.html" rel="nofollow"><code class="notranslate">RegexSet</code></a>.<br>
+That means a single file path can be matched against multiple glob patterns<br>
+simultaneously.</li>
+<li>It uses a lock-free parallel recursive directory iterator, courtesy of<br>
+<a href="https://docs.rs/crossbeam" rel="nofollow"><code class="notranslate">crossbeam</code></a> and<br>
+<a href="https://docs.rs/ignore" rel="nofollow"><code class="notranslate">ignore</code></a>.</li>
+</ul>
+<h3>Feature comparison</h3>
+<p>Andy Lester, author of <a href="https://beyondgrep.com/" rel="nofollow">ack</a>, has published an<br>
+excellent table comparing the features of ack, ag, git-grep, GNU grep and<br>
+ripgrep: <a href="https://beyondgrep.com/feature-comparison/" rel="nofollow">https://beyondgrep.com/feature-comparison/</a></p>
+<p>Note that ripgrep has grown a few significant new features recently that<br>
+are not yet present in Andy's table. This includes, but is not limited to,<br>
+configuration files, passthru, support for searching compressed files,<br>
+multiline search and opt-in fancy regex support via PCRE2.</p>
+<h3>Playground</h3>
+<p>If you'd like to try ripgrep before installing, there's an unofficial<br>
+<a href="https://codapi.org/ripgrep/" rel="nofollow">playground</a> and an <a href="https://codapi.org/try/ripgrep/" rel="nofollow">interactive<br>
+tutorial</a>.</p>
+<p>If you have any questions about these, please open an issue in the <a href="https://github.com/nalgeon/tryxinyminutes">tutorial<br>
+repo</a>.</p>
+<h3>Installation</h3>
+<p>The binary name for ripgrep is <code class="notranslate">rg</code>.</p>
+<p><strong><a href="https://github.com/BurntSushi/ripgrep/releases">Archives of precompiled binaries for ripgrep are available for Windows,<br>
+macOS and Linux.</a></strong> Linux and<br>
+Windows binaries are static executables. Users of platforms not explicitly<br>
+mentioned below are advised to download one of these archives.</p>
+<p>If you're a <strong>macOS Homebrew</strong> or a <strong>Linuxbrew</strong> user, then you can install<br>
+ripgrep from homebrew-core:</p>
+<pre class="notranslate"><code class="notranslate">brew install ripgrep
+</code></pre>
+<p>If you're a <strong>MacPorts</strong> user, then you can install ripgrep from the<br>
+<a href="https://www.macports.org/ports.php?by=name&amp;substr=ripgrep" rel="nofollow">official ports</a>:</p>
+<pre class="notranslate"><code class="notranslate">sudo port install ripgrep
+</code></pre>
+<p>If you're a <strong>Windows Chocolatey</strong> user, then you can install ripgrep from the<br>
+<a href="https://chocolatey.org/packages/ripgrep" rel="nofollow">official repo</a>:</p>
+<pre class="notranslate"><code class="notranslate">choco install ripgrep
+</code></pre>
+<p>If you're a <strong>Windows Scoop</strong> user, then you can install ripgrep from the<br>
+<a href="https://github.com/ScoopInstaller/Main/blob/master/bucket/ripgrep.json">official bucket</a>:</p>
+<pre class="notranslate"><code class="notranslate">scoop install ripgrep
+</code></pre>
+<p>If you're a <strong>Windows Winget</strong> user, then you can install ripgrep from the<br>
+<a href="https://github.com/microsoft/winget-pkgs/tree/master/manifests/b/BurntSushi/ripgrep">winget-pkgs</a><br>
+repository:</p>
+<pre class="notranslate"><code class="notranslate">winget install BurntSushi.ripgrep.MSVC
+</code></pre>
+<p>If you're an <strong>Arch Linux</strong> user, then you can install ripgrep from the official repos:</p>
+<pre class="notranslate"><code class="notranslate">sudo pacman -S ripgrep
+</code></pre>
+<p>If you're a <strong>Gentoo</strong> user, you can install ripgrep from the<br>
+<a href="https://packages.gentoo.org/packages/sys-apps/ripgrep" rel="nofollow">official repo</a>:</p>
+<pre class="notranslate"><code class="notranslate">sudo emerge sys-apps/ripgrep
+</code></pre>
+<p>If you're a <strong>Fedora</strong> user, you can install ripgrep from official<br>
+repositories.</p>
+<pre class="notranslate"><code class="notranslate">sudo dnf install ripgrep
+</code></pre>
+<p>If you're an <strong>openSUSE</strong> user, ripgrep is included in <strong>openSUSE Tumbleweed</strong><br>
+and <strong>openSUSE Leap</strong> since 15.1.</p>
+<pre class="notranslate"><code class="notranslate">sudo zypper install ripgrep
+</code></pre>
+<p>If you're a <strong>CentOS Stream 10</strong> user, you can install ripgrep from the<br>
+<a href="https://docs.fedoraproject.org/en-US/epel/getting-started/" rel="nofollow">EPEL</a> repository:</p>
+<pre class="notranslate"><code class="notranslate">sudo dnf config-manager --set-enabled crb
+sudo dnf install https://dl.fedoraproject.org/pub/epel/epel-release-latest-10.noarch.rpm
+sudo dnf install ripgrep
+</code></pre>
+<p>If you're a <strong>Red Hat 10</strong> user, you can install ripgrep from the<br>
+<a href="https://docs.fedoraproject.org/en-US/epel/getting-started/" rel="nofollow">EPEL</a> repository:</p>
+<pre class="notranslate"><code class="notranslate">sudo subscription-manager repos --enable codeready-builder-for-rhel-10-$(arch)-rpms
+sudo dnf install https://dl.fedoraproject.org/pub/epel/epel-release-latest-10.noarch.rpm
+sudo dnf install ripgrep
+</code></pre>
+<p>If you're a <strong>Rocky Linux 10</strong> user, you can install ripgrep from the<br>
+<a href="https://docs.fedoraproject.org/en-US/epel/getting-started/" rel="nofollow">EPEL</a> repository:</p>
+<pre class="notranslate"><code class="notranslate">sudo dnf install https://dl.fedoraproject.org/pub/epel/epel-release-latest-10.noarch.rpm
+sudo dnf install ripgrep
+</code></pre>
+<p>If you're a <strong>Nix</strong> user, you can install ripgrep from<br>
+<a href="https://github.com/NixOS/nixpkgs/blob/master/pkgs/by-name/ri/ripgrep/package.nix">nixpkgs</a>:</p>
+<pre class="notranslate"><code class="notranslate">nix-env --install ripgrep
+</code></pre>
+<p>If you're a <strong>Flox</strong> user, you can install ripgrep as follows:</p>
+<pre class="notranslate"><code class="notranslate">flox install ripgrep
+</code></pre>
+<p>If you're a <strong>Guix</strong> user, you can install ripgrep from the official<br>
+package collection:</p>
+<pre class="notranslate"><code class="notranslate">guix install ripgrep
+</code></pre>
+<p>If you're a <strong>Debian</strong> user (or a user of a Debian derivative like <strong>Ubuntu</strong>),<br>
+then ripgrep can be installed using a binary <code class="notranslate">.deb</code> file provided in each<br>
+<a href="https://github.com/BurntSushi/ripgrep/releases">ripgrep release</a>.</p>
+<pre class="notranslate"><code class="notranslate">curl -LO https://github.com/BurntSushi/ripgrep/releases/download/14.1.1/ripgrep_14.1.1-1_amd64.deb
+sudo dpkg -i ripgrep_14.1.1-1_amd64.deb
+</code></pre>
+<p>If you run Debian stable, ripgrep is <a href="https://tracker.debian.org/pkg/rust-ripgrep" rel="nofollow">officially maintained by<br>
+Debian</a>, although its version may<br>
+be older than the <code class="notranslate">deb</code> package available in the previous step.</p>
+<pre class="notranslate"><code class="notranslate">sudo apt-get install ripgrep
+</code></pre>
+<p>If you're an <strong>Ubuntu Cosmic (18.10)</strong> (or newer) user, ripgrep is<br>
+<a href="https://launchpad.net/ubuntu/+source/rust-ripgrep" rel="nofollow">available</a> using the same<br>
+packaging as Debian:</p>
+<pre class="notranslate"><code class="notranslate">sudo apt-get install ripgrep
+</code></pre>
+<p>(N.B. Various snaps for ripgrep on Ubuntu are also available, but none of them<br>
+seem to work right and generate a number of very strange bug reports that I<br>
+don't know how to fix and don't have the time to fix. Therefore, it is no<br>
+longer a recommended installation option.)</p>
+<p>If you're an <strong>ALT</strong> user, you can install ripgrep from the<br>
+<a href="https://packages.altlinux.org/en/search?name=ripgrep" rel="nofollow">official repo</a>:</p>
+<pre class="notranslate"><code class="notranslate">sudo apt-get install ripgrep
+</code></pre>
+<p>If you're a <strong>FreeBSD</strong> user, then you can install ripgrep from the<br>
+<a href="https://www.freshports.org/textproc/ripgrep/" rel="nofollow">official ports</a>:</p>
+<pre class="notranslate"><code class="notranslate">sudo pkg install ripgrep
+</code></pre>
+<p>If you're an <strong>OpenBSD</strong> user, then you can install ripgrep from the<br>
+<a href="https://openports.se/textproc/ripgrep" rel="nofollow">official ports</a>:</p>
+<pre class="notranslate"><code class="notranslate">doas pkg_add ripgrep
+</code></pre>
+<p>If you're a <strong>NetBSD</strong> user, then you can install ripgrep from<br>
+<a href="https://pkgsrc.se/textproc/ripgrep" rel="nofollow">pkgsrc</a>:</p>
+<pre class="notranslate"><code class="notranslate">sudo pkgin install ripgrep
+</code></pre>
+<p>If you're a <strong>Haiku x86_64</strong> user, then you can install ripgrep from the<br>
+<a href="https://github.com/haikuports/haikuports/tree/master/sys-apps/ripgrep">official ports</a>:</p>
+<pre class="notranslate"><code class="notranslate">sudo pkgman install ripgrep
+</code></pre>
+<p>If you're a <strong>Haiku x86_gcc2</strong> user, then you can install ripgrep from the<br>
+same port as Haiku x86_64 using the x86 secondary architecture build:</p>
+<pre class="notranslate"><code class="notranslate">sudo pkgman install ripgrep_x86
+</code></pre>
+<p>If you're a <strong>Void Linux</strong> user, then you can install ripgrep from the<br>
+<a href="https://voidlinux.org/packages/?arch=x86_64&amp;q=ripgrep" rel="nofollow">official repository</a>:</p>
+<pre class="notranslate"><code class="notranslate">sudo xbps-install -Syv ripgrep
+</code></pre>
+<p>If you're a <strong>Rust programmer</strong>, ripgrep can be installed with <code class="notranslate">cargo</code>.</p>
+<ul>
+<li>Note that the minimum supported version of Rust for ripgrep is <strong>1.96.0</strong>,<br>
+although ripgrep may work with older versions.</li>
+<li>Note that the binary may be bigger than expected because it contains debug<br>
+symbols. This is intentional. To remove debug symbols and therefore reduce<br>
+the file size, run <code class="notranslate">strip</code> on the binary.</li>
+</ul>
+<pre class="notranslate"><code class="notranslate">cargo install ripgrep
+</code></pre>
+<p>Alternatively, one can use <a href="https://github.com/cargo-bins/cargo-binstall"><code class="notranslate">cargo binstall</code></a> to install a ripgrep<br>
+binary directly from GitHub:</p>
+<pre class="notranslate"><code class="notranslate">cargo binstall ripgrep
+</code></pre>
+<h3>Building</h3>
+<p>ripgrep is written in Rust, so you'll need to grab a<br>
+<a href="https://www.rust-lang.org/" rel="nofollow">Rust installation</a> in order to compile it.<br>
+ripgrep compiles with Rust 1.96.0 (stable) or newer. In general, ripgrep tracks<br>
+the latest stable release of the Rust compiler.</p>
+<p>To build ripgrep:</p>
+<pre class="notranslate"><code class="notranslate">git clone https://github.com/BurntSushi/ripgrep
+cd ripgrep
+cargo build --release
+./target/release/rg --version
+0.1.3
+</code></pre>
+<p><strong>NOTE:</strong> In the past, ripgrep supported a <code class="notranslate">simd-accel</code> Cargo feature when<br>
+using a Rust nightly compiler. This only benefited UTF-16 transcoding.<br>
+Since it required unstable features, this build mode was prone to breakage.<br>
+Because of that, support for it has been removed. If you want SIMD<br>
+optimizations for UTF-16 transcoding, then you'll have to petition the<br>
+<a href="https://github.com/hsivonen/encoding_rs"><code class="notranslate">encoding_rs</code></a> project to use stable<br>
+APIs.</p>
+<p>Finally, optional PCRE2 support can be built with ripgrep by enabling the<br>
+<code class="notranslate">pcre2</code> feature:</p>
+<pre class="notranslate"><code class="notranslate">cargo build --release --features 'pcre2'
+</code></pre>
+<p>Enabling the PCRE2 feature works with a stable Rust compiler and will<br>
+attempt to automatically find and link with your system's PCRE2 library via<br>
+<code class="notranslate">pkg-config</code>. If one doesn't exist, then ripgrep will build PCRE2 from source<br>
+using your system's C compiler and then statically link it into the final<br>
+executable. Static linking can be forced even when there is an available PCRE2<br>
+system library by either building ripgrep with the MUSL target or by setting<br>
+<code class="notranslate">PCRE2_SYS_STATIC=1</code>.</p>
+<p>ripgrep can be built with the MUSL target on Linux by first installing the MUSL<br>
+library on your system (consult your friendly neighborhood package manager).<br>
+Then you just need to add MUSL support to your Rust toolchain and rebuild<br>
+ripgrep, which yields a fully static executable:</p>
+<pre class="notranslate"><code class="notranslate">rustup target add x86_64-unknown-linux-musl
+cargo build --release --target x86_64-unknown-linux-musl
+</code></pre>
+<p>Applying the <code class="notranslate">--features</code> flag from above works as expected. If you want to<br>
+build a static executable with MUSL and with PCRE2, then you will need to have<br>
+<code class="notranslate">musl-gcc</code> installed, which might be in a separate package from the actual<br>
+MUSL library, depending on your Linux distribution.</p>
+<h3>Running tests</h3>
+<p>ripgrep is relatively well-tested, including both unit tests and integration<br>
+tests. To run the full test suite, use:</p>
+<pre class="notranslate"><code class="notranslate">cargo test --all
+</code></pre>
+<p>from the repository root.</p>
+<h3>Related tools</h3>
+<ul>
+<li><a href="https://github.com/dandavison/delta">delta</a> is a syntax highlighting<br>
+pager that supports the <code class="notranslate">rg --json</code> output format. So all you need to do to<br>
+make it work is <code class="notranslate">rg --json pattern | delta</code>. See <a href="https://dandavison.github.io/delta/grep.html" rel="nofollow">delta's manual section on<br>
+grep</a> for more details.</li>
+</ul>
+<h3>Vulnerability reporting</h3>
+<p>For reporting a security vulnerability, please<br>
+<a href="https://blog.burntsushi.net/about/" rel="nofollow">contact Andrew Gallant</a>.<br>
+The contact page has my email address and PGP public key if you wish to send an<br>
+encrypted message.</p>
+<h3>Translations</h3>
+<p>The following is a list of known translations of ripgrep's documentation. These<br>
+are unofficially maintained and may not be up to date.</p>
+<ul>
+<li><a href="https://github.com/chinanf-boy/ripgrep-zh#%E6%9B%B4%E6%96%B0-">Chinese</a></li>
+<li><a href="https://github.com/UltiRequiem/traducciones/tree/master/ripgrep">Spanish</a></li>
+</ul>

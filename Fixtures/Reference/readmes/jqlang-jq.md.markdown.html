@@ -1,0 +1,60 @@
+<div class="markdown-heading"><h1 class="heading-element">jq</h1><a id="user-content-jq" class="anchor" aria-label="Permalink: jq" href="#jq"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p><code>jq</code> is a lightweight and flexible command-line JSON processor akin to <code>sed</code>,<code>awk</code>,<code>grep</code>, and friends for JSON data. It's written in portable C and has zero runtime dependencies, allowing you to easily slice, filter, map, and transform structured data.</p>
+<div class="markdown-heading"><h2 class="heading-element">Documentation</h2><a id="user-content-documentation" class="anchor" aria-label="Permalink: Documentation" href="#documentation"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<ul>
+<li>
+<strong>Official Documentation</strong>: <a href="https://jqlang.org" rel="nofollow">jqlang.org</a>
+</li>
+<li>
+<strong>Try jq Online</strong>: <a href="https://play.jqlang.org" rel="nofollow">play.jqlang.org</a>
+</li>
+</ul>
+<div class="markdown-heading"><h2 class="heading-element">Installation</h2><a id="user-content-installation" class="anchor" aria-label="Permalink: Installation" href="#installation"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<div class="markdown-heading"><h3 class="heading-element">Prebuilt Binaries</h3><a id="user-content-prebuilt-binaries" class="anchor" aria-label="Permalink: Prebuilt Binaries" href="#prebuilt-binaries"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Download the latest releases from the <a href="https://github.com/jqlang/jq/releases">GitHub release page</a>.
+The platform-specific assets are standalone executables, not archives. On macOS and Linux,
+rename the downloaded file to <code>jq</code> and make it executable with <code>chmod +x jq</code>.</p>
+<div class="markdown-heading"><h3 class="heading-element">Docker Image</h3><a id="user-content-docker-image" class="anchor" aria-label="Permalink: Docker Image" href="#docker-image"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>Pull the <a href="https://github.com/jqlang/jq/pkgs/container/jq">jq image</a> to start quickly with Docker.</p>
+<div class="markdown-heading"><h4 class="heading-element">Run with Docker</h4><a id="user-content-run-with-docker" class="anchor" aria-label="Permalink: Run with Docker" href="#run-with-docker"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<div class="markdown-heading"><h5 class="heading-element">Example: Extracting the version from a <code>package.json</code> file</h5><a id="user-content-example-extracting-the-version-from-a-packagejson-file" class="anchor" aria-label="Permalink: Example: Extracting the version from a package.json file" href="#example-extracting-the-version-from-a-packagejson-file"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<div class="highlight highlight-source-shell"><pre>docker run --rm -i ghcr.io/jqlang/jq:latest <span class="pl-k">&lt;</span> package.json <span class="pl-s"><span class="pl-pds">'</span>.version<span class="pl-pds">'</span></span></pre></div>
+<div class="markdown-heading"><h5 class="heading-element">Example: Extracting the version from a <code>package.json</code> file with a mounted volume</h5><a id="user-content-example-extracting-the-version-from-a-packagejson-file-with-a-mounted-volume" class="anchor" aria-label="Permalink: Example: Extracting the version from a package.json file with a mounted volume" href="#example-extracting-the-version-from-a-packagejson-file-with-a-mounted-volume"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<div class="highlight highlight-source-shell"><pre>docker run --rm -i -v <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$PWD</span>:<span class="pl-smi">$PWD</span><span class="pl-pds">"</span></span> -w <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$PWD</span><span class="pl-pds">"</span></span> ghcr.io/jqlang/jq:latest <span class="pl-s"><span class="pl-pds">'</span>.version<span class="pl-pds">'</span></span> package.json</pre></div>
+<div class="markdown-heading"><h3 class="heading-element">Building from source</h3><a id="user-content-building-from-source" class="anchor" aria-label="Permalink: Building from source" href="#building-from-source"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<div class="markdown-heading"><h4 class="heading-element">Dependencies</h4><a id="user-content-dependencies" class="anchor" aria-label="Permalink: Dependencies" href="#dependencies"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<ul>
+<li>libtool</li>
+<li>make</li>
+<li>automake</li>
+<li>autoconf</li>
+</ul>
+<div class="markdown-heading"><h4 class="heading-element">Instructions</h4><a id="user-content-instructions" class="anchor" aria-label="Permalink: Instructions" href="#instructions"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<div class="highlight highlight-text-shell-session"><pre><span class="pl-c1">git submodule update --init    # if building from git to get oniguruma</span>
+<span class="pl-c1">autoreconf -i                  # if building from git</span>
+<span class="pl-c1">./configure --with-oniguruma=builtin</span>
+<span class="pl-c1">make clean                     # if upgrading from a version previously built from source</span>
+<span class="pl-c1">make -j8</span>
+<span class="pl-c1">make check</span>
+<span class="pl-c1">sudo make install</span>
+<span class="pl-c1">sudo ldconfig                  # on Linux, if jq cannot find libjq.so</span></pre></div>
+<p>Build a statically linked version:</p>
+<div class="highlight highlight-text-shell-session"><pre><span class="pl-c1">make clean</span>
+<span class="pl-c1">make LDFLAGS=-all-static</span></pre></div>
+<p>If you're not using the latest git version but instead building a released tarball (available on the release page), skip the <code>autoreconf</code> step, and flex or bison won't be needed.</p>
+<div class="markdown-heading"><h5 class="heading-element">Cross-Compilation</h5><a id="user-content-cross-compilation" class="anchor" aria-label="Permalink: Cross-Compilation" href="#cross-compilation"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p>For details on cross-compilation, check out the <a href=".github/workflows/ci.yml">GitHub Actions file</a> and the <a href="https://github.com/jqlang/jq/wiki/Cross-compilation">cross-compilation wiki page</a>.</p>
+<div class="markdown-heading"><h2 class="heading-element">Community &amp; Support</h2><a id="user-content-community--support" class="anchor" aria-label="Permalink: Community &amp; Support" href="#community--support"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<ul>
+<li>Questions &amp; Help: <a href="https://stackoverflow.com/questions/tagged/jq" rel="nofollow">Stack Overflow (jq tag)</a>
+</li>
+<li>Chat &amp; Community: <a href="https://discord.gg/yg6yjNmgAC" rel="nofollow">Join us on Discord</a>
+</li>
+<li>Wiki &amp; Advanced Topics: <a href="https://github.com/jqlang/jq/wiki">Explore the Wiki</a>
+</li>
+</ul>
+<div class="markdown-heading"><h2 class="heading-element">License</h2><a id="user-content-license" class="anchor" aria-label="Permalink: License" href="#license"><span aria-hidden="true" class="octicon octicon-link"></span></a></div>
+<p><code>jq</code> is released under the <a href="COPYING">MIT License</a>. <code>jq</code>'s documentation is
+licensed under the <a href="COPYING">Creative Commons CC BY 3.0</a>.
+<code>jq</code> uses parts of the open source C library "decNumber", which is distributed
+under <a href="COPYING">ICU License</a></p>

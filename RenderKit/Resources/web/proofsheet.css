@@ -1,0 +1,188 @@
+/* Proofsheet page chrome around github-markdown-css (spec §4 Styling, §9 No web tells). */
+
+:root { color-scheme: light dark; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+}
+/* System text background, so the page matches the native view behind it in both appearances. */
+html { background-color: Canvas; background-color: -apple-system-text-background; }
+
+.markdown-body {
+  box-sizing: border-box;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 32px;
+  background-color: transparent;
+  font-family: -apple-system, BlinkMacSystemFont, "Apple Color Emoji", sans-serif;
+}
+
+.markdown-body code, .markdown-body kbd, .markdown-body pre, .markdown-body samp, .markdown-body tt {
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+}
+
+/* Native feel: no focus rings around the document, default cursor on non-text. */
+:focus { outline: none; }
+:focus-visible { outline: 2px solid AccentColor; outline-offset: 2px; }
+a:focus:not(:focus-visible) { outline: none; }
+html { cursor: default; -webkit-user-select: text; user-select: text; }
+p, li, td, th, pre, code, h1, h2, h3, h4, h5, h6, blockquote, dd, dt, summary { cursor: text; }
+a, a * { cursor: pointer; }
+
+/* Unknown custom wrappers GitHub emits behave like plain blocks. */
+markdown-accessiblity-table { display: block; }
+themed-picture { display: inline; }
+math-renderer.js-display-math { display: block; overflow-x: auto; }
+
+/* Shiki dual-theme tokens (CSS variables set per span by the runtime). */
+.markdown-body .highlight pre.shiki span {
+  color: var(--shiki-light);
+  font-style: var(--shiki-light-font-style);
+  font-weight: var(--shiki-light-font-weight);
+  text-decoration: var(--shiki-light-text-decoration);
+}
+@media (prefers-color-scheme: dark) {
+  .markdown-body .highlight pre.shiki span {
+    color: var(--shiki-dark);
+    font-style: var(--shiki-dark-font-style);
+    font-weight: var(--shiki-dark-font-weight);
+    text-decoration: var(--shiki-dark-text-decoration);
+  }
+}
+
+/* Placeholder for images that can't be shown (sandbox, remote images off, missing). */
+.ps-image-placeholder {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, CanvasText 18%, transparent);
+  background: color-mix(in srgb, CanvasText 5%, transparent);
+  color: color-mix(in srgb, CanvasText 55%, transparent) !important;
+  text-decoration: none !important;
+  font: 12px -apple-system, sans-serif;
+  vertical-align: middle;
+}
+.ps-image-placeholder::before {
+  content: '';
+  width: 14px; height: 12px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 12'><path d='M1.5 0h11A1.5 1.5 0 0 1 14 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 0 10.5v-9A1.5 1.5 0 0 1 1.5 0Zm0 1a.5.5 0 0 0-.5.5v7.3l3.1-3.1a.75.75 0 0 1 1.06 0L7.5 8l2.1-2.1a.75.75 0 0 1 1.06 0L13 8.2V1.5a.5.5 0 0 0-.5-.5h-11ZM10 4.25a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 0 1 2.5 0Z'/></svg>") center / contain no-repeat;
+}
+
+/* GitHub-only emoji (e.g. :octocat:) when its image can't load: a quiet labeled chip. */
+.ps-emoji-chip {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, CanvasText 7%, transparent);
+  color: color-mix(in srgb, CanvasText 70%, transparent);
+  font: 0.85em ui-monospace, "SF Mono", monospace;
+  vertical-align: baseline;
+  cursor: help;
+}
+.markdown-body img.emoji { vertical-align: text-top; background: transparent; }
+
+/* Mermaid diagrams: centered on GitHub's code-block surface, scaled to fit, wide ones scroll. */
+.markdown-body .ps-mermaid {
+  margin: 0 0 16px;
+  padding: 16px;
+  overflow-x: auto;
+  text-align: center;
+  border-radius: 6px;
+  background-color: var(--bgColor-muted, #f6f8fa);
+  break-inside: avoid;
+}
+@media (prefers-color-scheme: dark) {
+  .markdown-body .ps-mermaid { background-color: var(--bgColor-muted, #151b23); }
+}
+.markdown-body .ps-mermaid > svg { max-width: 100%; height: auto; }
+.markdown-body .ps-mermaid.ps-mermaid-error { text-align: start; background: transparent; padding: 0; overflow: visible; }
+.ps-mermaid-error-box {
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, #d1242f 45%, transparent);
+  background: color-mix(in srgb, #d1242f 8%, transparent);
+  font: 13px -apple-system, sans-serif;
+}
+.ps-mermaid-error-box pre {
+  margin: 6px 0 0;
+  padding: 0;
+  background: transparent;
+  font: 11px ui-monospace, "SF Mono", monospace;
+  white-space: pre-wrap;
+  color: color-mix(in srgb, CanvasText 70%, transparent);
+}
+
+/* Math */
+math-renderer mjx-container[display="true"] { margin: 0 0 16px; }
+math-renderer.ps-math-error { font-family: ui-monospace, "SF Mono", monospace; color: #d1242f; }
+math-renderer mjx-container svg { overflow: visible; }
+
+/* Find highlights (CSS Custom Highlight API) */
+::highlight(ps-find) { background-color: rgb(255 214 0 / 0.45); color: inherit; }
+::highlight(ps-find-current) { background-color: rgb(255 160 0); color: black; }
+
+/* Front matter table (github.com file view). */
+.markdown-body table.front-matter { margin-bottom: 16px; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto !important; }
+}
+
+/* ---------------------------------------------------------------------------
+   Printing and PDF (spec §8 pagination rules). The print renderer adds
+   classes to <html>: ps-print, ps-fit (fill the printable width),
+   ps-no-backgrounds. */
+
+@media print {
+  html, body { background: transparent !important; }
+  .markdown-body { padding: 0 !important; font-size: 11pt; }
+  html.ps-fit .markdown-body { max-width: none !important; }
+  html:not(.ps-fit) .markdown-body { width: 980px; max-width: 980px; }
+
+  /* Headings never end a page; paragraphs keep at least 3 lines together. */
+  .markdown-body .markdown-heading, .markdown-body h1, .markdown-body h2, .markdown-body h3,
+  .markdown-body h4, .markdown-body h5, .markdown-body h6 { break-after: avoid; break-inside: avoid; }
+  .markdown-body p, .markdown-body li { orphans: 3; widows: 3; }
+
+  /* Never split images, diagrams, display math, alerts, table header rows, short code. */
+  .markdown-body img, .markdown-body .ps-mermaid, .markdown-body math-renderer.js-display-math,
+  .markdown-body .markdown-alert, .markdown-body thead, .markdown-body tr,
+  .markdown-body pre.ps-keep, .markdown-body .highlight:has(pre.ps-keep), .markdown-body blockquote { break-inside: avoid; }
+  .markdown-body thead { display: table-header-group; }
+
+  /* Long code may split; its background continues on the next page. */
+  .markdown-body pre { box-decoration-break: clone; -webkit-box-decoration-break: clone; white-space: pre-wrap; word-break: break-word; }
+
+  /* Images and diagrams scale to the printable area, never cropped. */
+  .markdown-body img, .markdown-body .ps-mermaid > svg, .markdown-body mjx-container > svg {
+    max-width: 100% !important; height: auto; max-height: var(--ps-page-height, 9in) !important; object-fit: contain;
+  }
+  .markdown-body .ps-mermaid { overflow: visible !important; }
+
+  /* Wide tables: shrunk by the runtime down to 70%, then cells wrap; never off the page. */
+  .markdown-body markdown-accessiblity-table, .markdown-body table { overflow: visible !important; }
+  .markdown-body table.ps-wrap { table-layout: fixed; width: 100% !important; }
+  .markdown-body table.ps-wrap td, .markdown-body table.ps-wrap th { word-break: break-word; overflow-wrap: anywhere; }
+
+  /* Links print as their text; no hover-only chrome. */
+  .markdown-body .anchor, .ps-image-placeholder::before { display: none !important; }
+  .markdown-body a { text-decoration: none; }
+
+  html.ps-no-backgrounds .markdown-body pre, html.ps-no-backgrounds .markdown-body .highlight pre,
+  html.ps-no-backgrounds .markdown-body code, html.ps-no-backgrounds .markdown-body .ps-mermaid,
+  html.ps-no-backgrounds .markdown-body .markdown-alert, html.ps-no-backgrounds .markdown-body tr {
+    background: transparent !important;
+  }
+  html.ps-no-backgrounds .markdown-body pre { border: 1px solid #d1d9e0; }
+}
+
+/* Light printing: body text and headings in pure black (GitHub's #1f2328 prints light on laser printers). */
+@media print and (prefers-color-scheme: light) {
+  /* Blockquotes and footnotes stay GitHub's muted grey. */
+  .markdown-body, .markdown-body :is(h1, h2, h3, h4, h5, h6, p, li, td, th, strong, em, dt, dd):not(blockquote *, .footnotes *) { color: #000; }
+}

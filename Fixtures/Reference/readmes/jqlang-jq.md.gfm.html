@@ -1,0 +1,53 @@
+<h1>jq</h1>
+<p><code class="notranslate">jq</code> is a lightweight and flexible command-line JSON processor akin to <code class="notranslate">sed</code>,<code class="notranslate">awk</code>,<code class="notranslate">grep</code>, and friends for JSON data. It's written in portable C and has zero runtime dependencies, allowing you to easily slice, filter, map, and transform structured data.</p>
+<h2>Documentation</h2>
+<ul>
+<li><strong>Official Documentation</strong>: <a href="https://jqlang.org" rel="nofollow">jqlang.org</a></li>
+<li><strong>Try jq Online</strong>: <a href="https://play.jqlang.org" rel="nofollow">play.jqlang.org</a></li>
+</ul>
+<h2>Installation</h2>
+<h3>Prebuilt Binaries</h3>
+<p>Download the latest releases from the <a href="https://github.com/jqlang/jq/releases">GitHub release page</a>.<br>
+The platform-specific assets are standalone executables, not archives. On macOS and Linux,<br>
+rename the downloaded file to <code class="notranslate">jq</code> and make it executable with <code class="notranslate">chmod +x jq</code>.</p>
+<h3>Docker Image</h3>
+<p>Pull the <a href="https://github.com/jqlang/jq/pkgs/container/jq">jq image</a> to start quickly with Docker.</p>
+<h4>Run with Docker</h4>
+<h5>Example: Extracting the version from a <code class="notranslate">package.json</code> file</h5>
+<div class="highlight highlight-source-shell"><pre class="notranslate">docker run --rm -i ghcr.io/jqlang/jq:latest <span class="pl-k">&lt;</span> package.json <span class="pl-s"><span class="pl-pds">'</span>.version<span class="pl-pds">'</span></span></pre></div>
+<h5>Example: Extracting the version from a <code class="notranslate">package.json</code> file with a mounted volume</h5>
+<div class="highlight highlight-source-shell"><pre class="notranslate">docker run --rm -i -v <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$PWD</span>:<span class="pl-smi">$PWD</span><span class="pl-pds">"</span></span> -w <span class="pl-s"><span class="pl-pds">"</span><span class="pl-smi">$PWD</span><span class="pl-pds">"</span></span> ghcr.io/jqlang/jq:latest <span class="pl-s"><span class="pl-pds">'</span>.version<span class="pl-pds">'</span></span> package.json</pre></div>
+<h3>Building from source</h3>
+<h4>Dependencies</h4>
+<ul>
+<li>libtool</li>
+<li>make</li>
+<li>automake</li>
+<li>autoconf</li>
+</ul>
+<h4>Instructions</h4>
+<div class="highlight highlight-text-shell-session"><pre class="notranslate"><span class="pl-c1">git submodule update --init    # if building from git to get oniguruma</span>
+<span class="pl-c1">autoreconf -i                  # if building from git</span>
+<span class="pl-c1">./configure --with-oniguruma=builtin</span>
+<span class="pl-c1">make clean                     # if upgrading from a version previously built from source</span>
+<span class="pl-c1">make -j8</span>
+<span class="pl-c1">make check</span>
+<span class="pl-c1">sudo make install</span>
+<span class="pl-c1">sudo ldconfig                  # on Linux, if jq cannot find libjq.so</span></pre></div>
+<p>Build a statically linked version:</p>
+<div class="highlight highlight-text-shell-session"><pre class="notranslate"><span class="pl-c1">make clean</span>
+<span class="pl-c1">make LDFLAGS=-all-static</span></pre></div>
+<p>If you're not using the latest git version but instead building a released tarball (available on the release page), skip the <code class="notranslate">autoreconf</code> step, and flex or bison won't be needed.</p>
+<h5>Cross-Compilation</h5>
+<p>For details on cross-compilation, check out the <a href=".github/workflows/ci.yml">GitHub Actions file</a> and the <a href="https://github.com/jqlang/jq/wiki/Cross-compilation">cross-compilation wiki page</a>.</p>
+<h2>Community &amp; Support</h2>
+<ul>
+<li>Questions &amp; Help: <a href="https://stackoverflow.com/questions/tagged/jq" rel="nofollow">Stack Overflow (jq tag)</a></li>
+<li>Chat &amp; Community: <a href="https://discord.gg/yg6yjNmgAC" rel="nofollow">Join us on Discord</a></li>
+<li>Wiki &amp; Advanced Topics: <a href="https://github.com/jqlang/jq/wiki">Explore the Wiki</a></li>
+</ul>
+<h2>License</h2>
+<p><code class="notranslate">jq</code> is released under the <a href="COPYING">MIT License</a>. <code class="notranslate">jq</code>'s documentation is<br>
+licensed under the <a href="COPYING">Creative Commons CC BY 3.0</a>.<br>
+<code class="notranslate">jq</code> uses parts of the open source C library "decNumber", which is distributed<br>
+under <a href="COPYING">ICU License</a></p>

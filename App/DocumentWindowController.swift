@@ -1,0 +1,446 @@
+import AppKit
+import MarkdownRenderKit
+import os
+
+/// One viewer window (spec §7): sidebar table of contents + rendered document,
+/// unified toolbar, zoom, find, appearance, live reload and link routing.
+final class DocumentWindowController: NSWindowController, NSWindowDelegate {
+    let logger = MarkdownRenderKit.logger(category: "viewer")
+    let splitViewController = NSSplitViewController()
+    let sidebar = SidebarViewController()
+    let content = ContentViewController()
+    private var sidebarItem: NSSplitViewItem!
+    private var sharedDefaultsObservation: NSKeyValueObservation?
+    var toolbarController: ToolbarController?
+
+    /// Set at init: AppKit attaches `document` only after the controller is created
+    /// (`addWindowController`), but the first render starts in the initializer.
+    private weak var initialDocument: MarkdownDocument?
+    var markdownDocument: MarkdownDocument? { (document as? MarkdownDocument) ?? initialDocument }
+
+    static let zoomLevels: [Double] = [0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0]
+
+    convenience init(document: MarkdownDocument) {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 1000),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered, defer: true)
+        window.tabbingMode = .automatic // follows System Settings ▸ "Prefer tabs" (Preview behavior)
+        window.titlebarSeparatorStyle = .automatic
+        window.toolbarStyle = .unified
+        window.minSize = NSSize(width: 420, height: 320)
+        window.isRestorable = !AppDelegate.isUITesting
+        self.init(window: window)
+        shouldCascadeWindows = true
+        window.delegate = self
+        configure(document: document)
+    }
+
+    private func configure(document: MarkdownDocument) {
+        initialDocument = document
+        let settings = ProofsheetSettings.load()
+
+        sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
+        sidebarItem.canCollapse = true
+        sidebarItem.minimumThickness = 180
+        sidebarItem.maximumThickness = 360
+        sidebarItem.isCollapsed = !settings.showSidebarInNewWindows
+        let contentItem = NSSplitViewItem(viewController: content)
+        contentItem.minimumThickness = 320
+        splitViewController.addSplitViewItem(sidebarItem)
+        splitViewController.addSplitViewItem(contentItem)
+        window?.contentViewController = splitViewController
+        window?.setContentSize(NSSize(width: 900, height: 1000))
+
+        sidebar.onSelectHeading = { [weak self] anchor in self?.scrollToHeading(anchor) }
+        sidebar.onPrintSection = { [weak self] anchor in self?.printSection(anchor) }
+        content.onSectionChange = { [weak self] anchor in self?.sidebar.highlight(anchor) }
+        content.onLinkActivated = { [weak self] url, modifiers in self?.open(link: url, modifiers: modifiers) }
+        content.editorMenuItems = { [weak self] in
+            guard let self else { return [] }
+            let appearance = NSMenuItem(title: String(localized: "Appearance"), action: nil, keyEquivalent: "")
+            appearance.submenu = ProofsheetSettings.appearanceMenu(target: self, action: #selector(chooseAppearance(_:)))
+            return [openInEditorMenuItem(), appearance]
+        }
+
+        toolbarController = ToolbarController(windowController: self)
+        window?.toolbar = toolbarController?.toolbar
+
+        if let url = document.fileURL {
+            // Per-document frame (reopening a file restores its window).
+            windowFrameAutosaveName = "Proofsheet \(url.path(percentEncoded: false))"
+            if !(window?.setFrameUsingName(windowFrameAutosaveName) ?? false) { window?.center() }
+        } else {
+            window?.center()
+        }
+
+        content.zoom = settings.defaultZoom
+        document.onReload = { [weak self] in self?.render(preservingScroll: true) }
+        applyAppearance()
+        render(preservingScroll: false)
+
+        NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged), name: ProofsheetSettings.didChangeNotification, object: nil)
+        // Changes made in Quick Look (another process) arrive through the shared defaults.
+        sharedDefaultsObservation = SharedSettings.defaults().observe(\.appearance, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor in self?.applyAppearance() }
+        }
+    }
+
+    override func windowTitle(forDocumentDisplayName displayName: String) -> String { displayName }
+
+    // MARK: Rendering
+
+    func render(preservingScroll: Bool) {
+        guard let document = markdownDocument else { return }
+        let settings = ProofsheetSettings.load()
+        let data = document.data
+        let url = document.fileURL
+        let title = url?.deletingPathExtension().lastPathComponent ?? "Untitled"
+        let renderOptions = RenderOptions(profile: .fileView, showFrontMatter: settings.showFrontMatter)
+        let pageOptions = PageTemplate.Options(allowRemoteImages: settings.loadRemoteImagesInViewer,
+                                               renderMermaid: settings.renderMermaid, renderMath: settings.renderMath)
+        Task { @MainActor in
+            let prepared = await Task.detached(priority: .userInitiated) {
+                DocumentLoader.prepare(data: data, title: title, renderOptions: renderOptions, pageOptions: pageOptions, limits: .unlimited)
+            }.value
+            logger.debug("Prepared document for display")
+            switch prepared {
+            case .page(let html, let rendered, _):
+                lastPage = (html, rendered.features, rendered.title)
+                sidebar.headings = rendered.headings.filter { $0.level <= 4 }
+                content.headings = rendered.headings
+                await content.show(page: html, documentURL: url, allowRemoteImages: settings.loadRemoteImagesInViewer,
+                                   source: document.sourceText ?? "", preservingScroll: preservingScroll)
+            case .plainText(let text):
+                sidebar.headings = []
+                content.showSource(text)
+            case .unreadable(let reason):
+                sidebar.headings = []
+                content.showMessage(reason)
+            }
+        }
+    }
+
+    @objc private func settingsChanged() {
+        applyAppearance()
+        render(preservingScroll: true)
+    }
+
+    // MARK: Appearance (View ▸ Appearance; per window)
+
+    /// One Appearance setting (Auto/Light/Dark) shared by every window and Quick Look. Like
+    /// Books' page themes and Mail's message backgrounds, it applies to the document area;
+    /// window chrome (toolbar, sidebar) follows the system.
+    private func applyAppearance() {
+        content.view.appearance = ProofsheetSettings.load().appearance.nsAppearance
+        toolbarController?.updateAppearanceItem()
+        content.appearanceDidChange()
+    }
+
+    @objc func setAppearanceSystem(_ sender: Any?) { ProofsheetSettings.setAppearance(.system) }
+    @objc func setAppearanceLight(_ sender: Any?) { ProofsheetSettings.setAppearance(.light) }
+    @objc func setAppearanceDark(_ sender: Any?) { ProofsheetSettings.setAppearance(.dark) }
+
+    /// Menu items carrying the choice as representedObject (toolbar menu, context menu).
+    @objc func chooseAppearance(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let value = ProofsheetSettings.Appearance(rawValue: raw) else { return }
+        ProofsheetSettings.setAppearance(value)
+    }
+
+    // MARK: Zoom (page zoom, 50–400%)
+
+    @objc func zoomIn(_ sender: Any?) {
+        content.zoom = Self.zoomLevels.first(where: { $0 > content.zoom + 0.001 }) ?? 4.0
+        invalidateRestorableState()
+    }
+
+    @objc func zoomOut(_ sender: Any?) {
+        content.zoom = Self.zoomLevels.last(where: { $0 < content.zoom - 0.001 }) ?? 0.5
+        invalidateRestorableState()
+    }
+
+    @objc func actualSize(_ sender: Any?) {
+        content.zoom = 1.0
+        invalidateRestorableState()
+    }
+
+    @objc func zoomToFitWidth(_ sender: Any?) {
+        content.zoomToFitWidth()
+        invalidateRestorableState()
+    }
+
+    // MARK: Sidebar and source
+
+    @objc func toggleTableOfContents(_ sender: Any?) {
+        splitViewController.toggleSidebar(sender)
+        invalidateRestorableState()
+    }
+
+    @objc func toggleSource(_ sender: Any?) {
+        content.toggleSource()
+    }
+
+    private func scrollToHeading(_ anchor: String) {
+        Task { await content.scrollToHeading(anchor) }
+    }
+
+    // MARK: Find (toolbar search field; ⌘F, ⌘G, ⇧⌘G, ⌘E)
+
+    @objc override func performTextFinderAction(_ sender: Any?) {
+        let tag = (sender as? NSValidatedUserInterfaceItem)?.tag ?? NSTextFinder.Action.showFindInterface.rawValue
+        switch NSTextFinder.Action(rawValue: tag) {
+        case .showFindInterface?:
+            toolbarController?.focusSearch()
+        case .nextMatch?:
+            find(direction: .next)
+        case .previousMatch?:
+            find(direction: .previous)
+        case .setSearchString?:
+            Task {
+                let selection = await content.renderer?.selectedText() ?? ""
+                guard !selection.isEmpty else { return }
+                toolbarController?.searchString = selection
+                find(direction: .next, newQuery: selection)
+            }
+        default:
+            toolbarController?.focusSearch()
+        }
+    }
+
+    func find(direction: WebRenderer.FindDirection, newQuery: String? = nil) {
+        let query = newQuery ?? toolbarController?.searchString ?? ""
+        Task { await content.find(query, direction: direction) }
+    }
+
+    // MARK: Links (spec §7)
+
+    func open(link url: URL, modifiers: NSEvent.ModifierFlags) {
+        if url.scheme == PageTemplate.scheme, url.host == PageTemplate.documentHost {
+            let fileURL = URL(fileURLWithPath: url.path(percentEncoded: false))
+            let fragment = url.fragment
+            if DocumentTypes.isMarkdown(fileURL) {
+                NSDocumentController.shared.openDocument(withContentsOf: fileURL, display: true) { document, _, error in
+                    if let error { NSApp.presentError(error); return }
+                    if let fragment, let controller = document?.windowControllers.first as? DocumentWindowController {
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(300))
+                            await controller.content.scrollToHeading(fragment)
+                        }
+                    }
+                }
+            } else {
+                NSWorkspace.shared.open(fileURL)
+            }
+            return
+        }
+        guard let scheme = url.scheme?.lowercased(), ["http", "https", "mailto"].contains(scheme) else {
+            logger.info("Ignored link with unsupported scheme")
+            return
+        }
+        NSWorkspace.shared.open(url)
+    }
+
+    // MARK: Open in Editor (spec §7)
+
+    func openInEditorMenuItem() -> NSMenuItem {
+        let item = NSMenuItem(title: EditorLauncher.menuTitle(for: markdownDocument?.fileURL), action: #selector(openInEditor(_:)), keyEquivalent: "")
+        item.target = self
+        return item
+    }
+
+    @objc func openInEditor(_ sender: Any?) {
+        guard let url = markdownDocument?.fileURL else { return }
+        Task {
+            let anchor = await content.renderer?.currentSection()
+            let line = anchor.flatMap { id in content.headings.first(where: { $0.anchor == id })?.sourceLine }
+            EditorLauncher.open(url, line: line, presentingWindow: window)
+        }
+    }
+
+    // MARK: Print and PDF (spec §8)
+
+    private var lastPage: (html: String, features: RenderedDocument.Features, title: String?)?
+    private var activePrintJob: PrintJob?
+
+    private var printTitle: String { markdownDocument?.fileURL?.lastPathComponent ?? (window?.title ?? "Untitled") }
+
+    @objc func printWholeDocument(_ sender: Any?) {
+        Task { await runPrint(section: nil) }
+    }
+
+    @objc func printSection(_ anchor: String) {
+        Task { await runPrint(section: anchor) }
+    }
+
+    private func runPrint(section anchor: String?) async {
+        guard activePrintJob == nil, let window, let lastPage else { NSSound.beep(); return }
+        let url = markdownDocument?.fileURL
+        let (info, options) = PrintSettingsStore.settings(for: url, base: markdownDocument?.printInfo ?? .shared)
+        let allowRemote = ProofsheetSettings.load().loadRemoteImagesInViewer
+
+        var printContent = PrintContent.page(lastPage.html)
+        var selection: String?
+        if let anchor {
+            guard let html = try? await content.renderer?.webView.callAsyncJavaScript(
+                "return window.Proofsheet?.sectionHTML(id)", arguments: ["id": anchor], contentWorld: .page) as? String else { return }
+            printContent = .fragment(html, features: lastPage.features)
+        } else {
+            selection = try? await content.renderer?.webView.callAsyncJavaScript(
+                "return window.Proofsheet?.selectionHTML()", arguments: [:], contentWorld: .page) as? String
+        }
+
+        if AppDelegate.isUITesting {
+            // Safety: UI tests must never reach a real printer, even if Print gets pressed.
+            info.jobDisposition = .save
+            info.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] =
+                FileManager.default.temporaryDirectory.appending(path: "ui-print-\(UUID().uuidString).pdf")
+        }
+        let job = PrintJob(content: printContent, title: printTitle, documentURL: url, printInfo: info, options: options, allowRemoteImages: allowRemote)
+        job.respectsPrintableArea = true
+        activePrintJob = job
+        defer { activePrintJob = nil }
+        guard await job.prepare() else { NSSound.beep(); return }
+        content.lastPrint = "\(anchor == nil ? "document" : "section"):\(job.measuredPageCount ?? 0)"
+
+        let operation = job.makeOperation()
+        operation.showsPrintPanel = true
+        operation.showsProgressPanel = true
+        let panel = operation.printPanel
+        panel.options = [.showsCopies, .showsPageRange, .showsPaperSize, .showsOrientation,
+                         .showsScaling, .showsPreview, .showsPageSetupAccessory]
+        var latestOptions = options
+        let hasSelection = selection?.isEmpty == false
+        let accessory = PrintAccessoryController(job: job, offersSelection: hasSelection) { latestOptions = $0 }
+        // "Print: Selected Text" swaps the printed content (spec §8 selection printing).
+        let fullContent = printContent
+        let selectionHTML = selection ?? ""
+        accessory.onContentChange = { [weak accessory] selected in
+            Task { @MainActor in
+                await job.replaceContent(selected ? .fragment(selectionHTML, features: lastPage.features) : fullContent)
+                accessory?.layoutVersion += 1
+            }
+        }
+        panel.addAccessoryController(accessory)
+
+        if await PrintJob.run(operation, for: window) {
+            PrintSettingsStore.save(job.printInfo, options: latestOptions, for: url)
+        }
+    }
+
+    @objc func exportAsPDF(_ sender: Any?) {
+        guard let window, let lastPage else { return }
+        let url = markdownDocument?.fileURL
+        if AppDelegate.isUITesting {
+            // The sandboxed save panel runs in a system service UI tests can't drive; export to
+            // the app's temporary folder and report the result through the testing hook.
+            let destination = FileManager.default.temporaryDirectory.appending(path: "ui-export-\(UUID().uuidString).pdf")
+            Task { await exportPDF(lastPage: lastPage, to: destination) }
+            return
+        }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.pdf]
+        panel.nameFieldStringValue = (url?.deletingPathExtension().lastPathComponent ?? "Untitled") + ".pdf"
+        if let directory = url?.deletingLastPathComponent() { panel.directoryURL = directory }
+        panel.isExtensionHidden = false
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let destination = panel.url, let self else { return }
+            Task { @MainActor in await self.exportPDF(lastPage: lastPage, to: destination) }
+        }
+    }
+
+    private func exportPDF(lastPage: (html: String, features: RenderedDocument.Features, title: String?), to destination: URL) async {
+        let url = markdownDocument?.fileURL
+        let (info, options) = PrintSettingsStore.settings(for: url, base: markdownDocument?.printInfo ?? .shared)
+        let job = PrintJob(content: .page(lastPage.html), title: printTitle, documentURL: url, printInfo: info,
+                           options: options, allowRemoteImages: ProofsheetSettings.load().loadRemoteImagesInViewer)
+        guard await job.prepare() else { NSSound.beep(); return }
+        do {
+            let title = lastPage.title ?? url?.deletingPathExtension().lastPathComponent ?? "Untitled"
+            let result = try await PDFExporter.export(job, to: destination, documentTitle: title)
+            logger.info("Exported PDF: \(result.pageCount, privacy: .public) pages, \(result.outlineEntries, privacy: .public) bookmarks")
+            content.lastExport = "pages:\(result.pageCount),outline:\(result.outlineEntries)"
+        } catch {
+            presentError(error)
+        }
+    }
+
+    // MARK: Validation
+
+    @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(zoomIn(_:)): return content.zoom < 3.999
+        case #selector(zoomOut(_:)): return content.zoom > 0.501
+        case #selector(actualSize(_:)): return abs(content.zoom - 1) > 0.001
+        case #selector(toggleTableOfContents(_:)):
+            item.title = sidebarItem.isCollapsed ? String(localized: "Show Sidebar") : String(localized: "Hide Sidebar")
+            return true
+        case #selector(toggleSource(_:)):
+            item.title = content.isShowingSource ? String(localized: "Show Rendered Document") : String(localized: "Show Source")
+            return true
+        case #selector(setAppearanceSystem(_:)): item.state = ProofsheetSettings.load().appearance == .system ? .on : .off; return true
+        case #selector(setAppearanceLight(_:)): item.state = ProofsheetSettings.load().appearance == .light ? .on : .off; return true
+        case #selector(setAppearanceDark(_:)): item.state = ProofsheetSettings.load().appearance == .dark ? .on : .off; return true
+        case #selector(exportAsPDF(_:)), #selector(printWholeDocument(_:)): return lastPage != nil && activePrintJob == nil
+        case #selector(openInEditor(_:)):
+            item.title = EditorLauncher.menuTitle(for: markdownDocument?.fileURL)
+            return markdownDocument?.fileURL != nil
+        default: return true
+        }
+    }
+
+    // MARK: State restoration (zoom, sidebar, appearance per window)
+
+    override func encodeRestorableState(with coder: NSCoder) {
+        super.encodeRestorableState(with: coder)
+        coder.encode(content.zoom, forKey: "zoom")
+        coder.encode(sidebarItem.isCollapsed, forKey: "sidebarCollapsed")
+    }
+
+    override func restoreState(with coder: NSCoder) {
+        super.restoreState(with: coder)
+        if coder.containsValue(forKey: "zoom") { content.zoom = coder.decodeDouble(forKey: "zoom") }
+        if coder.containsValue(forKey: "sidebarCollapsed") { sidebarItem.isCollapsed = coder.decodeBool(forKey: "sidebarCollapsed") }
+    }
+
+    /// The search field gets a field editor that forwards ⌘G/⇧⌘G/⌘E to this controller
+    /// instead of swallowing them (Safari/Preview behavior).
+    private lazy var searchFieldEditor: FindForwardingFieldEditor = {
+        let editor = FindForwardingFieldEditor()
+        editor.isFieldEditor = true
+        editor.findHandler = { [weak self] sender in self?.performTextFinderAction(sender) }
+        return editor
+    }()
+
+    func windowWillReturnFieldEditor(_ sender: NSWindow, to client: Any?) -> Any? {
+        (client as? NSSearchField)?.identifier?.rawValue == "SearchField" ? searchFieldEditor : nil
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        content.tearDown()
+        NotificationCenter.default.removeObserver(self)
+    }
+}
+
+enum DocumentTypes {
+    static let markdownExtensions: Set<String> = ["md", "markdown", "mdown", "mkd", "mkdn", "mdwn", "mdtext", "mdtxt"]
+    static func isMarkdown(_ url: URL) -> Bool { markdownExtensions.contains(url.pathExtension.lowercased()) }
+}
+
+
+/// Field editor for the toolbar search field: find commands go to the document.
+final class FindForwardingFieldEditor: NSTextView {
+    var findHandler: ((Any?) -> Void)?
+
+    override func performTextFinderAction(_ sender: Any?) {
+        let tag = (sender as? NSValidatedUserInterfaceItem)?.tag
+        if tag == NSTextFinder.Action.showFindInterface.rawValue {
+            selectAll(nil)
+            return
+        }
+        findHandler?(sender)
+    }
+
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        item.action == #selector(performTextFinderAction(_:)) ? true : super.validateUserInterfaceItem(item)
+    }
+}
