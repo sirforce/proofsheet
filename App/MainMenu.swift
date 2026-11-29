@@ -74,6 +74,40 @@ enum MainMenu {
         speech.addItem(withTitle: String(localized: "Stop Speaking"), action: #selector(NSTextView.stopSpeaking(_:)), keyEquivalent: "")
         edit.addItem(withTitle: String(localized: "Speech"), action: nil, keyEquivalent: "").submenu = speech
 
+        // Format (Edit mode; spec §18.4). Shortcuts follow Notes and Pages.
+        let format = submenu(String(localized: "Format"), in: main)
+        format.addItem(withTitle: String(localized: "Bold"), action: #selector(EditorTextView.formatBold(_:)), keyEquivalent: "b")
+        format.addItem(withTitle: String(localized: "Italic"), action: #selector(EditorTextView.formatItalic(_:)), keyEquivalent: "i")
+        format.addItem(item(String(localized: "Strikethrough"), #selector(EditorTextView.formatStrikethrough(_:)), "x", [.command, .shift]))
+        format.addItem(withTitle: String(localized: "Inline Code"), action: #selector(EditorTextView.formatInlineCode(_:)), keyEquivalent: "")
+        format.addItem(withTitle: String(localized: "Link"), action: #selector(EditorTextView.formatLink(_:)), keyEquivalent: "k")
+        format.addItem(.separator())
+        let heading = NSMenu(title: String(localized: "Heading"))
+        for level in 1...6 {
+            let entry = item(String(localized: "Heading \(level)"), #selector(EditorTextView.formatHeading(_:)), "\(level)", [.command, .option])
+            entry.tag = level
+            heading.addItem(entry)
+        }
+        heading.addItem(.separator())
+        let body = item(String(localized: "Body"), #selector(EditorTextView.formatHeading(_:)), "0", [.command, .option])
+        body.tag = 0
+        heading.addItem(body)
+        format.addItem(withTitle: String(localized: "Heading"), action: nil, keyEquivalent: "").submenu = heading
+        format.addItem(.separator())
+        format.addItem(item(String(localized: "Bulleted List"), #selector(EditorTextView.formatBulletedList(_:)), "7", [.command, .shift]))
+        format.addItem(item(String(localized: "Numbered List"), #selector(EditorTextView.formatNumberedList(_:)), "9", [.command, .shift]))
+        format.addItem(item(String(localized: "Task List"), #selector(EditorTextView.formatTaskList(_:)), "l", [.command, .shift]))
+        format.addItem(withTitle: String(localized: "Quote"), action: #selector(EditorTextView.formatQuote(_:)), keyEquivalent: "'")
+        format.addItem(item(String(localized: "Code Block"), #selector(EditorTextView.formatCodeBlock(_:)), "k", [.command, .option]))
+        format.addItem(.separator())
+        let endings = NSMenu(title: String(localized: "Convert Line Endings"))
+        for (index, ending) in EditableText.LineEnding.allCases.enumerated() {
+            let entry = NSMenuItem(title: ending.displayName, action: #selector(EditorTextView.convertLineEndings(_:)), keyEquivalent: "")
+            entry.tag = index
+            endings.addItem(entry)
+        }
+        format.addItem(withTitle: String(localized: "Convert Line Endings"), action: nil, keyEquivalent: "").submenu = endings
+
         // View
         let view = submenu(String(localized: "View"), in: main)
         view.addItem(item(String(localized: "Show Sidebar"), #selector(DocumentWindowController.toggleTableOfContents(_:)), "s", [.command, .control]))

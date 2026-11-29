@@ -67,6 +67,72 @@ final class EditorTextView: NSTextView {
         insertText(indentation.text, replacementRange: selectedRange())
     }
 
+    // MARK: Format menu (spec §18.4): markers only, one undoable edit each
+
+    func applyFormat(_ command: MarkdownFormat.Command, actionName: String) {
+        guard isEditable else { NSSound.beep(); return }
+        let edit = MarkdownFormat.apply(command, to: string, selection: selectedRange(), lineEnding: lineEnding.rawValue)
+        replace(edit.range, with: edit.replacement, select: edit.selection, actionName: actionName)
+    }
+
+    /// Replaces text as a single undoable change with its own Undo menu name.
+    func replace(_ range: NSRange, with replacement: String, select selection: NSRange, actionName: String) {
+        breakUndoCoalescing()
+        guard shouldChangeText(in: range, replacementString: replacement) else { return }
+        textStorage?.replaceCharacters(in: range, with: replacement)
+        didChangeText()
+        setSelectedRange(selection)
+        scrollRangeToVisible(selection)
+        undoManager?.setActionName(actionName)
+    }
+
+    @objc func formatBold(_ sender: Any?) { applyFormat(.bold, actionName: String(localized: "Bold")) }
+    @objc func formatItalic(_ sender: Any?) { applyFormat(.italic, actionName: String(localized: "Italic")) }
+    @objc func formatStrikethrough(_ sender: Any?) { applyFormat(.strikethrough, actionName: String(localized: "Strikethrough")) }
+    @objc func formatInlineCode(_ sender: Any?) { applyFormat(.inlineCode, actionName: String(localized: "Inline Code")) }
+    @objc func formatLink(_ sender: Any?) { applyFormat(.link, actionName: String(localized: "Link")) }
+    @objc func formatHeading(_ sender: NSMenuItem) {
+        applyFormat(.heading(sender.tag), actionName: sender.tag == 0 ? String(localized: "Body") : String(localized: "Heading \(sender.tag)"))
+    }
+    @objc func formatBulletedList(_ sender: Any?) { applyFormat(.bulletedList, actionName: String(localized: "Bulleted List")) }
+    @objc func formatNumberedList(_ sender: Any?) { applyFormat(.numberedList, actionName: String(localized: "Numbered List")) }
+    @objc func formatTaskList(_ sender: Any?) { applyFormat(.taskList, actionName: String(localized: "Task List")) }
+    @objc func formatQuote(_ sender: Any?) { applyFormat(.quote, actionName: String(localized: "Quote")) }
+    @objc func formatCodeBlock(_ sender: Any?) { applyFormat(.codeBlock, actionName: String(localized: "Code Block")) }
+
+    /// Format ▸ Convert Line Endings: the only way line endings change (spec §18.2).
+    @objc func convertLineEndings(_ sender: NSMenuItem) {
+        let endings = EditableText.LineEnding.allCases
+        guard isEditable, endings.indices.contains(sender.tag) else { NSSound.beep(); return }
+        let ending = endings[sender.tag]
+        let converted = EditableText.convertLineEndings(string, to: ending)
+        lineEnding = ending
+        guard Array(converted.utf16) != Array(string.utf16) else { return }
+        let caret = selectedRange().location
+        replace(NSRange(location: 0, length: (string as NSString).length), with: converted,
+                select: NSRange(location: min(caret, (converted as NSString).length), length: 0),
+                actionName: String(localized: "Convert Line Endings"))
+    }
+
+    override func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(formatBold(_:)), #selector(formatItalic(_:)), #selector(formatStrikethrough(_:)), #selector(formatInlineCode(_:)),
+             #selector(formatLink(_:)), #selector(formatHeading(_:)), #selector(formatBulletedList(_:)), #selector(formatNumberedList(_:)),
+             #selector(formatTaskList(_:)), #selector(formatQuote(_:)), #selector(formatCodeBlock(_:)):
+            return isEditable
+        case #selector(convertLineEndings(_:)):
+            // A check mark when every line ending is this one; a dash when the file is mixed.
+            let counts = EditableText.lineEndingCounts(in: string)
+            let endings = EditableText.LineEnding.allCases
+            guard endings.indices.contains(item.tag) else { return false }
+            let count = [EditableText.LineEnding.lf: counts.lf, .crlf: counts.crlf, .cr: counts.cr][endings[item.tag]] ?? 0
+            item.state = count > 0 && count == counts.total ? .on : (count > 0 ? .mixed : .off)
+            return isEditable
+        default:
+            return super.validateMenuItem(item)
+        }
+    }
+
     // MARK: Paste: plain text only (spec §18.4)
 
     override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
@@ -92,6 +158,7 @@ final class EditorTextView: NSTextView {
 /// The source pane of Edit mode (spec §18.4).
 final class EditorViewController: NSViewController, NSTextViewDelegate {
     let textView = EditorTextView(usingTextLayoutManager: true)
+    private lazy var highlighter = SyntaxHighlighter(textView: textView)
     private let banner = NSTextField(wrappingLabelWithString: "")
     private let bannerBox = NSVisualEffectView()
     /// Called after every change to the text (for the live preview and the document).
@@ -111,6 +178,8 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
         textView.minSize = NSSize(width: 0, height: 0)
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         scroll.documentView = textView
+        scroll.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(viewportChanged), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
 
         // Read-only explanation (spec §18.1 "fail safe").
         banner.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
@@ -158,7 +227,10 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
         bannerBox.isHidden = readOnlyReason == nil
         textView.setSelectedRange(NSRange(location: 0, length: 0))
         textView.scrollRangeToVisible(NSRange(location: 0, length: 0))
+        highlighter.textDidChange()
     }
+
+    @objc private func viewportChanged() { highlighter.viewportDidChange() }
 
     /// Replaces the text after an external change, keeping the cursor and scroll position.
     func replaceTextKeepingPosition(_ text: String) {
@@ -170,11 +242,13 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
         let length = (text as NSString).length
         textView.setSelectedRange(NSRange(location: min(selection.location, length), length: 0))
         textView.enclosingScrollView?.contentView.scroll(to: visible)
+        highlighter.textDidChange()
     }
 
     var text: String { textView.string }
 
     func textDidChange(_ notification: Notification) {
+        highlighter.textDidChange()
         onTextChange?()
     }
 

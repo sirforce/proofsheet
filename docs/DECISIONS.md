@@ -2,6 +2,17 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-29 · Phase 7: Format menu and syntax coloring
+
+- **Format menu** (between Edit and View; shortcuts follow Notes and Pages):
+  - **Commands:** Bold ⌘B, Italic ⌘I, Strikethrough ⇧⌘X, Inline Code, Link ⌘K, Heading 1–6 ⌥⌘1–6 and Body ⌥⌘0, Bulleted List ⇧⌘7, Numbered List ⇧⌘9, Task List ⇧⌘L, Quote ⌘', Code Block ⌥⌘K, and Convert Line Endings ▸ LF/CRLF/CR.
+  - **What they change:** each command is a pure `MarkdownFormat` function that adds or removes only the markers on the selection or the selected lines, toggling when they're already present. Lines outside the selection are never touched; existing list markers are swapped rather than stacked. Code fences use the file's line ending.
+  - **Undo:** each command is one undoable edit, named in the Edit menu.
+- **Syntax coloring:** `MarkdownSyntax` is a line-oriented UTF-16 scanner, not a parser. Its tokens run off the main thread and appear as TextKit 2 rendering attributes, which are display-only and can't change the text.
+  - **Speed:** only the visible range plus 20,000 characters is colored at a time, refreshed on scroll, so applying colors to a large file never blocks typing. A 1 MB file tokenizes in ~150 ms in a Debug build.
+  - **Uncolored:** front matter and HTML (spec §18.2).
+  - **Rendering attributes can't change font weight**, so headings are shown by color rather than bold.
+
 ## 2026-11-29 · Phase 7 (Edit mode), milestones 1–2
 
 - **Byte fidelity by construction.** `EditableText.open` decodes the file and re-encodes it. Editing is allowed only if that reproduces the exact bytes (UTF-8 with or without BOM, UTF-16 with BOM, ≤ 20 MB); anything else opens read-only with the reason shown above the editor. An unchanged buffer therefore always saves byte-identical. This is verified over more than 7,000 fixture and variant cases, including CRLF, CR, mixed endings, BOM, UTF-16, tabs, trailing spaces, no final newline, and zero-width, combining and bidi characters.

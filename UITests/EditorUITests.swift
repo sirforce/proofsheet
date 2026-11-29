@@ -35,6 +35,21 @@ final class EditorUITests: XCTestCase {
         return (file, editor)
     }
 
+    /// Saves again and returns the newly saved bytes (waits for a different saved value).
+    @MainActor
+    func saveAgain() -> Data? {
+        let state = app.windows.firstMatch.descendants(matching: .any)["ViewerState"]
+        let previous = (state.value as? String ?? "").split(separator: " ").first { $0.hasPrefix("saved=") }
+        app.typeKey("s", modifierFlags: .command)
+        let deadline = Date().addingTimeInterval(5)
+        while Date() < deadline {
+            let token = (state.value as? String ?? "").split(separator: " ").first { $0.hasPrefix("saved=") }
+            if let token, token != previous { return Data(base64Encoded: String(token.dropFirst("saved=".count))) }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return nil
+    }
+
     /// Saves with ⌘S and returns the bytes the app wrote (nil if nothing was saved).
     @MainActor
     func save() -> Data? {
@@ -79,6 +94,38 @@ final class EditorUITests: XCTestCase {
         editor.typeText("\"Quotes\" and 'single' -- dash ... teh")
         XCTAssertEqual(save().map { String(decoding: $0, as: UTF8.self) }, "\"Quotes\" and 'single' -- dash ... teh\n")
         _ = file
+    }
+
+    @MainActor
+    func testFormatCommandsChangeOnlyMarkersAndUndoRestoresTheBytes() throws {
+        let original = Data("one two\r\nthree\r\n".utf8)
+        let (_, editor) = try openForEditing(original)
+        editor.typeKey(.upArrow, modifierFlags: .command)
+        editor.typeKey(.rightArrow, modifierFlags: [.command, .shift]) // select "one two"
+        app.typeKey("b", modifierFlags: .command)
+        XCTAssertEqual(save().map { String(decoding: $0, as: UTF8.self) }, "**one two**\r\nthree\r\n")
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertEqual(saveAgain(), original, "undo restores the exact bytes")
+    }
+
+    @MainActor
+    func testConvertLineEndingsFromTheFormatMenu() throws {
+        let (_, _) = try openForEditing(Data("a\nb\rc\r\n".utf8))
+        let format = app.menuBars.menuBarItems["Format"]
+        format.click()
+        format.menuItems["Convert Line Endings"].hover()
+        format.menuItems["CRLF (Windows)"].click()
+        XCTAssertEqual(save().map { String(decoding: $0, as: UTF8.self) }, "a\r\nb\r\nc\r\n")
+    }
+
+    @MainActor
+    func testSyntaxColoringNeverChangesTheText() throws {
+        let original = Data("# Heading\n\n- [ ] task with `code` and [link](https://example.com)\n> quote **bold**\n```swift\nlet x = 1\n```\n".utf8)
+        let (_, editor) = try openForEditing(original)
+        RunLoop.current.run(until: Date().addingTimeInterval(1.0)) // coloring applied
+        editor.typeKey(.downArrow, modifierFlags: .command) // end of document
+        editor.typeText("Z")
+        XCTAssertEqual(save(), original + Data("Z".utf8))
     }
 
     @MainActor
