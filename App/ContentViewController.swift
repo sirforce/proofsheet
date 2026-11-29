@@ -232,6 +232,8 @@ final class ContentViewController: NSViewController {
     private var lastSection: String?
     var lastExport: String? { didSet { updateTestingState() } }
     var lastPrint: String? { didSet { updateTestingState() } }
+    /// The saved file's bytes (base64) after an Edit-mode save, for UI tests.
+    var lastSave: String? { didSet { updateTestingState() } }
     private var lastFind: WebRenderer.FindResult?
 
     private lazy var testingStateView: NSView = {
@@ -248,7 +250,7 @@ final class ContentViewController: NSViewController {
     private func updateTestingState() {
         guard ProcessInfo.processInfo.arguments.contains("-ProofsheetUITesting") else { return }
         let find = lastFind.map { "\($0.index)/\($0.count)" } ?? "-"
-        testingStateView.setAccessibilityValue("zoom=\(Int((zoom * 100).rounded())) section=\(lastSection ?? "-") find=\(find) source=\(isShowingSource) appearance=\(view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? "dark" : "light") export=\(lastExport ?? "-") print=\(lastPrint ?? "-")")
+        testingStateView.setAccessibilityValue("zoom=\(Int((zoom * 100).rounded())) section=\(lastSection ?? "-") find=\(find) source=\(isShowingSource) appearance=\(view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? "dark" : "light") export=\(lastExport ?? "-") print=\(lastPrint ?? "-") saved=\(lastSave ?? "-")")
     }
 }
 

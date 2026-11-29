@@ -9,7 +9,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     let splitViewController = NSSplitViewController()
     let sidebar = SidebarViewController()
     let content = ContentViewController()
+    let editor = EditorViewController()
     private var sidebarItem: NSSplitViewItem!
+    private var editorItem: NSSplitViewItem?
+    private var previewTask: Task<Void, Never>?
     private var sharedDefaultsObservation: NSKeyValueObservation?
     var toolbarController: ToolbarController?
 
@@ -75,7 +78,13 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         }
 
         content.zoom = settings.defaultZoom
-        document.onReload = { [weak self] in self?.render(preservingScroll: true) }
+        document.onReload = { [weak self] in self?.documentReloaded() }
+        document.onExternalChangeWithUnsavedEdits = { [weak self] data in self?.externalChangeWithUnsavedEdits(data) }
+        editor.onTextChange = { [weak self] in self?.schedulePreview() }
+        document.onSaved = { [weak self] in
+            guard AppDelegate.isUITesting, let url = self?.markdownDocument?.fileURL, let bytes = try? Data(contentsOf: url) else { return }
+            self?.content.lastSave = bytes.base64EncodedString()
+        }
         applyAppearance()
         render(preservingScroll: false)
 
@@ -93,7 +102,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     func render(preservingScroll: Bool) {
         guard let document = markdownDocument else { return }
         let settings = ProofsheetSettings.load()
-        let data = document.data
+        let data = document.currentData
+        let source = document.currentText ?? ""
         let url = document.fileURL
         let title = url?.deletingPathExtension().lastPathComponent ?? "Untitled"
         let renderOptions = RenderOptions(profile: .fileView, showFrontMatter: settings.showFrontMatter)
@@ -110,7 +120,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
                 sidebar.headings = rendered.headings.filter { $0.level <= 4 }
                 content.headings = rendered.headings
                 await content.show(page: html, documentURL: url, allowRemoteImages: settings.loadRemoteImagesInViewer,
-                                   source: document.sourceText ?? "", preservingScroll: preservingScroll)
+                                   source: source, preservingScroll: preservingScroll)
             case .plainText(let text):
                 sidebar.headings = []
                 content.showSource(text)
@@ -366,8 +376,100 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
 
     // MARK: Validation
 
+    // MARK: Edit mode (spec §18.4)
+
+    var isEditing: Bool { editorItem != nil }
+
+    /// View ▸ Edit (⇧⌘E): source on the left, live preview on the right. Writing to the file is
+    /// enabled only here, and only when the file can be saved byte for byte.
+    @objc func toggleEditMode(_ sender: Any?) {
+        if isEditing { leaveEditMode() } else { enterEditMode() }
+    }
+
+    private func enterEditMode() {
+        guard let document = markdownDocument, editorItem == nil else { return }
+        switch document.beginEditing() {
+        case .success(let editable):
+            editor.load(text: editable.text, readOnlyReason: nil)
+            document.editorText = { [weak self] in self?.editor.text ?? "" }
+        case .failure(let reason):
+            editor.load(text: document.sourceText ?? "", readOnlyReason: reason.explanation)
+        }
+        if content.isShowingSource { content.toggleSource() }
+        let item = NSSplitViewItem(viewController: editor)
+        item.minimumThickness = 280
+        item.holdingPriority = .defaultLow
+        splitViewController.insertSplitViewItem(item, at: 1)
+        editorItem = item
+        if let window, window.frame.width < 1200 {
+            var frame = window.frame
+            frame.size.width = min(1200, window.screen?.visibleFrame.width ?? 1200)
+            window.setFrame(frame, display: true, animate: true)
+        }
+        window?.makeFirstResponder(editor.textView)
+        toolbarController?.updateEditItem()
+    }
+
+    private func leaveEditMode() {
+        guard let document = markdownDocument, let item = editorItem else { return }
+        let finish = { [weak self] in
+            guard let self else { return }
+            splitViewController.removeSplitViewItem(item)
+            editorItem = nil
+            document.editorText = nil
+            document.endEditing()
+            toolbarController?.updateEditItem()
+            render(preservingScroll: true)
+        }
+        // Unsaved edits are saved first (autosave in place, as everywhere in macOS).
+        guard document.isDocumentEdited else { finish(); return }
+        document.save(withDelegate: nil, didSave: nil, contextInfo: nil)
+        DispatchQueue.main.async { if !document.isDocumentEdited { finish() } }
+    }
+
+    /// Live preview: re-render after a ~150 ms pause in typing.
+    private func schedulePreview() {
+        previewTask?.cancel()
+        previewTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            self?.render(preservingScroll: true)
+        }
+    }
+
+    /// The file changed on disk and there were no unsaved edits.
+    private func documentReloaded() {
+        if isEditing, let document = markdownDocument, document.isEditing, let text = document.sourceText {
+            editor.replaceTextKeepingPosition(text)
+        }
+        render(preservingScroll: true)
+    }
+
+    /// The file changed on disk while there are unsaved edits: never merge, let the user choose.
+    private func externalChangeWithUnsavedEdits(_ diskData: Data) {
+        guard let window, let document = markdownDocument else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "This file was changed by another app.")
+        alert.informativeText = String(localized: "You have unsaved changes. Keep your version, or use the version on disk?")
+        alert.addButton(withTitle: String(localized: "Keep My Version"))
+        alert.addButton(withTitle: String(localized: "Use Other Version"))
+        alert.beginSheetModal(for: window) { [weak self] response in
+            if response == .alertFirstButtonReturn {
+                document.keepMyVersion(over: diskData)
+            } else {
+                document.adoptDiskVersion(diskData)
+                if let text = document.sourceText { self?.editor.replaceTextKeepingPosition(text) }
+                document.updateChangeCount(.changeCleared)
+                self?.render(preservingScroll: true)
+            }
+        }
+    }
+
     @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
+        case #selector(toggleEditMode(_:)):
+            item.state = editorItem == nil ? .off : .on
+            return markdownDocument?.fileURL != nil
         case #selector(zoomIn(_:)): return content.zoom < 3.999
         case #selector(zoomOut(_:)): return content.zoom > 0.501
         case #selector(actualSize(_:)): return abs(content.zoom - 1) > 0.001

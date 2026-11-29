@@ -1,0 +1,117 @@
+import Foundation
+
+/// Text rules for typing in the editor (spec §18.2, §18.3). Pure functions over the current
+/// line, so they are unit-testable; the text view applies the result as one undoable edit.
+public enum EditorAssist {
+    /// What Return does on a line.
+    public enum NewlineAction: Equatable, Sendable {
+        /// Insert this text at the insertion point (line ending + continued marker).
+        case insert(String)
+        /// The line is an empty list item: remove its marker (length in UTF-16 units from the
+        /// line start), ending the list. Nothing else changes.
+        case endList(markerLength: Int)
+    }
+
+    /// Return in a list continues the marker on the new line only (bullets, task boxes, the next
+    /// number, blockquote `>`); it never renumbers other lines. Return on an empty item ends the list.
+    /// `lineBeforeCursor` is the current line's text up to the insertion point.
+    public static func newline(lineBeforeCursor: String, lineEnding: String, continueLists: Bool) -> NewlineAction {
+        guard continueLists, let marker = listMarker(in: lineBeforeCursor) else { return .insert(lineEnding) }
+        // An empty item holds only its marker: remove the whole line's text before the cursor.
+        if marker.isEmptyItem { return .endList(markerLength: lineBeforeCursor.utf16.count) }
+        return .insert(lineEnding + marker.next)
+    }
+
+    struct Marker {
+        /// The marker for the next line.
+        var next: String
+        /// The line holds only the marker.
+        var isEmptyItem: Bool
+    }
+
+    static func listMarker(in line: String) -> Marker? {
+        let chars = Array(line)
+        var index = 0
+        var prefix = ""
+        // Blockquote prefixes ("> ", ">> ", "> > ") with optional leading indentation.
+        func consumeSpaces() { while index < chars.count, chars[index] == " " || chars[index] == "\t" { prefix.append(chars[index]); index += 1 } }
+        consumeSpaces()
+        var quote = false
+        while index < chars.count, chars[index] == ">" {
+            quote = true
+            prefix.append(">"); index += 1
+            consumeSpaces()
+        }
+        let quotePrefix = prefix
+        let rest = String(chars[index...])
+        // Bullet list: "-", "*" or "+" followed by a space, optionally a task box.
+        if let first = rest.first, "-*+".contains(first), rest.dropFirst().first == " " {
+            var after = rest.dropFirst(2)
+            var next = String(first) + " "
+            if let box = taskBox(in: after) {
+                after = after.dropFirst(box.count)
+                next += "[ ] "
+            }
+            // A thematic break like "* * *" or "- - -" is not a list item.
+            if rest.hasPrefix("- - ") || rest.hasPrefix("* * ") || rest.hasPrefix("+ + ") { return nil }
+            let isEmpty = after.allSatisfy { $0 == " " || $0 == "\t" }
+            return Marker(next: quotePrefix + next, isEmptyItem: isEmpty)
+        }
+        // Ordered list: digits (1–9 of them) then "." or ")" then a space.
+        let digits = rest.prefix { $0.isASCII && $0.isNumber }
+        if !digits.isEmpty, digits.count <= 9, let number = Int(digits) {
+            let afterDigits = rest.dropFirst(digits.count)
+            if let delimiter = afterDigits.first, delimiter == "." || delimiter == ")", afterDigits.dropFirst().first == " " {
+                var after = afterDigits.dropFirst(2)
+                var nextBox = ""
+                if let box = taskBox(in: after) { after = after.dropFirst(box.count); nextBox = "[ ] " }
+                let isEmpty = after.allSatisfy { $0 == " " || $0 == "\t" }
+                return Marker(next: quotePrefix + "\(number + 1)\(delimiter) " + nextBox, isEmptyItem: isEmpty)
+            }
+        }
+        // A plain blockquote line continues the quote; an empty quote line ends it.
+        if quote {
+            let isEmpty = rest.allSatisfy { $0 == " " || $0 == "\t" }
+            return Marker(next: quotePrefix.hasSuffix(" ") ? quotePrefix : quotePrefix + " ", isEmptyItem: isEmpty)
+        }
+        return nil
+    }
+
+    private static func taskBox(in text: Substring) -> String? {
+        for box in ["[ ] ", "[x] ", "[X] "] where text.hasPrefix(box) { return box }
+        return nil
+    }
+
+    // MARK: Indentation (spec §18.2: Tab inserts a tab unless the file indents with spaces)
+
+    public enum Indentation: Equatable, Sendable {
+        case tabs
+        case spaces(Int)
+
+        public var text: String {
+            switch self {
+            case .tabs: "\t"
+            case .spaces(let width): String(repeating: " ", count: width)
+            }
+        }
+    }
+
+    /// The file's indentation style: spaces (with their usual width) when lines are indented
+    /// with spaces and none with tabs; tabs otherwise.
+    public static func indentation(of text: String) -> Indentation {
+        var tabLines = 0, spaceLines = 0
+        var widths: [Int: Int] = [:]
+        for line in text.split(omittingEmptySubsequences: true, whereSeparator: { $0 == "\n" || $0 == "\r" || $0 == "\r\n" }) {
+            guard let first = line.first else { continue }
+            if first == "\t" { tabLines += 1; continue }
+            guard first == " " else { continue }
+            let leading = line.prefix { $0 == " " }.count
+            guard leading >= 2, line.count > leading else { continue }
+            spaceLines += 1
+            for width in [2, 4] where leading.isMultiple(of: width) { widths[width, default: 0] += 1 }
+        }
+        guard spaceLines > 0, spaceLines > tabLines else { return .tabs }
+        // Prefer 4 when every indented line is a multiple of 4; otherwise 2.
+        return (widths[4] ?? 0) == (widths[2] ?? 0) ? .spaces(4) : .spaces(2)
+    }
+}

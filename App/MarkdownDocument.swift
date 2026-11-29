@@ -1,9 +1,11 @@
 import AppKit
 import MarkdownRenderKit
 
-/// Read-only Markdown document (spec §7). Holds the raw bytes; rendering happens
-/// in the window controller so live reload can keep the scroll position.
+/// A Markdown document (spec §7, §18). Read-only until the user explicitly enters Edit mode;
+/// then saving writes the editor's text back byte for byte (`EditableText`, `SafeSave`).
+/// Rendering happens in the window controller so live reload can keep the scroll position.
 final class MarkdownDocument: NSDocument {
+    /// The file's bytes as last read or saved (the baseline a save must not overwrite blindly).
     private(set) var data = Data()
     /// Decoded source text (for Show Source and Open in Editor positions).
     private(set) var sourceText: String?
@@ -11,9 +13,71 @@ final class MarkdownDocument: NSDocument {
     /// Called on the main thread after the file changed on disk and was re-read.
     var onReload: (() -> Void)?
 
-    override class var autosavesInPlace: Bool { false }
+    // Standard Apple document behavior once editing: autosave in place and Versions (spec §18.5).
+    // A document that was never edited is never written.
+    override class var autosavesInPlace: Bool { true }
     override class var autosavesDrafts: Bool { false }
     override var isEntireFileLoaded: Bool { true }
+
+    // MARK: Edit mode (spec §18)
+
+    /// Set while the window is in Edit mode with an editable file.
+    private(set) var editingEncoding: EditableText.Encoding?
+    var isEditing: Bool { editingEncoding != nil }
+    /// The editor's current text, provided by the window controller.
+    var editorText: (() -> String)?
+    /// Called after a successful save over the document's file.
+    var onSaved: (() -> Void)?
+
+    /// Original bytes are kept for 7 days before the first save of each editing session.
+    static let backups: SafeSave.Backups = {
+        let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appending(path: "Backups", directoryHint: .isDirectory)
+        let backups = SafeSave.Backups(directory: directory)
+        backups.prune()
+        return backups
+    }()
+
+    /// Opens the current bytes for editing, or explains why they must stay read-only.
+    func beginEditing() -> Result<EditableText, EditableText.ReadOnlyReason> {
+        let result = EditableText.open(data)
+        if case .success(let editable) = result { editingEncoding = editable.encoding }
+        return result
+    }
+
+    func endEditing() {
+        editingEncoding = nil
+    }
+
+    /// The bytes the document currently represents (the editor's text while editing).
+    var currentData: Data {
+        guard let encoding = editingEncoding, let text = editorText?() else { return data }
+        return EditableText(text: text, encoding: encoding).encoded()
+    }
+
+    var currentText: String? {
+        guard isEditing, let text = editorText?() else { return sourceText }
+        return text
+    }
+
+    override func data(ofType typeName: String) throws -> Data {
+        guard isEditing else { throw CocoaError(.fileWriteNoPermission) }
+        return currentData
+    }
+
+    override func writeSafely(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType) throws {
+        // Saving over the document itself: byte-exact safe save (temp file + replace, metadata
+        // kept, verified). Duplicates and exports to other locations use the standard path.
+        guard isEditing, url.standardizedFileURL == fileURL?.standardizedFileURL,
+              saveOperation == .saveOperation || saveOperation == .autosaveInPlaceOperation else {
+            return try super.writeSafely(to: url, ofType: typeName, for: saveOperation)
+        }
+        let bytes = try data(ofType: typeName)
+        try SafeSave.write(bytes, to: url, expectedOriginal: data, backup: Self.backups)
+        data = bytes
+        sourceText = TextDecoding.decode(bytes)
+        onSaved?()
+    }
 
     nonisolated override func read(from data: Data, ofType typeName: String) throws {
         let text = TextDecoding.decode(data)
@@ -28,15 +92,19 @@ final class MarkdownDocument: NSDocument {
         addWindowController(DocumentWindowController(document: self))
     }
 
-    // MARK: Viewer only — never writes
+    // MARK: Writing only in Edit mode (spec §18.6: only an explicit command enables writing)
 
-    override func writableTypes(for saveOperation: NSDocument.SaveOperationType) -> [String] { [] }
+    override func writableTypes(for saveOperation: NSDocument.SaveOperationType) -> [String] {
+        isEditing ? [fileType ?? "net.daringfireball.markdown"] : []
+    }
     override func canAsynchronouslyWrite(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType) -> Bool { false }
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
         switch item.action {
-        case #selector(save(_:)), #selector(saveAs(_:)), #selector(saveTo(_:)), #selector(duplicate(_:)),
-             #selector(revertToSaved(_:)), #selector(rename(_:)), #selector(move(_:)), #selector(lock(_:)):
-            return false
+        case #selector(save(_:)), #selector(saveAs(_:)), #selector(saveTo(_:)), #selector(revertToSaved(_:)),
+             #selector(rename(_:)), #selector(move(_:)), #selector(lock(_:)), #selector(browseVersions(_:)):
+            return isEditing && super.validateUserInterfaceItem(item)
+        case #selector(duplicate(_:)):
+            return isEditing && super.validateUserInterfaceItem(item)
         default:
             return super.validateUserInterfaceItem(item)
         }
@@ -63,12 +131,36 @@ final class MarkdownDocument: NSDocument {
         Task { @MainActor in self.reloadFromDisk() }
     }
 
+    /// Called when the file changed on disk while there are unsaved edits (spec §18.5).
+    var onExternalChangeWithUnsavedEdits: ((Data) -> Void)?
+
     private func reloadFromDisk() {
-        guard ProofsheetSettings.load().reloadAutomatically, let url = fileURL,
-              let newData = try? Data(contentsOf: url), newData != data else { return }
+        guard let url = fileURL, let newData = try? Data(contentsOf: url), newData != data else { return }
+        if isEditing {
+            // Never merge automatically: with unsaved edits the user decides.
+            if isDocumentEdited { onExternalChangeWithUnsavedEdits?(newData); return }
+        } else {
+            guard ProofsheetSettings.load().reloadAutomatically else { return }
+        }
+        adoptDiskVersion(newData)
+    }
+
+    /// Takes the version on disk as the document's content (reload, or "Use Other Version").
+    func adoptDiskVersion(_ newData: Data) {
         data = newData
         sourceText = TextDecoding.decode(newData)
-        fileModificationDate = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        if let url = fileURL {
+            fileModificationDate = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        }
+        if isEditing, case .success(let editable) = EditableText.open(newData) { editingEncoding = editable.encoding }
         onReload?()
+    }
+
+    /// "Keep My Version": the next save may replace the file changed on disk.
+    func keepMyVersion(over diskData: Data) {
+        data = diskData
+        if let url = fileURL {
+            fileModificationDate = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        }
     }
 }

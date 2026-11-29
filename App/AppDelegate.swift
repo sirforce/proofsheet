@@ -15,6 +15,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // UI tests: open a document by path.
         if let index = arguments.firstIndex(of: "-ProofsheetOpen"), index + 1 < arguments.count {
             NSDocumentController.shared.openDocument(withContentsOf: URL(fileURLWithPath: arguments[index + 1]), display: true) { _, _, _ in }
+        } else if Self.isUITesting, let index = arguments.firstIndex(of: "-ProofsheetEditCopy"), index + 1 < arguments.count {
+            // Edit-mode UI tests: the sandbox lets the app write only files the user chose (Finder,
+            // Open panel), so tests edit a copy inside the app's own container and read the saved
+            // bytes back through the testing hook.
+            let source = URL(fileURLWithPath: arguments[index + 1])
+            let directory = FileManager.default.temporaryDirectory.appending(path: "ui-edit-\(UUID().uuidString)", directoryHint: .isDirectory)
+            let copy = directory.appending(path: source.lastPathComponent)
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try? FileManager.default.copyItem(at: source, to: copy)
+            NSDocumentController.shared.openDocument(withContentsOf: copy, display: true) { _, _, _ in }
         } else if !arguments.contains("-ProofsheetUITesting") {
             showWelcomeIfNeeded()
         }

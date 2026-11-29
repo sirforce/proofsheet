@@ -9,6 +9,16 @@ final class ToolbarController: NSObject, NSToolbarDelegate, NSSearchFieldDelegat
     private weak var windowController: DocumentWindowController?
     private var searchItem: NSSearchToolbarItem?
     private var appearanceItem: NSMenuToolbarItem?
+    private var editItem: NSToolbarItem?
+
+    /// Shows the Edit button as on while the window is in Edit mode.
+    func updateEditItem() {
+        guard let editItem, let windowController else { return }
+        let editing = windowController.isEditing
+        editItem.image = NSImage(systemSymbolName: editing ? "pencil.circle.fill" : "pencil.circle",
+                                 accessibilityDescription: editing ? String(localized: "Stop Editing") : String(localized: "Edit"))
+        editItem.toolTip = editing ? String(localized: "Stop editing (⇧⌘E)") : String(localized: "Edit the Markdown source (⇧⌘E)")
+    }
 
     func updateAppearanceItem() {
         if let appearanceItem { refresh(appearanceItem) }
@@ -31,6 +41,7 @@ final class ToolbarController: NSObject, NSToolbarDelegate, NSSearchFieldDelegat
         static let editor = NSToolbarItem.Identifier("openInEditor")
         static let toggleSidebar = NSToolbarItem.Identifier("toggleTableOfContents")
         static let appearance = NSToolbarItem.Identifier("appearance")
+        static let edit = NSToolbarItem.Identifier("edit")
     }
 
     init(windowController: DocumentWindowController) {
@@ -55,11 +66,11 @@ final class ToolbarController: NSObject, NSToolbarDelegate, NSSearchFieldDelegat
     // MARK: Delegate
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [ID.toggleSidebar, .sidebarTrackingSeparator, ID.zoom, ID.actualSize, .flexibleSpace, ID.appearance, ID.share, ID.print, ID.search]
+        [ID.toggleSidebar, .sidebarTrackingSeparator, ID.zoom, ID.actualSize, .flexibleSpace, ID.edit, ID.appearance, ID.share, ID.print, ID.search]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [ID.toggleSidebar, .sidebarTrackingSeparator, ID.zoom, ID.actualSize, ID.appearance, ID.share, ID.print, ID.search, ID.editor, .flexibleSpace, .space]
+        [ID.toggleSidebar, .sidebarTrackingSeparator, ID.zoom, ID.actualSize, ID.edit, ID.appearance, ID.share, ID.print, ID.search, ID.editor, .flexibleSpace, .space]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
@@ -93,6 +104,12 @@ final class ToolbarController: NSObject, NSToolbarDelegate, NSSearchFieldDelegat
             let item = NSSharingServicePickerToolbarItem(itemIdentifier: id)
             item.label = String(localized: "Share")
             item.delegate = self
+            return item
+        case ID.edit:
+            let item = button(id, label: String(localized: "Edit"), symbol: "pencil.circle", action: #selector(DocumentWindowController.toggleEditMode(_:)),
+                              tip: String(localized: "Edit the Markdown source (⇧⌘E)"))
+            editItem = item
+            updateEditItem()
             return item
         case ID.print:
             return button(id, label: String(localized: "Print"), symbol: "printer", action: #selector(NSDocument.printDocument(_:)),

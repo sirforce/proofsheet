@@ -2,6 +2,27 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-29 · Phase 7 (Edit mode), milestones 1–2
+
+- **Byte fidelity by construction.** `EditableText.open` decodes the file and re-encodes it. Editing is allowed only if that reproduces the exact bytes (UTF-8 with or without BOM, UTF-16 with BOM, ≤ 20 MB); anything else opens read-only with the reason shown above the editor. An unchanged buffer therefore always saves byte-identical. This is verified over more than 7,000 fixture and variant cases, including CRLF, CR, mixed endings, BOM, UTF-16, tabs, trailing spaces, no final newline, and zero-width, combining and bidi characters.
+- **Safe save** (`SafeSave`), the byte-exact save used when saving over the document itself:
+  - **Ordinary files:** written to a temporary file, then swapped in atomically with `replaceItemAt`, after `copyfile(COPYFILE_METADATA)` copies permissions, xattrs, Finder tags, quarantine and ACLs across. Creation dates are kept.
+  - **Symlinks:** written through to their target; the link stays a link.
+  - **Hard links:** written in place, so every name sees the change.
+  - **Verification:** the saved bytes are read back; any mismatch restores the original.
+  - **Changes on disk:** a file changed since it was read is never overwritten.
+  - **Backup:** the first save of a session keeps the original bytes for 7 days, in the app container's Application Support/Backups.
+- **The sandbox allows writing only files the user chose:** double-clicked in Finder, picked in the Open panel, or opened from Open Recent, now that user-selected files are read-write. Files reached through the read-only home exception (relative links, launch arguments) get the system's "You don't own the file… Duplicate" alert, which is the correct behavior. Edit-mode UI tests therefore edit a copy inside the app's container (`-ProofsheetEditCopy`) and read the saved bytes back through the `ViewerState` testing hook.
+- **Document type role is now Editor** (still `LSHandlerRank` Alternate, so Proofsheet doesn't claim Markdown from other apps). Writable types, Save, Duplicate, Rename, Move and Revert are enabled only in Edit mode (spec §18.6: only an explicit command enables writing).
+- **Editor:** an `NSTextView` on TextKit 2, plain text only.
+  - **Off:** every automatic substitution (quotes, dashes, text replacement, autocorrect, completion, link and data detection, smart insert).
+  - **Spell checking and Writing Tools:** spelling is underline only; Writing Tools is limited to plain-text results.
+  - **Return:** inserts the file's dominant line ending and continues lists, task boxes, numbered items and quotes on the new line only. On an empty item it ends the list.
+  - **Tab:** follows the file's indentation (tabs, or the file's space width).
+  - **Paste:** plain text only; pasting a URL over a selection makes a link.
+  - **Preview:** re-renders after a 150 ms pause in typing.
+- **External changes while editing:** with no unsaved edits, the editor reloads and keeps the cursor and scroll position. With unsaved edits, the user chooses between Keep My Version and Use Other Version; nothing is merged automatically. This is a sheet for now; the non-modal banner with Compare… comes in a later milestone.
+
 ## 2026-11-29 · Owner decision: printing respects the printer's printable area
 
 Printers can't print to the paper's edge. The owner's Brother reports `imageablePageBounds` (18, 40, 576, 734) on Letter, so it can't print the bottom 40 pt or 18 pt on the other sides. AppKit's header and footer sat about 8 pt from the edge with Normal margins and could be clipped. When printing (not exporting), `PrintJob.respectsPrintableArea`:

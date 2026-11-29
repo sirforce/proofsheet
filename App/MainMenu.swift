@@ -34,7 +34,14 @@ enum MainMenu {
         file.addItem(withTitle: String(localized: "Open Recent"), action: nil, keyEquivalent: "").submenu = recent
         file.addItem(.separator())
         file.addItem(withTitle: String(localized: "Close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        file.addItem(withTitle: String(localized: "Duplicate"), action: #selector(NSDocument.duplicate(_:)), keyEquivalent: "")
+        file.addItem(withTitle: String(localized: "Save"), action: #selector(NSDocument.save(_:)), keyEquivalent: "s")
+        file.addItem(item(String(localized: "Duplicate"), #selector(NSDocument.duplicate(_:)), "s", [.command, .shift]))
+        file.addItem(withTitle: String(localized: "Rename…"), action: #selector(NSDocument.rename(_:)), keyEquivalent: "")
+        file.addItem(withTitle: String(localized: "Move To…"), action: #selector(NSDocument.move(_:)), keyEquivalent: "")
+        let revert = NSMenu(title: String(localized: "Revert To"))
+        revert.addItem(withTitle: String(localized: "Last Saved Version"), action: #selector(NSDocument.revertToSaved(_:)), keyEquivalent: "")
+        revert.addItem(withTitle: String(localized: "Browse All Versions…"), action: #selector(NSDocument.browseVersions(_:)), keyEquivalent: "")
+        file.addItem(withTitle: String(localized: "Revert To"), action: nil, keyEquivalent: "").submenu = revert
         file.addItem(.separator())
         file.addItem(item(String(localized: "Open in Editor"), #selector(DocumentWindowController.openInEditor(_:)), "e", [.command, .option]))
         file.addItem(.separator())
@@ -45,11 +52,19 @@ enum MainMenu {
 
         // Edit
         let edit = submenu(String(localized: "Edit"), in: main)
+        edit.addItem(withTitle: String(localized: "Undo"), action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(item(String(localized: "Redo"), Selector(("redo:")), "z", [.command, .shift]))
+        edit.addItem(.separator())
+        edit.addItem(withTitle: String(localized: "Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         edit.addItem(withTitle: String(localized: "Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: String(localized: "Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(item(String(localized: "Paste and Match Style"), #selector(NSTextView.pasteAsPlainText(_:)), "v", [.command, .option, .shift]))
+        edit.addItem(withTitle: String(localized: "Delete"), action: #selector(NSText.delete(_:)), keyEquivalent: "")
         edit.addItem(withTitle: String(localized: "Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         edit.addItem(.separator())
         let find = NSMenu(title: String(localized: "Find"))
         find.addItem(finderItem(String(localized: "Find…"), .showFindInterface, "f"))
+        find.addItem(finderItem(String(localized: "Find and Replace…"), .showReplaceInterface, "f", [.command, .option]))
         find.addItem(finderItem(String(localized: "Find Next"), .nextMatch, "g"))
         find.addItem(finderItem(String(localized: "Find Previous"), .previousMatch, "g", [.command, .shift]))
         find.addItem(finderItem(String(localized: "Use Selection for Find"), .setSearchString, "e"))
@@ -79,6 +94,7 @@ enum MainMenu {
         appearance.addItem(withTitle: String(localized: "Dark"), action: #selector(DocumentWindowController.setAppearanceDark(_:)), keyEquivalent: "")
         view.addItem(withTitle: String(localized: "Appearance"), action: nil, keyEquivalent: "").submenu = appearance
         view.addItem(item(String(localized: "Show Source"), #selector(DocumentWindowController.toggleSource(_:)), "u", [.command, .option]))
+        view.addItem(item(String(localized: "Edit"), #selector(DocumentWindowController.toggleEditMode(_:)), "e", [.command, .shift]))
         view.addItem(.separator())
         view.addItem(item(String(localized: "Enter Full Screen"), #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]))
 
