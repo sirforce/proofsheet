@@ -57,5 +57,6 @@ for built in "$OUT/$APP_NAME.app" "$OUT/$APP_NAME.xcarchive/Products/Application
   [[ -d "$built" ]] && "$LSREGISTER" -u "${built:A}" 2>/dev/null || true
 done
 
-shasum -a 256 "$DMG" | tee "$DMG.sha256"
+# Name the file without its folder so `shasum -c` works next to a downloaded copy.
+(cd "$OUT" && shasum -a 256 "${DMG:t}") | tee "$DMG.sha256"
 echo "✓ $DMG"
