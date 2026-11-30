@@ -6,12 +6,12 @@ Generated 2026-11-30 by `scripts/project-stats.py` (first-party code only; vendo
 
 | | |
 | --- | --- |
-| First-party code (non-blank lines, excl. docs/config) | **21,604** |
+| First-party code (non-blank lines, excl. docs/config) | **21,605** |
 | Swift | 19,702 lines in 117 files |
 | Automated test cases (unit + integration, executed) | **252** (155 test functions, 8 parameterized → 105 cases) |
 | UI tests (XCUITest, real app) | **60** |
 | GitHub parity | **99.5%** of 737 documents · headings 96.7% |
-| Markdown fixtures | 1189 (+ 1474 GitHub reference files) |
+| Markdown fixtures | 752 (+ 1474 GitHub reference files, 437 markdownlint test documents) |
 | Visual snapshot baselines | 64 (light + dark) |
 | XSS payloads neutralized | 32 + 4 security fixtures + whole-corpus check |
 | Mermaid diagram types verified | 22 |
@@ -23,7 +23,7 @@ Generated 2026-11-30 by `scripts/project-stats.py` (first-party code only; vendo
 | Languages recognized for highlighting | 1,358 names/aliases → 198 grammars |
 | Emoji shortcodes | 1,913 Unicode + 23 GitHub-only |
 | Third-party npm packages bundled (all license-tracked) | 132 |
-| Commits · phases · documented decisions | 42 · 9 · 74 |
+| Commits · phases · documented decisions | 43 · 9 · 74 |
 | App bundle · DMG | 32.2 MB · — |
 
 ## Lines of code
@@ -37,9 +37,9 @@ Generated 2026-11-30 by `scripts/project-stats.py` (first-party code only; vendo
 | Page styles (CSS) | 1 | 164 | 188 |
 | Unit & integration tests (Swift) | 32 | 3,107 | 3,385 |
 | UI tests (Swift) | 8 | 1,627 | 1,772 |
-| Build & tooling scripts | 14 | 1,043 | 1,119 |
+| Build & tooling scripts | 14 | 1,044 | 1,120 |
 | Project & config (yml, xcconfig, plist, entitlements) | 10 | 529 | 543 |
-| Documentation (Markdown) | 18 | 1,702 | 2,227 |
+| Documentation (Markdown) | 18 | 1,703 | 2,228 |
 
 ## Fixtures
 
@@ -48,7 +48,6 @@ Generated 2026-11-30 by `scripts/project-stats.py` (first-party code only; vendo
 | encoding | 5 |
 | features | 26 |
 | folder | 8 |
-| markdownlint | 437 |
 | mermaid | 23 |
 | perf | 2 |
 | quicklook | 1 |

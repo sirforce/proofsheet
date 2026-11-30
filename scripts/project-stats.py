@@ -63,7 +63,8 @@ if log.exists():
 on_demand_unit = 3  # MarketingArtifactsTests (2) and SoakTests (1), enabled only on request
 executed_unit_cases = (test_funcs - param_funcs - on_demand_unit) + param_cases
 
-fixtures = [p for p in tracked if p.startswith("Fixtures/") and p.endswith(".md") and "/Reference/" not in p]
+fixtures = [p for p in tracked if p.startswith("Fixtures/") and p.endswith(".md") and "/Reference/" not in p and "/markdownlint/" not in p]
+markdownlint_fixtures = [p for p in tracked if p.startswith("Fixtures/markdownlint/") and p.endswith(".md")]
 fixture_groups = defaultdict(int)
 for p in fixtures:
     fixture_groups[p.split("/")[1] if p.count("/") > 1 else "."] += 1
@@ -163,7 +164,7 @@ Generated {stats['generated']} by `scripts/project-stats.py` (first-party code o
 | Automated test cases (unit + integration, executed) | **{executed_unit_cases}** ({test_funcs - on_demand_unit} test functions, {param_funcs} parameterized → {param_cases} cases) |
 | UI tests (XCUITest, real app) | **{ui_funcs - ui_on_demand}** |
 | GitHub parity | **{stats['parity']['documents']['percent'] if stats['parity']['documents'] else '—'}%** of {stats['parity']['documents']['total'] if stats['parity']['documents'] else '—'} documents · headings {stats['parity']['headings']['percent'] if stats['parity']['headings'] else '—'}% |
-| Markdown fixtures | {len(fixtures)} (+ {len(references)} GitHub reference files) |
+| Markdown fixtures | {len(fixtures)} (+ {len(references)} GitHub reference files, {len(markdownlint_fixtures)} markdownlint test documents) |
 | Visual snapshot baselines | {len(snapshots)} (light + dark) |
 | XSS payloads neutralized | 32 + 4 security fixtures + whole-corpus check |
 | Mermaid diagram types verified | 22 |
