@@ -315,6 +315,31 @@ final class EditorUITests: XCTestCase {
         pasteboard.clearContents()
     }
 
+    // MARK: Tables (spec §19.4)
+
+    /// Tab moves between cells (and adds a row after the last one); Align Columns pads the
+    /// table so the pipes line up, as one Undo.
+    @MainActor
+    func testTableTabAddsRowsAndAlignColumnsIsOneUndo() throws {
+        let (_, editor) = try openForEditing(Data("| A | B |\n| - | - |\n| 1 | 2 |\n".utf8))
+        editor.typeKey(.upArrow, modifierFlags: .command) // in the header row
+        editor.typeKey(.tab, modifierFlags: [])           // selects "B"
+        editor.typeText("Z")
+        editor.typeKey(.tab, modifierFlags: [])           // "1"
+        editor.typeKey(.tab, modifierFlags: [])           // "2"
+        editor.typeKey(.tab, modifierFlags: [])           // past the last cell: a new row
+        editor.typeText("n")
+        let typed = "| A | Z |\n| - | - |\n| 1 | 2 |\n| n    |     |\n"
+        XCTAssertEqual(editor.value as? String, typed)
+        app.menuBars.menuBarItems["Format"].click()
+        app.menuBars.menuItems["Table"].hover()
+        app.menuBars.menuItems["Align Columns"].click()
+        XCTAssertEqual(editor.value as? String, "| A   | Z   |\n| --- | --- |\n| 1   | 2   |\n| n   |     |\n")
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertEqual(editor.value as? String, typed, "one Undo")
+        XCTAssertEqual(save().map { String(decoding: $0, as: UTF8.self) }, typed)
+    }
+
     /// Regular-expression Replace All with a $1 template is one undoable edit.
     @MainActor
     func testRegexReplaceAllIsOneUndo() throws {

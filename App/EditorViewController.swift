@@ -110,6 +110,7 @@ final class EditorTextView: NSTextView, @MainActor NSAccessibilityCustomRotorIte
 
     override func insertNewline(_ sender: Any?) {
         guard isEditable else { return }
+        if returnInTable() { return }
         let text = string as NSString
         let selection = selectedRange()
         let lineStart = text.lineRange(for: NSRange(location: selection.location, length: 0)).location
@@ -124,11 +125,156 @@ final class EditorTextView: NSTextView, @MainActor NSAccessibilityCustomRotorIte
         }
     }
 
-    override func insertNewlineIgnoringFieldEditor(_ sender: Any?) { insertNewline(sender) }
+    /// ⌥Return: a line break inside a table cell, else an ordinary Return.
+    override func insertNewlineIgnoringFieldEditor(_ sender: Any?) {
+        if isEditable, MarkdownTable.table(in: string, at: selectedRange().location) != nil {
+            insertText("<br>", replacementRange: selectedRange())
+            return
+        }
+        insertNewline(sender)
+    }
 
     override func insertTab(_ sender: Any?) {
         guard isEditable else { return }
+        if moveInTable(forward: true) { return }
         insertText(indentation.text, replacementRange: selectedRange())
+    }
+
+    override func insertBacktab(_ sender: Any?) {
+        guard isEditable else { return }
+        if moveInTable(forward: false) { return }
+        super.insertBacktab(sender)
+    }
+
+    // MARK: Tables (spec §19.4): Tab, ⇧Tab and Return move between cells
+
+    private var currentTable: MarkdownTable? { MarkdownTable.table(in: string, at: selectedRange().location) }
+
+    private func select(_ range: NSRange) {
+        setSelectedRange(range)
+        scrollRangeToVisible(range)
+    }
+
+    /// Tab / ⇧Tab inside a table; false when the cursor isn't in one.
+    private func moveInTable(forward: Bool) -> Bool {
+        guard let table = currentTable else { return false }
+        switch table.move(from: selectedRange().location, forward: forward) {
+        case .select(let range)?: select(range)
+        case .addRow?: addRow(to: table, below: table.rows.count - 1, column: 0, actionName: String(localized: "Add Row"))
+        case nil: NSSound.beep()
+        }
+        return true
+    }
+
+    /// Return in a table: the same column one row down, or a new row at the end. Return on an
+    /// empty last row removes it and leaves the table, like ending a list.
+    private func returnInTable() -> Bool {
+        guard let table = currentTable, let here = table.cell(at: selectedRange().location) else { return false }
+        switch table.moveDown(from: selectedRange().location) {
+        case .select(let range)?:
+            select(range)
+        case .addRow?:
+            let row = table.rows[here.row]
+            if here.row >= 2, row.segments.allSatisfy({ $0.trimmingCharacters(in: .whitespaces).isEmpty }), let edit = table.deleteRow(here.row) {
+                replace(edit.range, with: "", select: NSRange(location: edit.range.location, length: 0), actionName: String(localized: "End Table"))
+                if row.ending.isEmpty { insertText(lineEnding.rawValue, replacementRange: selectedRange()) }
+            } else {
+                addRow(to: table, below: here.row, column: here.column, actionName: String(localized: "Add Row"))
+            }
+        case nil:
+            NSSound.beep()
+        }
+        return true
+    }
+
+    private func addRow(to table: MarkdownTable, below row: Int, column: Int, actionName: String) {
+        let (edit, _) = table.insertRow(below: row)
+        replace(edit.range, with: edit.replacement, select: NSRange(location: edit.range.location, length: 0), actionName: actionName)
+        let newRow = max(1, min(row, table.rows.count - 1)) + 1
+        if let updated = MarkdownTable.table(in: string, at: table.range.location), updated.rows.indices.contains(newRow),
+           let range = updated.rows[newRow].contentRange(min(column, updated.rows[newRow].segments.count - 1)) {
+            select(range)
+        }
+    }
+
+    // MARK: Format ▸ Table
+
+    private func tableCommand(_ name: String, _ edits: (MarkdownTable, (row: Int, column: Int)) -> [TextSearch.Edit]) {
+        guard isEditable, let table = currentTable, let here = table.cell(at: selectedRange().location) else { NSSound.beep(); return }
+        let changes = edits(table, here)
+        guard !changes.isEmpty else { NSSound.beep(); return }
+        let caret = selectedRange().location
+        applyAll(changes, actionName: name)
+        // Back to the same cell where possible.
+        if let updated = MarkdownTable.table(in: string, at: min(table.range.location, (string as NSString).length)),
+           updated.rows.indices.contains(min(here.row, updated.rows.count - 1)) {
+            let row = updated.rows[min(here.row, updated.rows.count - 1)]
+            if let range = row.contentRange(min(here.column, max(0, row.segments.count - 1))) { select(range) }
+        } else {
+            setSelectedRange(NSRange(location: min(caret, (string as NSString).length), length: 0))
+        }
+    }
+
+    @objc func insertTableRowAbove(_ sender: Any?) {
+        tableCommand(String(localized: "Insert Row")) { table, here in table.insertRow(above: here.row).map { [$0] } ?? [] }
+    }
+    @objc func insertTableRowBelow(_ sender: Any?) {
+        tableCommand(String(localized: "Insert Row")) { table, here in [table.insertRow(below: here.row).edit] }
+    }
+    @objc func insertTableColumnLeft(_ sender: Any?) {
+        tableCommand(String(localized: "Insert Column")) { table, here in table.insertColumn(at: here.column) }
+    }
+    @objc func insertTableColumnRight(_ sender: Any?) {
+        tableCommand(String(localized: "Insert Column")) { table, here in table.insertColumn(at: here.column + 1) }
+    }
+    @objc func deleteTableRow(_ sender: Any?) {
+        tableCommand(String(localized: "Delete Row")) { table, here in table.deleteRow(here.row).map { [$0] } ?? [] }
+    }
+    @objc func deleteTableColumn(_ sender: Any?) {
+        tableCommand(String(localized: "Delete Column")) { table, here in table.deleteColumn(here.column) }
+    }
+    /// Tag 0 none, 1 left, 2 center, 3 right: only the delimiter row changes.
+    @objc func alignTableColumn(_ sender: NSMenuItem) {
+        let alignment: MarkdownTable.Alignment = [.none, .left, .center, .right][max(0, min(3, sender.tag))]
+        tableCommand(String(localized: "Align Column")) { table, here in table.align(column: here.column, alignment).map { [$0] } ?? [] }
+    }
+    @objc func alignTableColumns(_ sender: Any?) {
+        tableCommand(String(localized: "Align Columns")) { table, _ in table.alignColumns() }
+    }
+
+    /// Format ▸ Table ▸ Insert Table…: columns and rows, on its own lines at the cursor.
+    @objc func insertTable(_ sender: Any?) {
+        guard isEditable, let window else { NSSound.beep(); return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Insert Table")
+        let columns = NSTextField(string: "3"), rows = NSTextField(string: "2")
+        columns.setAccessibilityIdentifier("TableColumns")
+        rows.setAccessibilityIdentifier("TableRows")
+        let grid = NSGridView(views: [[NSTextField(labelWithString: String(localized: "Columns:")), columns],
+                                      [NSTextField(labelWithString: String(localized: "Rows:")), rows]])
+        grid.frame = NSRect(x: 0, y: 0, width: 200, height: 56)
+        columns.widthAnchor.constraint(equalToConstant: 60).isActive = true
+        alert.accessoryView = grid
+        alert.addButton(withTitle: String(localized: "Insert"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.window.initialFirstResponder = columns
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn, let self else { return }
+            let columnCount = max(1, min(30, columns.integerValue)), rowCount = max(0, min(200, rows.integerValue))
+            let ending = lineEnding.rawValue
+            let text = string as NSString
+            let selection = selectedRange()
+            let lineStart = text.lineRange(for: NSRange(location: selection.location, length: 0)).location
+            let previousLine = lineStart > 0 ? text.lineRange(for: NSRange(location: lineStart - 1, length: 0)) : nil
+            // A blank line before and after, so it doesn't join a paragraph.
+            var prefix = ""
+            if selection.location > lineStart { prefix = ending + ending }
+            else if let previousLine, !text.substring(with: previousLine).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { prefix = ending }
+            let table = MarkdownTable.newTable(columns: columnCount, rows: rowCount, lineEnding: ending)
+            let insertion = prefix + table + ending + (NSMaxRange(selection) < text.length ? ending : "")
+            replace(selection, with: insertion, select: NSRange(location: selection.location + (prefix as NSString).length + 2, length: 8),
+                    actionName: String(localized: "Insert Table"))
+        }
     }
 
     // MARK: Format menu (spec §18.4): markers only, one undoable edit each
@@ -188,6 +334,12 @@ final class EditorTextView: NSTextView, @MainActor NSAccessibilityCustomRotorIte
             // The text view enables Paste only for text; images and files paste too (spec §19.3).
             if isEditable, onInsert != nil, insertion(from: .general, copy: false) != nil { return true }
             return super.validateMenuItem(item)
+        case #selector(insertTable(_:)):
+            return isEditable
+        case #selector(insertTableRowAbove(_:)), #selector(insertTableRowBelow(_:)), #selector(insertTableColumnLeft(_:)),
+             #selector(insertTableColumnRight(_:)), #selector(deleteTableRow(_:)), #selector(deleteTableColumn(_:)),
+             #selector(alignTableColumn(_:)), #selector(alignTableColumns(_:)):
+            return isEditable && currentTable != nil
         case #selector(pasteAsMarkdown(_:)):
             let types = NSPasteboard.general.types ?? []
             return isEditable && (types.contains(.html) || types.contains(.rtf) || types.contains(.rtfd) || types.contains(.string))

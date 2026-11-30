@@ -2,6 +2,14 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-30 · Phase 8: tables; File ▸ Open for folders
+
+- **File ▸ Open couldn't choose folders (owner report).** Setting `canChooseDirectories` in `beginOpenPanel(_:forTypes:)` isn't enough: AppKit then filters the panel by the document types (Markdown), which greys folders out. File ▸ Open now shows its own panel allowing Markdown files and folders (`UTType.folder`); each choice goes through the document controller, so recents, folder windows and already-open documents behave as before. UI tests can't drive the sandboxed Open panel, so this needs a check by hand (owner, preview 1.2.0 (6)).
+- **Pipes in code spans split cells**, as GFM and cmark-gfm do (spec §19.4 said they'd be kept as content; that would disagree with the renderer). Only backslash-escaped pipes stay in a cell. Tables are found by asking cmark-gfm about the run of non-blank lines around the cursor, so the editor and renderer agree on what is a table. Tables inside lists and block quotes get no table behavior.
+- **Return on an empty last row ends the table** (the row is removed and the cursor goes below), like Return on an empty list item. The spec has Return always add a row, which leaves no way out of a table from the keyboard.
+- **Commands keep bytes they don't need to change:** a row rebuilds to its exact original text until a command changes it; new rows copy the header's pipe style and column widths (so aligned tables stay aligned) and the file's line ending; deleting the last row of a file that doesn't end in a newline keeps it that way; Align Column changes only that delimiter cell at the same width. Align Columns measures display width (East Asian Wide and Fullwidth and emoji count 2; combining marks and zero-width characters 0) and never adds trailing spaces to a row without a trailing pipe.
+- **One-off UI test failure:** `testGitCheckoutWithoutUnsavedEditsIsAnnouncedAndUndoable` missed its reload notice once in a full run under load; it passed in six later runs (two isolated batches of three file-change tests). Watched.
+
 ## 2026-11-30 · Phase 8: paste and drop images
 
 - **Files already inside the folder are linked where they are**, images included; ⌥ copies them instead. Spec §19.3 says dropped files are copied, which would duplicate an image that already sits next to the document. **Files from outside the folder are always copied in** (the spec copies non-images only with ⌥): a link to `../../Downloads/x.pdf` works on this Mac only and breaks on github.com. Both are about making links that survive a push.

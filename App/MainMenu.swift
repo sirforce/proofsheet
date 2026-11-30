@@ -118,6 +118,25 @@ enum MainMenu {
         format.addItem(item(String(localized: "Task List"), #selector(EditorTextView.formatTaskList(_:)), "l", [.command, .shift]))
         format.addItem(withTitle: String(localized: "Quote"), action: #selector(EditorTextView.formatQuote(_:)), keyEquivalent: "'")
         format.addItem(item(String(localized: "Code Block"), #selector(EditorTextView.formatCodeBlock(_:)), "k", [.command, .option]))
+        let table = NSMenu(title: String(localized: "Table"))
+        table.addItem(withTitle: String(localized: "Insert Table…"), action: #selector(EditorTextView.insertTable(_:)), keyEquivalent: "")
+        table.addItem(.separator())
+        table.addItem(withTitle: String(localized: "Insert Row Above"), action: #selector(EditorTextView.insertTableRowAbove(_:)), keyEquivalent: "")
+        table.addItem(withTitle: String(localized: "Insert Row Below"), action: #selector(EditorTextView.insertTableRowBelow(_:)), keyEquivalent: "")
+        table.addItem(withTitle: String(localized: "Insert Column Left"), action: #selector(EditorTextView.insertTableColumnLeft(_:)), keyEquivalent: "")
+        table.addItem(withTitle: String(localized: "Insert Column Right"), action: #selector(EditorTextView.insertTableColumnRight(_:)), keyEquivalent: "")
+        table.addItem(withTitle: String(localized: "Delete Row"), action: #selector(EditorTextView.deleteTableRow(_:)), keyEquivalent: "")
+        table.addItem(withTitle: String(localized: "Delete Column"), action: #selector(EditorTextView.deleteTableColumn(_:)), keyEquivalent: "")
+        table.addItem(.separator())
+        for (index, title) in [String(localized: "Align Column: Default"), String(localized: "Align Column Left"),
+                               String(localized: "Align Column Center"), String(localized: "Align Column Right")].enumerated() {
+            let entry = NSMenuItem(title: title, action: #selector(EditorTextView.alignTableColumn(_:)), keyEquivalent: "")
+            entry.tag = index
+            table.addItem(entry)
+        }
+        table.addItem(.separator())
+        table.addItem(withTitle: String(localized: "Align Columns"), action: #selector(EditorTextView.alignTableColumns(_:)), keyEquivalent: "")
+        format.addItem(withTitle: String(localized: "Table"), action: nil, keyEquivalent: "").submenu = table
         format.addItem(.separator())
         let endings = NSMenu(title: String(localized: "Convert Line Endings"))
         for (index, ending) in EditableText.LineEnding.allCases.enumerated() {
