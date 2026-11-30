@@ -277,4 +277,48 @@ final class FolderUITests: XCTestCase {
         let expected = "# Links\n\n- [Guide](Guide.md)\n- [Missing](missing.md)\n- [Bad anchor](api/index.md#endpoints)\n- [README](../README.md)\n- [Site](https://example.com)\n"
         XCTAssertEqual(saved.map { String(decoding: $0, as: UTF8.self) }, expected)
     }
+
+    // MARK: Panes and keyboard browsing (owner request)
+
+    /// Selecting a file keeps focus in the list, so the arrow keys keep browsing; Return moves
+    /// to the document (then the arrow keys scroll it instead).
+    @MainActor
+    func testArrowKeysBrowseFilesAndReturnMovesToTheDocument() throws {
+        _ = launch("-ProofsheetOpenFolder")
+        XCTAssertTrue(waitForTitle(containing: "README"))
+        // Name order ignores case: docs/, notes.md, README.md.
+        row("notes.md").click()
+        XCTAssertTrue(waitForTitle(containing: "notes"))
+        app.typeKey(.downArrow, modifierFlags: [])
+        XCTAssertTrue(waitForTitle(containing: "README"), "down arrow shows the next file")
+        app.typeKey(.upArrow, modifierFlags: [])
+        XCTAssertTrue(waitForTitle(containing: "notes"), "focus stayed in the list")
+        app.typeKey(.return, modifierFlags: [])
+        app.typeKey(.downArrow, modifierFlags: [])
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertTrue(waitForTitle(containing: "notes"), "after Return the arrows belong to the document")
+    }
+
+    /// Files and Contents are separate panes, shown together; they can sit side by side and
+    /// either can be hidden.
+    @MainActor
+    func testFilesAndContentsPanesCanBeArrangedAndHidden() throws {
+        _ = launch("-ProofsheetOpenFolder")
+        XCTAssertTrue(waitForTitle(containing: "README"))
+        let contents = app.outlines["TableOfContents"]
+        XCTAssertTrue(files.exists)
+        XCTAssertTrue(contents.waitForExistence(timeout: 5), "Contents shows beside Files, not in a tab")
+        app.menuBars.menuBarItems["View"].click()
+        app.menuBars.menuItems["Files and Contents Side by Side"].click()
+        XCTAssertTrue(files.waitForExistence(timeout: 5) && contents.waitForExistence(timeout: 5))
+        app.menuBars.menuBarItems["View"].click()
+        app.menuBars.menuItems["Hide Contents"].click()
+        let gone = NSPredicate(format: "exists == false")
+        expectation(for: gone, evaluatedWith: contents)
+        waitForExpectations(timeout: 5)
+        XCTAssertTrue(files.exists, "Files stays")
+        app.menuBars.menuBarItems["View"].click()
+        app.menuBars.menuItems["Show Contents"].click()
+        XCTAssertTrue(contents.waitForExistence(timeout: 5))
+    }
 }

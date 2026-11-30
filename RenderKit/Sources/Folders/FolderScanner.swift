@@ -21,7 +21,35 @@ public struct FolderTree: Sendable, Equatable {
         /// when the scan was asked to show ignored files.
         public var isIgnored: Bool
         public var children: [Node]
+        /// Files: modification date and size. Folders: their newest file and total size.
+        public var modified: Date = .distantPast
+        public var size: Int = 0
         public var id: String { relativePath }
+    }
+
+    /// How the Files sidebar orders a folder's contents (spec §19.1; owner request).
+    public enum SortOrder: String, Sendable, CaseIterable {
+        case name, dateModified, size
+    }
+
+    /// The tree in another order; `foldersFirst` keeps folders above files at every level.
+    public func sorted(by order: SortOrder, foldersFirst: Bool) -> FolderTree {
+        var copy = self
+        func sort(_ node: inout Node) {
+            node.children.sort { a, b in
+                if foldersFirst, a.isDirectory != b.isDirectory { return a.isDirectory }
+                switch order {
+                case .name: break
+                case .dateModified where a.modified != b.modified: return a.modified > b.modified
+                case .size where a.size != b.size: return a.size > b.size
+                default: break
+                }
+                return a.name.localizedStandardCompare(b.name) == .orderedAscending
+            }
+            for index in node.children.indices where node.children[index].isDirectory { sort(&node.children[index]) }
+        }
+        sort(&copy.root)
+        return copy
     }
 
     public var root: Node
@@ -61,6 +89,8 @@ public enum FolderScanner {
     private struct Entry {
         let path: String
         let ignored: Bool
+        var modified: Date = .distantPast
+        var size: Int = 0
     }
 
     /// Scans `root` synchronously (call off the main thread). Symbolic links to folders are
@@ -86,7 +116,7 @@ public enum FolderScanner {
 
     private static func walk(_ directory: URL, relative: String, parentIgnored: Bool, ignore: inout GitIgnore,
                              options: Options, into files: inout [Entry]) {
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .isRegularFileKey]
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .isRegularFileKey, .contentModificationDateKey, .fileSizeKey]
         guard let contents = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys, options: []) else { return }
         // This folder's .gitignore applies to everything below it.
         if let gitignore = contents.first(where: { $0.lastPathComponent == ".gitignore" }),
@@ -105,7 +135,7 @@ public enum FolderScanner {
             if isDirectory {
                 walk(url, relative: path, parentIgnored: ignored, ignore: &ignore, options: options, into: &files)
             } else if MarkdownFiles.isMarkdown(name: name) {
-                files.append(Entry(path: path, ignored: ignored))
+                files.append(Entry(path: path, ignored: ignored, modified: values?.contentModificationDate ?? .distantPast, size: values?.fileSize ?? 0))
             }
         }
     }
@@ -116,7 +146,8 @@ public enum FolderScanner {
             let name = components[index]
             let path = components[...index].joined(separator: "/")
             if index == components.count - 1 {
-                node.children.append(.init(name: name, relativePath: path, isDirectory: false, isIgnored: entry.ignored, children: []))
+                node.children.append(.init(name: name, relativePath: path, isDirectory: false, isIgnored: entry.ignored, children: [],
+                                           modified: entry.modified, size: entry.size))
                 return
             }
             if let existing = node.children.firstIndex(where: { $0.isDirectory && $0.name == name }) {
@@ -139,10 +170,16 @@ public enum FolderScanner {
         for index in node.children.indices where node.children[index].isDirectory { sort(&node.children[index]) }
     }
 
-    /// A folder is shown as ignored when everything in it is.
+    /// A folder is shown as ignored when everything in it is; it takes its newest file's date
+    /// and its files' total size (for sorting).
     @discardableResult
     private static func markIgnoredFolders(_ node: inout FolderTree.Node) -> Bool {
         guard node.isDirectory else { return node.isIgnored }
+        defer {
+            // After the children are done, so nested folders count too.
+            node.modified = node.children.map(\.modified).max() ?? .distantPast
+            node.size = node.children.reduce(0) { $0 + $1.size }
+        }
         var all = !node.children.isEmpty
         for index in node.children.indices where !markIgnoredFolders(&node.children[index]) { all = false }
         if !node.relativePath.isEmpty { node.isIgnored = all }

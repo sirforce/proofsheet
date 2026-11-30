@@ -93,6 +93,8 @@ final class FolderSearchViewController: NSViewController, NSOutlineViewDataSourc
         outline.style = .sourceList
         outline.rowSizeStyle = .default
         outline.usesAutomaticRowHeights = true
+        outline.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
+        column.resizingMask = .autoresizingMask
         outline.dataSource = self
         outline.delegate = self
         outline.target = self

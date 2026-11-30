@@ -78,6 +78,11 @@ public struct ProofsheetSettings: Sendable, Equatable {
     public var editorImageFolder = "images"
     /// Pasted bitmaps: "automatic" (PNG; JPEG for large photos), "png", or "original".
     public var editorPastedImageFormat = "automatic"
+    /// Files sidebar order: "name", "dateModified" or "size"; folders above files.
+    public var filesSortOrder = "name"
+    public var filesFoldersFirst = true
+    /// Folder windows: Files and Contents "stacked" in the sidebar, or in "columns" side by side.
+    public var folderPaneLayout = "stacked"
 
     public init() {}
 
@@ -108,6 +113,9 @@ public struct ProofsheetSettings: Sendable, Equatable {
         static let checkLinks = "editorCheckLinks"
         static let imageFolder = "editorImageFolder"
         static let imageFormat = "editorPastedImageFormat"
+        static let filesSort = "filesSortOrder"
+        static let foldersFirst = "filesFoldersFirst"
+        static let paneLayout = "folderPaneLayout"
     }
 
     public static func load(from defaults: UserDefaults = SharedSettings.defaults()) -> ProofsheetSettings {
@@ -138,6 +146,9 @@ public struct ProofsheetSettings: Sendable, Equatable {
         if defaults.object(forKey: Key.checkLinks) != nil { settings.editorCheckLinks = defaults.bool(forKey: Key.checkLinks) }
         if let folder = defaults.string(forKey: Key.imageFolder), !folder.isEmpty { settings.editorImageFolder = folder }
         if let format = defaults.string(forKey: Key.imageFormat), ["automatic", "png", "original"].contains(format) { settings.editorPastedImageFormat = format }
+        if let order = defaults.string(forKey: Key.filesSort), ["name", "dateModified", "size"].contains(order) { settings.filesSortOrder = order }
+        if defaults.object(forKey: Key.foldersFirst) != nil { settings.filesFoldersFirst = defaults.bool(forKey: Key.foldersFirst) }
+        if let layout = defaults.string(forKey: Key.paneLayout), ["stacked", "columns"].contains(layout) { settings.folderPaneLayout = layout }
         return settings
     }
 
@@ -168,6 +179,9 @@ public struct ProofsheetSettings: Sendable, Equatable {
         defaults.set(editorCheckLinks, forKey: Key.checkLinks)
         defaults.set(editorImageFolder, forKey: Key.imageFolder)
         defaults.set(editorPastedImageFormat, forKey: Key.imageFormat)
+        defaults.set(filesSortOrder, forKey: Key.filesSort)
+        defaults.set(filesFoldersFirst, forKey: Key.foldersFirst)
+        defaults.set(folderPaneLayout, forKey: Key.paneLayout)
     }
 
     /// Posted (on the main thread) when settings change through `save`.

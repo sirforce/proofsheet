@@ -13,7 +13,18 @@ final class FolderWindowController: HostWindowController {
     private static var openWindows: [FolderWindowController] = []
 
     let rootURL: URL
-    private let sidebar = FolderSidebarViewController()
+    private let filesPane = FilesPaneController()
+    private let contentsPane = ContentsPaneController()
+    /// Stacked layout: Files above Contents in the sidebar, with a divider between them.
+    private let stack = NSSplitViewController()
+    private var stackFilesItem: NSSplitViewItem?
+    private var stackContentsItem: NSSplitViewItem?
+    /// Side-by-side layout: Contents in its own column between Files and the document.
+    private var contentsColumn: NSSplitViewItem?
+    /// Files shown recently, most recent last (older unedited ones are closed to save memory).
+    private var recentViewers: [ObjectIdentifier] = []
+    /// Arrowing through files quickly: only the latest selection is shown when it opens.
+    private var selectionGeneration = 0
     private let placeholder = MessageViewController()
     private var viewers: [DocumentViewController] = []
     private var watcher: FolderWatcher?
@@ -61,23 +72,29 @@ final class FolderWindowController: HostWindowController {
         windowFrameAutosaveName = "Proofsheet Folder \(rootURL.path(percentEncoded: false))"
         if !(window?.setFrameUsingName(windowFrameAutosaveName) ?? false) { window?.center() }
 
-        sidebarHost.show(sidebar)
-        sidebar.files.rootURL = rootURL
-        sidebar.files.onSelectFile = { [weak self] path in
+        applyPaneLayout()
+        filesPane.files.rootURL = rootURL
+        // Selecting in the list shows the file but keeps focus in the list, so the arrow keys
+        // keep browsing; Return moves to the document.
+        filesPane.files.onSelectFile = { [weak self] path in
             guard let self else { return }
-            showFile(rootURL.appending(path: path))
+            showFile(rootURL.appending(path: path), focusDocument: false)
         }
-        sidebar.files.isEdited = { [weak self] path in
+        filesPane.files.onReturn = { [weak self] in
+            guard let self, let viewer = activeDocument else { return }
+            window?.makeFirstResponder(viewer.isEditing ? viewer.editor.textView : viewer.content.renderer?.webView)
+        }
+        filesPane.files.isEdited = { [weak self] path in
             guard let self else { return false }
             let url = rootURL.appending(path: path).standardizedFileURL
             return viewers.contains { $0.markdownDocument?.fileURL?.standardizedFileURL == url && $0.markdownDocument?.isDocumentEdited == true }
         }
-        sidebar.search.onQueryChange = { [weak self] query in self?.runSearch(query) }
-        sidebar.search.onSelectMatch = { [weak self] path, match in self?.showMatch(path: path, match: match) }
-        sidebar.search.onReplace = { [weak self] query, template in self?.prepareReplace(query, template: template) }
-        sidebar.search.onRevert = { [weak self] id in self?.revertReplace(id) }
-        sidebar.search.onClose = { [weak self] in
-            self?.sidebar.hideSearch()
+        filesPane.search.onQueryChange = { [weak self] query in self?.runSearch(query) }
+        filesPane.search.onSelectMatch = { [weak self] path, match in self?.showMatch(path: path, match: match) }
+        filesPane.search.onReplace = { [weak self] query, template in self?.prepareReplace(query, template: template) }
+        filesPane.search.onRevert = { [weak self] id in self?.revertReplace(id) }
+        filesPane.search.onClose = { [weak self] in
+            self?.filesPane.hideSearch()
             self?.searchCancel?.cancel()
         }
         placeholder.message = String(localized: "Select a Markdown file.")
@@ -85,7 +102,7 @@ final class FolderWindowController: HostWindowController {
         updateTitle()
 
         editedObservation = NotificationCenter.default.addObserver(forName: MarkdownDocument.editedStateDidChange, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.sidebar.files.refreshEditedMarks() }
+            MainActor.assumeIsolated { self?.filesPane.files.refreshEditedMarks() }
         }
         // Settings ▸ General ▸ Show ignored files applies to open folder windows too.
         settingsObservation = NotificationCenter.default.addObserver(forName: ProofsheetSettings.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -127,10 +144,10 @@ final class FolderWindowController: HostWindowController {
             let tree = await Task.detached(priority: .userInitiated) { FolderScanner.scan(root, options: options) }.value
             guard let self, !Task.isCancelled else { return }
             self.tree = tree
-            sidebar.files.update(tree)
+            showTree()
             updateIndex(paths: tree.filePaths)
             if let current = activeDocument?.markdownDocument?.fileURL, let path = relativePath(of: current) {
-                sidebar.files.select(path)
+                filesPane.files.select(path)
             } else if opensReadmeAfterScan, activeDocument == nil, let readme = Self.readme(in: tree) {
                 showFile(rootURL.appending(path: readme))
             }
@@ -156,15 +173,27 @@ final class FolderWindowController: HostWindowController {
     // MARK: Showing files
 
     /// Shows a file of this folder, opening its document if needed.
-    func showFile(_ url: URL, fragment: String? = nil, then: ((DocumentViewController) -> Void)? = nil) {
+    func showFile(_ url: URL, fragment: String? = nil, focusDocument: Bool = true, then: ((DocumentViewController) -> Void)? = nil) {
         let url = url.standardizedFileURL
+        selectionGeneration += 1
+        let generation = selectionGeneration
         if let viewer = viewers.first(where: { $0.markdownDocument?.fileURL?.standardizedFileURL == url }) {
-            activate(viewer, fragment: fragment)
+            activate(viewer, fragment: fragment, focusDocument: focusDocument)
             then?(viewer)
             return
         }
         NSDocumentController.shared.openDocument(withContentsOf: url, display: false) { [weak self] document, _, error in
             guard let self else { return }
+            // A newer selection was made while this file opened: keep it ready, don't jump back.
+            if generation != selectionGeneration {
+                if let document = document as? MarkdownDocument, document.viewController == nil {
+                    let viewer = DocumentViewController(document: document)
+                    document.folderHost = self
+                    viewers.append(viewer)
+                    closeLeastRecentViewers()
+                }
+                return
+            }
             if let error {
                 placeholder.message = error.localizedDescription
                 show(nil, placeholder: placeholder)
@@ -176,18 +205,18 @@ final class FolderWindowController: HostWindowController {
                 placeholder.message = String(localized: "“\(url.lastPathComponent)” is open in another window.")
                 placeholder.action = (String(localized: "Show Window"), { existing.view.window?.makeKeyAndOrderFront(nil) })
                 show(nil, placeholder: placeholder)
-                if let path = relativePath(of: url) { sidebar.files.select(path) }
+                if let path = relativePath(of: url) { filesPane.files.select(path) }
                 return
             }
             let viewer = document.viewController ?? DocumentViewController(document: document)
             document.folderHost = self
-            viewers.append(viewer)
-            activate(viewer, fragment: fragment)
+            if !viewers.contains(where: { $0 === viewer }) { viewers.append(viewer) }
+            activate(viewer, fragment: fragment, focusDocument: focusDocument)
             then?(viewer)
         }
     }
 
-    private func activate(_ viewer: DocumentViewController, fragment: String?) {
+    private func activate(_ viewer: DocumentViewController, fragment: String?, focusDocument: Bool = true) {
         guard let document = viewer.markdownDocument else { return }
         if let current = self.document as? NSDocument, current !== document {
             current.removeWindowController(self)
@@ -195,14 +224,130 @@ final class FolderWindowController: HostWindowController {
         if self.document as? NSDocument !== document { document.addWindowController(self) }
         placeholder.action = nil
         show(viewer)
-        if let url = document.fileURL, let path = relativePath(of: url) { sidebar.files.select(path) }
-        window?.makeFirstResponder(viewer.isEditing ? viewer.editor.textView : viewer.content.renderer?.webView)
+        if let url = document.fileURL, let path = relativePath(of: url) { filesPane.files.select(path) }
+        if focusDocument { window?.makeFirstResponder(viewer.isEditing ? viewer.editor.textView : viewer.content.renderer?.webView) }
+        recentViewers.removeAll { $0 == ObjectIdentifier(viewer) }
+        recentViewers.append(ObjectIdentifier(viewer))
+        closeLeastRecentViewers()
         if let fragment { Task { await viewer.content.scrollToHeading(fragment) } }
     }
 
     override func activeDocumentDidChange() {
-        sidebar.tableOfContents = activeDocument?.tableOfContents
+        contentsPane.show(activeDocument?.tableOfContents)
         updateTitle()
+    }
+
+    /// Keeps memory flat while browsing: files beyond the most recent few are closed unless
+    /// they're being edited, have unsaved changes or are waiting for a choice.
+    private func closeLeastRecentViewers(keeping limit: Int = 6) {
+        let closable = viewers.filter { viewer in
+            guard viewer !== activeDocument, let document = viewer.markdownDocument else { return false }
+            return !viewer.isEditing && !document.isDocumentEdited && !document.hasUnresolvedExternalChange
+        }
+        let excess = viewers.count - limit
+        guard excess > 0 else { return }
+        let rank = { (viewer: DocumentViewController) in self.recentViewers.firstIndex(of: ObjectIdentifier(viewer)) ?? -1 }
+        for viewer in closable.sorted(by: { rank($0) < rank($1) }).prefix(excess) {
+            viewer.tearDown()
+            if let document = viewer.markdownDocument {
+                document.folderHost = nil
+                document.close()
+            }
+            viewers.removeAll { $0 === viewer }
+            recentViewers.removeAll { $0 == ObjectIdentifier(viewer) }
+        }
+    }
+
+    // MARK: Panes: Files and Contents (stacked or side by side), sorting
+
+    private var settingsLayout: String { ProofsheetSettings.load().folderPaneLayout }
+
+    private func applyPaneLayout() {
+        if let contentsColumn { splitViewController.removeSplitViewItem(contentsColumn) }
+        contentsColumn = nil
+        for item in stack.splitViewItems { stack.removeSplitViewItem(item) }
+        stackFilesItem = nil
+        stackContentsItem = nil
+        if settingsLayout == "columns" {
+            sidebarHost.show(filesPane)
+            let item = NSSplitViewItem(contentListWithViewController: contentsPane)
+            item.canCollapse = true
+            item.minimumThickness = 160
+            item.maximumThickness = 420
+            splitViewController.insertSplitViewItem(item, at: 1)
+            contentsColumn = item
+        } else {
+            stack.splitView.isVertical = false
+            let files = NSSplitViewItem(viewController: filesPane)
+            files.canCollapse = true
+            files.minimumThickness = 120
+            let contents = NSSplitViewItem(viewController: contentsPane)
+            contents.canCollapse = true
+            contents.minimumThickness = 80
+            stack.addSplitViewItem(files)
+            stack.addSplitViewItem(contents)
+            stack.splitView.autosaveName = "ProofsheetFolderPanes"
+            stackFilesItem = files
+            stackContentsItem = contents
+            sidebarHost.show(stack)
+        }
+    }
+
+    @objc func toggleSideBySide(_ sender: Any?) {
+        var settings = ProofsheetSettings.load()
+        settings.folderPaneLayout = settings.folderPaneLayout == "columns" ? "stacked" : "columns"
+        settings.save()
+        if sidebarItem.isCollapsed { sidebarItem.isCollapsed = false }
+        applyPaneLayout()
+    }
+
+    @objc func toggleFilesPane(_ sender: Any?) {
+        if let stackFilesItem, let stackContentsItem {
+            if sidebarItem.isCollapsed { sidebarItem.animator().isCollapsed = false; stackFilesItem.isCollapsed = false; return }
+            // Hiding the last visible pane hides the sidebar instead.
+            if !stackFilesItem.isCollapsed, stackContentsItem.isCollapsed { sidebarItem.animator().isCollapsed = true; return }
+            stackFilesItem.animator().isCollapsed.toggle()
+        } else {
+            sidebarItem.animator().isCollapsed.toggle()
+        }
+    }
+
+    @objc func toggleContentsPane(_ sender: Any?) {
+        if let stackFilesItem, let stackContentsItem {
+            if sidebarItem.isCollapsed { sidebarItem.animator().isCollapsed = false; stackContentsItem.isCollapsed = false; return }
+            if !stackContentsItem.isCollapsed, stackFilesItem.isCollapsed { sidebarItem.animator().isCollapsed = true; return }
+            stackContentsItem.animator().isCollapsed.toggle()
+        } else {
+            contentsColumn?.animator().isCollapsed.toggle()
+        }
+    }
+
+    private var filesPaneVisible: Bool { !sidebarItem.isCollapsed && !(stackFilesItem?.isCollapsed ?? false) }
+    private var contentsPaneVisible: Bool {
+        if let stackContentsItem { return !sidebarItem.isCollapsed && !stackContentsItem.isCollapsed }
+        return !(contentsColumn?.isCollapsed ?? true)
+    }
+
+    /// The tree in the chosen order (re-sorting doesn't rescan).
+    private func showTree() {
+        guard let tree else { return }
+        let settings = ProofsheetSettings.load()
+        let order = FolderTree.SortOrder(rawValue: settings.filesSortOrder) ?? .name
+        filesPane.files.update(tree.sorted(by: order, foldersFirst: settings.filesFoldersFirst))
+    }
+
+    @objc func sortFiles(_ sender: NSMenuItem) {
+        var settings = ProofsheetSettings.load()
+        settings.filesSortOrder = FolderTree.SortOrder.allCases[max(0, min(2, sender.tag))].rawValue
+        settings.save()
+        for controller in Self.openWindows { controller.showTree() }
+    }
+
+    @objc func toggleFoldersOnTop(_ sender: Any?) {
+        var settings = ProofsheetSettings.load()
+        settings.filesFoldersFirst.toggle()
+        settings.save()
+        for controller in Self.openWindows { controller.showTree() }
     }
 
     /// Links to Markdown files inside the folder open here.
@@ -228,7 +373,7 @@ final class FolderWindowController: HostWindowController {
 
     @objc func showFindInFolder(_ sender: Any?) {
         if sidebarItem.isCollapsed { sidebarItem.animator().isCollapsed = false }
-        sidebar.showSearch()
+        filesPane.showSearch()
     }
 
     private func updateIndex(paths: [String]) {
@@ -237,8 +382,8 @@ final class FolderWindowController: HostWindowController {
         indexTask = Task { @MainActor [weak self] in
             await previous?.value
             await index.update(paths: paths)
-            guard let self, sidebar.isSearching, !sidebar.search.query.text.isEmpty else { return }
-            runSearch(sidebar.search.query) // results follow changes on disk
+            guard let self, filesPane.isSearching, !filesPane.search.query.text.isEmpty else { return }
+            runSearch(filesPane.search.query) // results follow changes on disk
         }
     }
 
@@ -268,10 +413,10 @@ final class FolderWindowController: HostWindowController {
     private func runSearch(_ query: FolderQuery) {
         searchCancel?.cancel()
         searchTask?.cancel()
-        guard !query.text.isEmpty else { sidebar.search.show([]); return }
+        guard !query.text.isEmpty else { filesPane.search.show([]); return }
         let cancel = CancelFlag()
         searchCancel = cancel
-        sidebar.search.showSearching()
+        filesPane.search.showSearching()
         searchTask = Task { @MainActor [weak self] in
             guard let self else { return }
             let documents = await currentDocuments()
@@ -280,8 +425,8 @@ final class FolderWindowController: HostWindowController {
             }.value
             guard !cancel.isCancelled else { return }
             switch outcome {
-            case .success(let results): sidebar.search.show(results)
-            case .failure(let error): sidebar.search.show([], error: (error as? FolderQuery.InvalidPattern)?.message ?? error.localizedDescription)
+            case .success(let results): filesPane.search.show(results)
+            case .failure(let error): filesPane.search.show([], error: (error as? FolderQuery.InvalidPattern)?.message ?? error.localizedDescription)
             }
         }
     }
@@ -351,7 +496,7 @@ final class FolderWindowController: HostWindowController {
         var text = String(localized: "Replaced \(count) in \(written.count + inEditors) files.")
         if inEditors > 0 { text += " " + String(localized: "Open files: use Undo.") }
         if !skipped.isEmpty { text += " " + String(localized: "Skipped (changed or not editable): \(skipped.joined(separator: ", ")).") }
-        sidebar.search.addLogEntry(id: id, text: text, canRevert: !written.isEmpty)
+        filesPane.search.addLogEntry(id: id, text: text, canRevert: !written.isEmpty)
         reportWrittenBytes(written.map { ($0.url, $0.written) })
         rescan()
     }
@@ -375,7 +520,7 @@ final class FolderWindowController: HostWindowController {
         }
         var text = String(localized: "Reverted \(reverted) files.")
         if !changed.isEmpty { text += " " + String(localized: "Not reverted (changed since): \(changed.joined(separator: ", ")).") }
-        sidebar.search.markReverted(id: id, text: text)
+        filesPane.search.markReverted(id: id, text: text)
         reportWrittenBytes(entries.map { ($0.url, (try? Data(contentsOf: $0.url)) ?? Data()) })
         rescan()
     }
@@ -383,7 +528,7 @@ final class FolderWindowController: HostWindowController {
     /// UI testing: the bytes now on disk for files Replace in Folder touched.
     private func reportWrittenBytes(_ files: [(URL, Data)]) {
         guard AppDelegate.isUITesting else { return }
-        sidebar.search.testingExtra = files.map { "bytes:\($0.0.lastPathComponent)=\($0.1.base64EncodedString())" }.joined(separator: " ")
+        filesPane.search.testingExtra = files.map { "bytes:\($0.0.lastPathComponent)=\($0.1.base64EncodedString())" }.joined(separator: " ")
     }
 
     // MARK: Link Report for the whole folder (spec §19.2)
@@ -424,6 +569,25 @@ final class FolderWindowController: HostWindowController {
 
     override func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(showFindInFolder(_:)) { return true }
+        let settings = ProofsheetSettings.load()
+        switch item.action {
+        case #selector(sortFiles(_:)):
+            item.state = FolderTree.SortOrder.allCases.firstIndex(where: { $0.rawValue == settings.filesSortOrder }) == item.tag ? .on : .off
+            return true
+        case #selector(toggleFoldersOnTop(_:)):
+            item.state = settings.filesFoldersFirst ? .on : .off
+            return true
+        case #selector(toggleSideBySide(_:)):
+            item.state = settings.folderPaneLayout == "columns" ? .on : .off
+            return true
+        case #selector(toggleFilesPane(_:)):
+            item.title = filesPaneVisible ? String(localized: "Hide Files") : String(localized: "Show Files")
+            return true
+        case #selector(toggleContentsPane(_:)):
+            item.title = contentsPaneVisible ? String(localized: "Hide Contents") : String(localized: "Show Contents")
+            return true
+        default: break
+        }
         if item.action == #selector(toggleIgnoredFiles(_:)) {
             item.state = ProofsheetSettings.load().showIgnoredFiles ? .on : .off
             return true
@@ -479,62 +643,6 @@ final class CancelFlag: @unchecked Sendable {
     private var cancelled = false
     var isCancelled: Bool { lock.withLock { cancelled } }
     func cancel() { lock.withLock { cancelled = true } }
-}
-
-/// Files | Contents above the folder window's sidebar.
-final class FolderSidebarViewController: NSViewController {
-    let files = FilesViewController()
-    let search = FolderSearchViewController()
-    /// Find in Folder replaces the file list while it's open.
-    private(set) var isSearching = false
-    private let container = ContainerViewController()
-    private let modes = NSSegmentedControl(labels: [String(localized: "Files"), String(localized: "Contents")],
-                                           trackingMode: .selectOne, target: nil, action: nil)
-    var tableOfContents: SidebarViewController? {
-        didSet { if modes.selectedSegment == 1 { container.show(tableOfContents) } }
-    }
-
-    override func loadView() {
-        let root = NSView()
-        modes.selectedSegment = 0
-        modes.target = self
-        modes.action = #selector(modeChanged(_:))
-        modes.segmentDistribution = .fillEqually
-        modes.setAccessibilityIdentifier("SidebarMode")
-        addChild(container)
-        for view in [modes, container.view] as [NSView] {
-            view.translatesAutoresizingMaskIntoConstraints = false
-            root.addSubview(view)
-        }
-        NSLayoutConstraint.activate([
-            modes.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor, constant: 6),
-            modes.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 10),
-            modes.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -10),
-            container.view.topAnchor.constraint(equalTo: modes.bottomAnchor, constant: 6),
-            container.view.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            container.view.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            container.view.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-        ])
-        view = root
-        container.show(files)
-    }
-
-    @objc private func modeChanged(_ sender: NSSegmentedControl) {
-        container.show(sender.selectedSegment == 0 ? (isSearching ? search : files) : tableOfContents)
-    }
-
-    func showSearch() {
-        loadViewIfNeeded()
-        isSearching = true
-        modes.selectedSegment = 0
-        container.show(search)
-        search.focus()
-    }
-
-    func hideSearch() {
-        isSearching = false
-        if modes.selectedSegment == 0 { container.show(files) }
-    }
 }
 
 /// A centered message with an optional button (no file selected, file open elsewhere).

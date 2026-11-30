@@ -68,6 +68,7 @@
 		854206B68AA57A70A32345A6 /* DocumentViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA4C4365E9C9CC59E9F16573 /* DocumentViewController.swift */; };
 		88949FA947C73B74AD6EACEF /* EditorUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2B77C863C5F8E67AAD03357 /* EditorUITests.swift */; };
 		895EDD30A18A74FDA58E0A90 /* EditableText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 954B3B1A7807E9182C2A1054 /* EditableText.swift */; };
+		8A35E3C58EC127794BC33834 /* FolderPanes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4BC2584ABB32C4B732774EF /* FolderPanes.swift */; };
 		8FE1F755C9F2CBF94C752041 /* GitIgnore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 915244326B51A2FD77FEC5BD /* GitIgnore.swift */; };
 		90E57A51C4C14D4F53104501 /* FindReplacePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBECC647A7BDE9451EAB04F9 /* FindReplacePanel.swift */; };
 		91E70D163DFF9C4AAEF06CFA /* SharedSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36B54E4724AD50D1112B6005 /* SharedSettings.swift */; };
@@ -323,6 +324,7 @@
 		BC47CA171B088A12D1919824 /* MarkdownFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownFormat.swift; sourceTree = "<group>"; };
 		BF940BE1F1A09E1FBE955AE9 /* HTMLEntities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTMLEntities.swift; sourceTree = "<group>"; };
 		C232EB7440BAA3B4F20747CB /* SoakUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoakUITests.swift; sourceTree = "<group>"; };
+		C4BC2584ABB32C4B732774EF /* FolderPanes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderPanes.swift; sourceTree = "<group>"; };
 		C68A875A61B23BFD707FA7C9 /* FolderWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderWatcher.swift; sourceTree = "<group>"; };
 		C781ECDAB90FD3A08CFBED3A /* AttributedMarkdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttributedMarkdown.swift; sourceTree = "<group>"; };
 		C9831ED729DFC516C96B9ED2 /* MarkdownPreview.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MarkdownPreview.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -512,6 +514,7 @@
 			isa = PBXGroup;
 			children = (
 				ED5EE730BC4C4B0D5109D931 /* FilesViewController.swift */,
+				C4BC2584ABB32C4B732774EF /* FolderPanes.swift */,
 				FE4A3E4F996D2BB451DEBA92 /* FolderSearchViewController.swift */,
 				C68A875A61B23BFD707FA7C9 /* FolderWatcher.swift */,
 				60E3F5EE9A2EA4A650CEC925 /* FolderWindowController.swift */,
@@ -1086,6 +1089,7 @@
 				0F7ED5FC35F33F8290554429 /* ExternalChangeBar.swift in Sources */,
 				A5D7C89A4CD58F1E06B88E41 /* FilesViewController.swift in Sources */,
 				90E57A51C4C14D4F53104501 /* FindReplacePanel.swift in Sources */,
+				8A35E3C58EC127794BC33834 /* FolderPanes.swift in Sources */,
 				000CD2187153243E7ABCB648 /* FolderSearchViewController.swift in Sources */,
 				A0E2A58B79EE38DD47E04425 /* FolderWatcher.swift in Sources */,
 				7CFDA3FE1A65F08F21CA34B9 /* FolderWindowController.swift in Sources */,

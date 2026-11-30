@@ -2,6 +2,13 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-30 · Owner feedback: folder window panes, keyboard browsing, sorting
+
+- **Names were cut short in a wide sidebar** (`CURR…S.md`): the outline's only column kept its initial width instead of following the pane. The Files list, the table of contents and the search results now resize their column with the pane.
+- **Files and Contents are separate panes**, not tabs: stacked in the sidebar with a draggable divider (the default, positions remembered), or side by side as their own resizable columns (View ▸ Files and Contents Side by Side; the Contents column uses AppKit's content-list style, as in Mail). Each can be hidden from the View menu; hiding the last visible pane hides the sidebar.
+- **Keyboard browsing:** selecting a file in the list (click or arrow keys) shows it but keeps focus in the list; Return moves focus to the document. Arrowing quickly is safe: a file that finishes opening after a newer selection is kept ready but not shown, and files beyond the six most recently shown are closed unless they're being edited, have unsaved changes or are waiting for a choice, so memory stays flat in large folders.
+- **Sorting:** View ▸ Sort Files By (and a sort button on the Files pane): Name, Date Modified (newest first; a folder takes its newest file's date) or Size (largest first; a folder takes its files' total), with Folders on Top (default on). Re-sorting doesn't rescan the folder. Name order ignores case, as Finder's does.
+
 ## 2026-11-30 · Phase 8: tables; File ▸ Open for folders
 
 - **File ▸ Open couldn't choose folders (owner report).** Setting `canChooseDirectories` in `beginOpenPanel(_:forTypes:)` isn't enough: AppKit then filters the panel by the document types (Markdown), which greys folders out. File ▸ Open now shows its own panel allowing Markdown files and folders (`UTType.folder`); each choice goes through the document controller, so recents, folder windows and already-open documents behave as before. UI tests can't drive the sandboxed Open panel, so this needs a check by hand (owner, preview 1.2.0 (6)).

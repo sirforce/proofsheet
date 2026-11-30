@@ -145,6 +145,27 @@ import Testing
         #expect(limited.filePaths == ["A.markdown", "b.md"]) // first two alphabetically
     }
 
+    @Test func sortsByNameDateOrSizeWithOrWithoutFoldersFirst() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "sort-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let now = Date()
+        for (path, size, age) in [("b.md", 30, 300.0), ("a.md", 10, 100.0), ("z-folder/new.md", 5, 10.0), ("c.md", 20, 200.0)] {
+            let url = root.appending(path: path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(repeating: 0x41, count: size).write(to: url)
+            try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-age)], ofItemAtPath: url.path)
+        }
+        let tree = FolderScanner.scan(root)
+        func names(_ order: FolderTree.SortOrder, _ foldersFirst: Bool) -> [String] {
+            tree.sorted(by: order, foldersFirst: foldersFirst).root.children.map(\.name)
+        }
+        #expect(names(.name, true) == ["z-folder", "a.md", "b.md", "c.md"])
+        #expect(names(.name, false) == ["a.md", "b.md", "c.md", "z-folder"])
+        #expect(names(.dateModified, false) == ["z-folder", "a.md", "c.md", "b.md"], "a folder takes its newest file's date")
+        #expect(names(.size, true) == ["z-folder", "b.md", "c.md", "a.md"])
+        #expect(names(.size, false) == ["b.md", "c.md", "a.md", "z-folder"])
+    }
+
     @Test func scanMeetsTheBudgetFor2000Files() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "scan-big-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: root) }

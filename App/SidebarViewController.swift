@@ -32,6 +32,8 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         outline.floatsGroupRows = false
         outline.indentationPerLevel = 12
         outline.autoresizesOutlineColumn = true
+        outline.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
+        column.resizingMask = .autoresizingMask
         outline.dataSource = self
         outline.delegate = self
         outline.setAccessibilityLabel(String(localized: "Table of Contents"))

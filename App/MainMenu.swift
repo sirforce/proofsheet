@@ -149,6 +149,10 @@ enum MainMenu {
         // View
         let view = submenu(String(localized: "View"), in: main)
         view.addItem(item(String(localized: "Show Sidebar"), #selector(HostWindowController.toggleTableOfContents(_:)), "s", [.command, .control]))
+        view.addItem(withTitle: String(localized: "Hide Files"), action: #selector(FolderWindowController.toggleFilesPane(_:)), keyEquivalent: "")
+        view.addItem(withTitle: String(localized: "Hide Contents"), action: #selector(FolderWindowController.toggleContentsPane(_:)), keyEquivalent: "")
+        view.addItem(withTitle: String(localized: "Files and Contents Side by Side"), action: #selector(FolderWindowController.toggleSideBySide(_:)), keyEquivalent: "")
+        view.addItem(withTitle: String(localized: "Sort Files By"), action: nil, keyEquivalent: "").submenu = FilesPaneController.sortMenu(withButtonImage: false)
         view.addItem(withTitle: String(localized: "Show Ignored Files"), action: #selector(FolderWindowController.toggleIgnoredFiles(_:)), keyEquivalent: "")
         view.addItem(.separator())
         view.addItem(withTitle: String(localized: "Actual Size"), action: #selector(DocumentViewController.actualSize(_:)), keyEquivalent: "0")

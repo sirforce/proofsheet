@@ -18,8 +18,10 @@ final class FilesViewController: NSViewController, NSOutlineViewDataSource, NSOu
     /// Whether a file has unsaved changes (shown as a dot).
     var isEdited: (String) -> Bool = { _ in false }
     var rootURL: URL?
+    /// Return in the list: move to the document.
+    var onReturn: (() -> Void)?
 
-    private let outline = NSOutlineView()
+    private let outline = FilesOutlineView()
     private var roots: [Item] = []
     private var itemsByPath: [String: Item] = [:]
     private var suppressSelection = false
@@ -36,6 +38,10 @@ final class FilesViewController: NSViewController, NSOutlineViewDataSource, NSOu
         outline.rowSizeStyle = .default
         outline.indentationPerLevel = 14
         outline.autoresizesOutlineColumn = true
+        // The column fills the pane, so names use the whole width (they were cut short).
+        outline.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
+        column.resizingMask = .autoresizingMask
+        outline.onReturn = { [weak self] in self?.onReturn?() }
         outline.dataSource = self
         outline.delegate = self
         outline.target = self
@@ -216,5 +222,15 @@ private final class FileCell: NSTableCellView {
         if isIgnored { label += ", " + String(localized: "ignored") }
         if isEdited { label += ", " + String(localized: "edited") }
         setAccessibilityLabel(label)
+    }
+}
+
+/// The Files list: Return moves to the document (arrow keys keep browsing).
+final class FilesOutlineView: NSOutlineView {
+    var onReturn: (() -> Void)?
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 36 || event.keyCode == 76 { onReturn?(); return } // Return, Enter
+        super.keyDown(with: event)
     }
 }
