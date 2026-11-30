@@ -169,8 +169,7 @@ final class FolderUITests: XCTestCase {
         XCTAssertEqual(folderState("files", { $0 != "-" }), "docs/api/index.md")
         XCTAssertEqual(folderState("results", { $0 == "1" }), "1")
 
-        app.descendants(matching: .any)["FolderSearchOptions"].click() // a pull-down: a menu button
-        app.menuItems["Search Source"].click()
+        app.radioButtons["Source"].click() // a segmented control's segments are radio buttons
         XCTAssertEqual(folderState("results", { $0 == "2" }), "2", "the source includes the link URL")
         XCTAssertEqual(folderState("files", { $0.contains("README.md") }), "docs/api/index.md,README.md", "results follow the sidebar's order")
 
@@ -216,6 +215,54 @@ final class FolderUITests: XCTestCase {
         deadline = Date().addingTimeInterval(10)
         while Date() < deadline, written() != original { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
         XCTAssertEqual(written(), original, "Revert puts the file back byte for byte")
+    }
+
+    /// The Search pane (spec §20.3): dismissing a result, excluding files, inline previews of a
+    /// replacement, and Replace This Match writing just that change.
+    @MainActor
+    func testSearchPaneFiltersPreviewsAndReplacesOneMatch() throws {
+        _ = launch("-ProofsheetEditFolderCopy")
+        XCTAssertTrue(waitForTitle(containing: "README"))
+        app.typeKey("f", modifierFlags: [.command, .shift])
+        let field = app.searchFields["FolderSearchField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("folder")
+        XCTAssertEqual(folderState("results", { $0 == "3" }), "3", "two in README.md, one in notes.md")
+
+        // ⌘⌫ dismisses the selected result; the file is untouched.
+        field.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.delete, modifierFlags: .command)
+        XCTAssertEqual(folderState("results", { $0 == "2" }), "2")
+
+        // Exclude README.md: only notes.md is searched.
+        app.descendants(matching: .any)["FolderSearchFilters"].click()
+        let exclude = app.textFields["FolderSearchExclude"]
+        XCTAssertTrue(exclude.waitForExistence(timeout: 5))
+        exclude.click()
+        exclude.typeText("README.md")
+        XCTAssertEqual(folderState("files", { $0 == "notes.md" }), "notes.md")
+
+        // Replace shows each change inline, and one match can be replaced on its own.
+        app.descendants(matching: .any)["FolderReplaceToggle"].click()
+        let replacement = app.textFields["FolderReplaceField"]
+        XCTAssertTrue(replacement.waitForExistence(timeout: 5))
+        replacement.click()
+        replacement.typeText("directory")
+        XCTAssertEqual(folderState("previews", { $0 == "1" }), "1")
+        let one = app.outlines["FolderSearchResults"].buttons["SearchReplaceOne"].firstMatch
+        XCTAssertTrue(one.waitForExistence(timeout: 5))
+        one.click()
+
+        let replaced = Data("# Notes\n\nPlain notes at the top of the directory.\n".utf8)
+        let state = app.descendants(matching: .any).matching(identifier: "FolderState").firstMatch
+        let written = { () -> Data? in
+            let token = (state.value as? String ?? "").split(separator: " ").first { $0.hasPrefix("bytes:notes.md=") }
+            return token.flatMap { Data(base64Encoded: String($0.dropFirst("bytes:notes.md=".count))) }
+        }
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline, written() != replaced { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+        XCTAssertEqual(written(), replaced)
+        XCTAssertEqual(folderState("results", { $0 == "0" }), "0", "the results follow the change on disk")
     }
 
     // MARK: Link checking (spec §19.2)

@@ -9,6 +9,14 @@ class PaneViewController: NSViewController {
     /// Optional control at the trailing end of the header.
     var accessory: NSView? { didSet { installAccessory() } }
     private let header = NSStackView()
+    private let titleLabel = NSTextField(labelWithString: "")
+
+    /// Changes the header (the Files pane reads "Search" while searching).
+    func setPaneTitle(_ title: String) {
+        loadViewIfNeeded()
+        titleLabel.stringValue = title
+        view.setAccessibilityLabel(title)
+    }
 
     init(title: String, identifier: String) {
         paneTitle = title
@@ -21,7 +29,8 @@ class PaneViewController: NSViewController {
 
     override func loadView() {
         let root = NSView()
-        let label = NSTextField(labelWithString: paneTitle)
+        let label = titleLabel
+        label.stringValue = paneTitle
         label.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
         label.textColor = .secondaryLabelColor
         header.orientation = .horizontal
@@ -58,7 +67,7 @@ class PaneViewController: NSViewController {
     }
 }
 
-/// The Files pane: the folder's files, or Find in Folder while it's open.
+/// The Files pane: the folder's files, or the Search pane while Find in Folder is open.
 final class FilesPaneController: PaneViewController {
     let files = FilesViewController()
     let search = FolderSearchViewController()
@@ -102,12 +111,16 @@ final class FilesPaneController: PaneViewController {
         loadViewIfNeeded()
         isSearching = true
         container.show(search)
+        setPaneTitle(String(localized: "Search"))
+        accessory?.isHidden = true
         search.focus()
     }
 
     func hideSearch() {
         isSearching = false
         container.show(files)
+        setPaneTitle(String(localized: "Files"))
+        accessory?.isHidden = false
     }
 }
 

@@ -89,9 +89,11 @@ final class FolderWindowController: HostWindowController {
             let url = rootURL.appending(path: path).standardizedFileURL
             return viewers.contains { $0.markdownDocument?.fileURL?.standardizedFileURL == url && $0.markdownDocument?.isDocumentEdited == true }
         }
-        filesPane.search.onQueryChange = { [weak self] query in self?.runSearch(query) }
+        filesPane.search.onQueryChange = { [weak self] request in self?.runSearch(request) }
         filesPane.search.onSelectMatch = { [weak self] path, match in self?.showMatch(path: path, match: match) }
+        filesPane.search.onOpenInNewWindow = { [weak self] path, match in self?.showMatchInNewWindow(path: path, match: match) }
         filesPane.search.onReplace = { [weak self] query, template in self?.prepareReplace(query, template: template) }
+        filesPane.search.onReplaceOne = { [weak self] path, match, template in self?.replaceOne(path: path, match: match, template: template) }
         filesPane.search.onRevert = { [weak self] id in self?.revertReplace(id) }
         filesPane.search.onClose = { [weak self] in
             self?.filesPane.hideSearch()
@@ -383,7 +385,7 @@ final class FolderWindowController: HostWindowController {
             await previous?.value
             await index.update(paths: paths)
             guard let self, filesPane.isSearching, !filesPane.search.query.text.isEmpty else { return }
-            runSearch(filesPane.search.query) // results follow changes on disk
+            runSearch(filesPane.search.request) // results follow changes on disk
         }
     }
 
@@ -410,23 +412,55 @@ final class FolderWindowController: HostWindowController {
             .filter { $0.isEditing && $0.markdownDocument?.isEditing == true && $0.markdownDocument?.fileURL.flatMap { relativePath(of: $0) } != nil }
     }
 
-    private func runSearch(_ query: FolderQuery) {
+    private func runSearch(_ request: FolderSearchViewController.Request) {
         searchCancel?.cancel()
         searchTask?.cancel()
+        let query = request.query
         guard !query.text.isEmpty else { filesPane.search.show([]); return }
         let cancel = CancelFlag()
         searchCancel = cancel
         filesPane.search.showSearching()
         searchTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            let documents = await currentDocuments()
-            let outcome = await Task.detached(priority: .userInitiated) { () -> Result<[FolderFileMatches], Error> in
-                Result { try FolderSearch.search(documents, query: query, isCancelled: { cancel.isCancelled }) }
+            let documents = await searchedDocuments(request.filter)
+            let template = request.previewTemplate
+            let outcome = await Task.detached(priority: .userInitiated) { () -> Result<([FolderFileMatches], [String: [Int: String]]), Error> in
+                Result {
+                    let results = try FolderSearch.search(documents, query: query, isCancelled: { cancel.isCancelled })
+                    guard let template, !results.isEmpty else { return (results, [:]) }
+                    // Inline previews: what each match becomes.
+                    let matched = Set(results.map(\.path))
+                    let plan = try FolderReplace.plan(documents.filter { matched.contains($0.path) }, query: query, template: template)
+                    return (results, plan.mapValues { Dictionary($0.map { ($0.range.location, $0.replacement) }, uniquingKeysWith: { first, _ in first }) })
+                }
             }.value
             guard !cancel.isCancelled else { return }
             switch outcome {
-            case .success(let results): filesPane.search.show(results)
+            case .success(let (results, previews)): filesPane.search.show(results, previews: previews)
             case .failure(let error): filesPane.search.show([], error: (error as? FolderQuery.InvalidPattern)?.message ?? error.localizedDescription)
+            }
+        }
+    }
+
+    /// The documents the Search pane's include and exclude fields leave in.
+    private func searchedDocuments(_ filter: PathFilter) async -> [SearchDocument] {
+        let documents = await currentDocuments()
+        return filter.isEmpty ? documents : documents.filter { filter.matches($0.path) }
+    }
+
+    /// ⌥↩ on a result: the file in its own window (here, if this window already has it open).
+    private func showMatchInNewWindow(path: String, match: FolderMatch) {
+        let url = rootURL.appending(path: path).standardizedFileURL
+        if viewers.contains(where: { $0.markdownDocument?.fileURL?.standardizedFileURL == url }) {
+            showMatch(path: path, match: match)
+            return
+        }
+        NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { document, _, error in
+            if let error { NSApp.presentError(error); return }
+            guard let viewer = (document as? MarkdownDocument)?.viewController else { return }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(300))
+                viewer.reveal(line: match.line, range: match.sourceRange)
             }
         }
     }
@@ -443,7 +477,7 @@ final class FolderWindowController: HostWindowController {
         guard query.scope == .source, let window else { return }
         Task { @MainActor [weak self] in
             guard let self else { return }
-            let documents = await currentDocuments()
+            let documents = await searchedDocuments(filesPane.search.request.filter)
             let plan: [String: [FolderReplacement]]
             do { plan = try FolderReplace.plan(documents, query: query, template: template) } catch { NSSound.beep(); return }
             guard !plan.isEmpty else { NSSound.beep(); return }
@@ -455,6 +489,21 @@ final class FolderWindowController: HostWindowController {
                 guard !chosen.isEmpty else { return }
                 self?.applyReplacements(chosen, sources: sources)
             }
+        }
+    }
+
+    /// Replace This Match: one change, written like Replace All (and in the log).
+    private func replaceOne(path: String, match: FolderMatch, template: String) {
+        guard let location = match.sourceRange?.location else { NSSound.beep(); return }
+        let query = filesPane.search.query
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let documents = await currentDocuments().filter { $0.path == path }
+            guard let change = (try? FolderReplace.plan(documents, query: query, template: template))?[path]?.first(where: { $0.range.location == location }) else {
+                NSSound.beep()
+                return
+            }
+            applyReplacements([change], sources: Dictionary(documents.map { ($0.path, $0.source) }, uniquingKeysWith: { first, _ in first }))
         }
     }
 

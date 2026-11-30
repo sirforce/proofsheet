@@ -126,4 +126,22 @@ import Testing
             #expect(best < .milliseconds(200), "\(scope) search took \(best)")
         }
     }
+
+    @Test func includeAndExcludePatterns() {
+        let paths = ["README.md", "docs/guide.md", "docs/api/index.md", "notes/2026/plan.md", "drafts/wip.draft.md"]
+        func kept(_ include: String, _ exclude: String = "") -> [String] {
+            let filter = PathFilter(include: include, exclude: exclude)
+            return paths.filter(filter.matches)
+        }
+        #expect(kept("") == paths)
+        #expect(kept("docs/**") == ["docs/guide.md", "docs/api/index.md"])
+        #expect(kept("docs/") == ["docs/guide.md", "docs/api/index.md"])
+        #expect(kept("docs/*.md") == ["docs/guide.md"], "* stays within a folder")
+        #expect(kept("api") == ["docs/api/index.md"], "a folder name anywhere")
+        #expect(kept("*.draft.md") == ["drafts/wip.draft.md"])
+        #expect(kept("docs/, notes/") == ["docs/guide.md", "docs/api/index.md", "notes/2026/plan.md"])
+        #expect(kept("", "*.draft.md, notes") == ["README.md", "docs/guide.md", "docs/api/index.md"])
+        #expect(kept("docs/**", "api/") == ["docs/guide.md", "docs/api/index.md"], "api/ is anchored: only a root folder named api; but…")
+        #expect(kept("docs/**", "api") == ["docs/guide.md"], "…a name excludes the folder anywhere")
+    }
 }
