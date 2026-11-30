@@ -105,7 +105,8 @@ def size(path):
     return sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
 
 app_bytes = size("build/release/Proofsheet.app")
-dmg_bytes = size("build/release/Proofsheet-1.0.0.dmg")
+_version = re.search(r"^MARKETING_VERSION = (\S+)", (ROOT / "Config/Base.xcconfig").read_text(), re.M).group(1)
+dmg_bytes = size(f"build/release/Proofsheet-{_version}.dmg")
 
 stats = {
     "generated": git("log", "-1", "--format=%cs"),

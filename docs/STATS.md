@@ -6,8 +6,8 @@ Generated 2026-11-29 by `scripts/project-stats.py` (first-party code only; vendo
 
 | | |
 | --- | --- |
-| First-party code (non-blank lines, excl. docs/config) | **13,696** |
-| Swift | 11,815 lines in 81 files |
+| First-party code (non-blank lines, excl. docs/config) | **13,710** |
+| Swift | 11,828 lines in 81 files |
 | Automated test cases (unit + integration, executed) | **204** (107 test functions, 8 parameterized → 105 cases) |
 | UI tests (XCUITest, real app) | **38** |
 | GitHub parity | **99.5%** of 737 documents · headings 96.7% |
@@ -21,21 +21,21 @@ Generated 2026-11-29 by `scripts/project-stats.py` (first-party code only; vendo
 | Languages recognized for highlighting | 1,358 names/aliases → 198 grammars |
 | Emoji shortcodes | 1,913 Unicode + 23 GitHub-only |
 | Third-party npm packages bundled (all license-tracked) | 132 |
-| Commits · phases · documented decisions | 16 · 7 · 65 |
-| App bundle · DMG | 31.6 MB · 13.0 MB |
+| Commits · phases · documented decisions | 18 · 7 · 65 |
+| App bundle · DMG | 32.2 MB · 14.2 MB |
 
 ## Lines of code
 
 | Area | Files | Non-blank lines | Total lines |
 | --- | ---: | ---: | ---: |
-| Viewer app (Swift) | 20 | 3,506 | 3,885 |
+| Viewer app (Swift) | 20 | 3,518 | 3,898 |
 | Quick Look extensions (Swift) | 2 | 324 | 352 |
 | RenderKit framework (Swift) | 31 | 4,751 | 5,240 |
 | Page runtime (JavaScript) | 1 | 695 | 751 |
 | Page styles (CSS) | 1 | 164 | 188 |
-| Unit & integration tests (Swift) | 21 | 2,141 | 2,332 |
+| Unit & integration tests (Swift) | 21 | 2,142 | 2,333 |
 | UI tests (Swift) | 7 | 1,093 | 1,187 |
-| Build & tooling scripts | 13 | 1,022 | 1,098 |
+| Build & tooling scripts | 13 | 1,023 | 1,099 |
 | Project & config (yml, xcconfig, plist, entitlements) | 10 | 517 | 531 |
 | Documentation (Markdown) | 16 | 1,188 | 1,566 |
 
