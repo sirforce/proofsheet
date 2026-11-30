@@ -438,16 +438,21 @@ public enum PDFExporter {
     }
 
     public static func export(_ job: PrintJob, to url: URL, documentTitle: String) async throws -> Result {
+        // WebKit prints to a temporary file in the app's own container; the finished PDF is then
+        // written straight into the chosen file. A sandboxed app may write only the file the
+        // user chose (not hidden siblings an atomic write would create), on any volume.
+        let scratch = FileManager.default.temporaryDirectory.appending(path: "proofsheet-export-\(UUID().uuidString).pdf")
+        defer { try? FileManager.default.removeItem(at: scratch) }
         let info = job.layoutPrintInfo()
         info.jobDisposition = .save
-        info.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = url
+        info.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = scratch
         let operation = job.renderer.webView.printOperation(with: info)
         operation.jobTitle = job.title
         operation.view?.frame = job.renderer.webView.bounds
         operation.showsPrintPanel = false
         operation.showsProgressPanel = false
         guard await PrintJob.run(operation, for: job.hostWindow) else { throw CocoaError(.fileWriteUnknown) }
-        guard let printed = PDFDocument(url: url) else { throw CocoaError(.fileReadCorruptFile) }
+        guard let printed = PDFDocument(url: scratch) else { throw CocoaError(.fileReadCorruptFile) }
         // PDFKit (macOS 27) silently drops an outline added to the PDF WebKit wrote; copying the
         // pages into a fresh document keeps text, links and the new outline (docs/DECISIONS.md).
         let pdf = PDFDocument()
@@ -462,10 +467,9 @@ public enum PDFExporter {
         attributes[PDFDocumentAttribute.creatorAttribute] = MarkdownRenderKit.displayName
         attributes[PDFDocumentAttribute.producerAttribute] = "\(MarkdownRenderKit.displayName) (WebKit, PDFKit)"
         pdf.documentAttributes = attributes
-        // Serialize from memory and replace atomically (writing over the file the document
-        // was loaded from can drop the outline).
+        // Serialize from memory, then write into the chosen file itself.
         guard let data = pdf.dataRepresentation() else { throw CocoaError(.fileWriteUnknown) }
-        try data.write(to: url, options: .atomic)
+        try data.write(to: url)
         return Result(pageCount: pdf.pageCount, outlineEntries: entries)
     }
 

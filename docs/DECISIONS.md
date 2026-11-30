@@ -2,6 +2,13 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-29 · Owner decision: read external and network drives (feedback)
+
+Feedback from a trusted tester: "needs to add external drives". On a simulated external volume (a mounted disk image), relative images next to a Markdown file showed placeholders in thumbnails, and likewise in Quick Look and the viewer, because the read-only exception covered only the home folder.
+- **The change:** the owner approved read-only access to `/Volumes/` (`temporary-exception.files.absolute-path.read-only`) for the app and both extensions. This covers every mounted volume: external, USB and SD drives, network shares and disk images. Nothing broader was added; the page can still only load files from the document's own folder (`AssetSchemeHandler`). Verified: the thumbnail of a file on the volume now shows its relative image.
+- **Editing on other volumes needs no new entitlement:** opening a file from Finder (LaunchServices) grants write access to it. `EditorUITests.testSavingOnAnExternalVolume` (runs when `PROOFSHEET_EXTERNAL_FILE` is set) opens a file through LaunchServices and saved on the volume byte for byte, with CRLF, permissions and xattrs kept. macOS staged the safe save in the volume's `.TemporaryItems`.
+- **Export as PDF** now builds the PDF in the app's container and writes it straight into the chosen file. It used to rewrite the chosen file atomically, which creates a hidden sibling file the sandbox doesn't grant, so exporting outside the home folder could fail.
+
 ## 2026-11-29 · Phase 7: Show Invisibles, Document Info, editor settings
 
 - **View ▸ Show Invisibles (⌥⌘I):** a custom TextKit 2 layout fragment (`InvisiblesLayoutFragment`) draws marks over the text: → for tabs, · for trailing spaces, and the Unicode control pictures ␊, ␍␊ and ␍ for LF, CRLF and CR, so mixed endings stay distinguishable. Nothing is inserted into the text. The choice persists in Settings.

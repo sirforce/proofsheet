@@ -8,6 +8,10 @@
 	<true/>
 	<!-- Spec §10 tier 2: read-only access under the home folder so relative images next to a
 	     previewed file can load. AssetSchemeHandler still restricts reads to the document's folder. -->
+	<key>com.apple.security.temporary-exception.files.absolute-path.read-only</key>
+	<array>
+		<string>/Volumes/</string>
+	</array>
 	<key>com.apple.security.temporary-exception.files.home-relative-path.read-only</key>
 	<array>
 		<string>/</string>

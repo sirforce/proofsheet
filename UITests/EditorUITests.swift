@@ -157,6 +157,33 @@ final class EditorUITests: XCTestCase {
         XCTAssertTrue(panel.staticTexts["3"].waitForExistence(timeout: 3), "line count updates while typing")
     }
 
+    /// Editing and saving a file on another volume (external or network drive). Runs when
+    /// PROOFSHEET_EXTERNAL_FILE names a file on a mounted test volume containing
+    /// "# On another volume\r\n\r\nText\r\n" (the sandboxed test runner can't create it). The
+    /// file is opened the way Finder opens it (LaunchServices), which grants the app write access.
+    @MainActor
+    func testSavingOnAnExternalVolume() throws {
+        guard let path = ProcessInfo.processInfo.environment["PROOFSHEET_EXTERNAL_FILE"] else {
+            throw XCTSkip("set PROOFSHEET_EXTERNAL_FILE to a prepared file on a mounted test volume")
+        }
+        let file = URL(fileURLWithPath: path)
+        let original = Data("# On another volume\r\n\r\nText\r\n".utf8)
+        app = XCUIApplication()
+        app.launchArguments = ["-ProofsheetUITesting"]
+        app.launch()
+        app.open(file)
+        let window = app.windows[file.lastPathComponent]
+        XCTAssertTrue(window.waitForExistence(timeout: 10))
+        app.typeKey("e", modifierFlags: [.command, .shift])
+        let editor = window.textViews["MarkdownEditor"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        editor.click()
+        editor.typeKey(.downArrow, modifierFlags: .command)
+        editor.typeText("More")
+        XCTAssertEqual(save(), original + Data("More".utf8), "saved on the external volume")
+        XCTAssertFalse(window.sheets.firstMatch.exists, "no error sheet")
+    }
+
     @MainActor
     func testFilesThatCantRoundTripOpenReadOnly() throws {
         let latin1 = Data([0x23, 0x20, 0x43, 0x61, 0x66, 0xE9, 0x0A]) // "# Café" in Latin-1

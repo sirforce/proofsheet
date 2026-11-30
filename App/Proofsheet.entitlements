@@ -9,6 +9,10 @@
 	<!-- Owner decision (docs/DECISIONS.md): read-only access under the home folder so relative
 	     images and links next to an opened file work. AssetSchemeHandler still restricts page
 	     reads to the document's folder. -->
+	<key>com.apple.security.temporary-exception.files.absolute-path.read-only</key>
+	<array>
+		<string>/Volumes/</string>
+	</array>
 	<key>com.apple.security.temporary-exception.files.home-relative-path.read-only</key>
 	<array>
 		<string>/</string>
