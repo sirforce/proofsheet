@@ -50,7 +50,7 @@ Measured with other apps using about 2 CPU cores (Task Manager, Screen Sharing, 
 | Find in Folder, 2,000 files / 20 MB, rendered text | 200 ms | 15 ms |
 | Find in Folder, same, source | 200 ms | 21 ms |
 | Link check, 2,000 files / 20,000 links | 2 s | 1.4 s |
-| Keystroke to screen, 1 MB file (spec §18.7) | 16 ms | p95 13.6–13.9 ms on quieter runs; 16.0–17.3 ms under heavy load, the same for the group 1 build in an A/B run |
+| Keystroke to screen, 1 MB file (spec §18.7) | 16 ms | p95 10.5 ms in the final full run; 13.6–13.9 ms in earlier runs; 16.0–17.3 ms under heavy load, the same for the group 1 build in an A/B run |
 
 ## Accessibility (§19.17)
 
@@ -72,7 +72,7 @@ Measured with other apps using about 2 CPU cores (Task Manager, Screen Sharing, 
 
 | Check | Status |
 | --- | --- |
-| Unit and integration tests | ✅ 140 passed |
-| UI tests, full suite | ⏳ the last full run before the group 6 changes passed apart from one file-change test that passed on reruns; the final run is pending the owner's go-ahead |
+| Unit and integration tests | ✅ 141 passed |
+| UI tests, full suite | ✅ 54 passed, 0 failed, 7 on-demand skipped (Nov 30, 2026, after the pane and browsing changes) |
 | Byte fidelity: every new command changes exactly the text it names | ✅ table, replace, Fix and paste tests compare exact bytes |
 | No network requests; no writes outside user-granted folders | ✅ by design (web links never fetched; writes only to the folder window's folder, the document's folder after asking, or the app container) |
