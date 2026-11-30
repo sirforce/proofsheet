@@ -61,6 +61,14 @@ public struct ProofsheetSettings: Sendable, Equatable {
     public var printLightAppearance = true
     /// Default margins for documents never printed before: normal / narrow / wide.
     public var printMarginPreset = "normal"
+    // Editor (phase 7, spec §18.3, §18.4)
+    /// PostScript name of the editor font; empty = SF Mono.
+    public var editorFontName = ""
+    /// Editor font size in points; 0 = the system text size.
+    public var editorFontSize: Double = 0
+    public var editorContinueLists = true
+    public var editorSyntaxColoring = true
+    public var editorShowInvisibles = false
 
     public init() {}
 
@@ -81,6 +89,11 @@ public struct ProofsheetSettings: Sendable, Equatable {
         static let printBackgrounds = "printBackgrounds"
         static let printLight = "printLightAppearance"
         static let printMargins = "printMarginPreset"
+        static let editorFont = "editorFontName"
+        static let editorFontSize = "editorFontSize"
+        static let editorLists = "editorContinueLists"
+        static let editorColoring = "editorSyntaxColoring"
+        static let editorInvisibles = "editorShowInvisibles"
     }
 
     public static func load(from defaults: UserDefaults = SharedSettings.defaults()) -> ProofsheetSettings {
@@ -101,6 +114,11 @@ public struct ProofsheetSettings: Sendable, Equatable {
         if defaults.object(forKey: Key.printBackgrounds) != nil { settings.printBackgrounds = defaults.bool(forKey: Key.printBackgrounds) }
         if defaults.object(forKey: Key.printLight) != nil { settings.printLightAppearance = defaults.bool(forKey: Key.printLight) }
         if let preset = defaults.string(forKey: Key.printMargins) { settings.printMarginPreset = preset }
+        settings.editorFontName = defaults.string(forKey: Key.editorFont) ?? ""
+        if defaults.object(forKey: Key.editorFontSize) != nil { settings.editorFontSize = min(36, max(0, defaults.double(forKey: Key.editorFontSize))) }
+        if defaults.object(forKey: Key.editorLists) != nil { settings.editorContinueLists = defaults.bool(forKey: Key.editorLists) }
+        if defaults.object(forKey: Key.editorColoring) != nil { settings.editorSyntaxColoring = defaults.bool(forKey: Key.editorColoring) }
+        settings.editorShowInvisibles = defaults.bool(forKey: Key.editorInvisibles)
         return settings
     }
 
@@ -121,6 +139,11 @@ public struct ProofsheetSettings: Sendable, Equatable {
         defaults.set(printBackgrounds, forKey: Key.printBackgrounds)
         defaults.set(printLightAppearance, forKey: Key.printLight)
         defaults.set(printMarginPreset, forKey: Key.printMargins)
+        defaults.set(editorFontName, forKey: Key.editorFont)
+        defaults.set(editorFontSize, forKey: Key.editorFontSize)
+        defaults.set(editorContinueLists, forKey: Key.editorLists)
+        defaults.set(editorSyntaxColoring, forKey: Key.editorColoring)
+        defaults.set(editorShowInvisibles, forKey: Key.editorInvisibles)
     }
 
     /// Posted (on the main thread) when settings change through `save`.

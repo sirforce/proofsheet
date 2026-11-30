@@ -13,6 +13,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     private var sidebarItem: NSSplitViewItem!
     private var editorItem: NSSplitViewItem?
     private var previewTask: Task<Void, Never>?
+    private var infoPanel: DocumentInfoPanelController?
+    private var infoTask: Task<Void, Never>?
     private var sharedDefaultsObservation: NSKeyValueObservation?
     var toolbarController: ToolbarController?
 
@@ -80,8 +82,12 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         content.zoom = settings.defaultZoom
         document.onReload = { [weak self] in self?.documentReloaded() }
         document.onExternalChangeWithUnsavedEdits = { [weak self] data in self?.externalChangeWithUnsavedEdits(data) }
-        editor.onTextChange = { [weak self] in self?.schedulePreview() }
+        editor.onTextChange = { [weak self] in
+            self?.schedulePreview()
+            self?.scheduleInfoUpdate()
+        }
         document.onSaved = { [weak self] in
+            self?.updateInfoPanel()
             guard AppDelegate.isUITesting, let url = self?.markdownDocument?.fileURL, let bytes = try? Data(contentsOf: url) else { return }
             self?.content.lastSave = bytes.base64EncodedString()
         }
@@ -133,6 +139,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
 
     @objc private func settingsChanged() {
         applyAppearance()
+        if isEditing { editor.apply(ProofsheetSettings.load()) }
         render(preservingScroll: true)
     }
 
@@ -396,6 +403,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
             editor.load(text: document.sourceText ?? "", readOnlyReason: reason.explanation)
         }
         if content.isShowingSource { content.toggleSource() }
+        editor.apply(ProofsheetSettings.load())
         let item = NSSplitViewItem(viewController: editor)
         item.minimumThickness = 280
         item.holdingPriority = .defaultLow
@@ -408,6 +416,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         }
         window?.makeFirstResponder(editor.textView)
         toolbarController?.updateEditItem()
+        updateInfoPanel()
     }
 
     private func leaveEditMode() {
@@ -420,6 +429,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
             document.endEditing()
             toolbarController?.updateEditItem()
             render(preservingScroll: true)
+            updateInfoPanel()
         }
         // Unsaved edits are saved first (autosave in place, as everywhere in macOS).
         guard document.isDocumentEdited else { finish(); return }
@@ -437,12 +447,49 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
+    // MARK: Show Invisibles and Document Info (spec §18.4)
+
+    @objc func toggleInvisibles(_ sender: Any?) {
+        var settings = ProofsheetSettings.load()
+        settings.editorShowInvisibles.toggle()
+        settings.save()
+        NotificationCenter.default.post(name: ProofsheetSettings.didChangeNotification, object: nil)
+    }
+
+    @objc func showDocumentInfo(_ sender: Any?) {
+        if infoPanel == nil {
+            infoPanel = DocumentInfoPanelController(title: String(localized: "Info: \(markdownDocument?.displayName ?? "")"))
+            if let panel = infoPanel?.window, let window {
+                panel.setFrameTopLeftPoint(NSPoint(x: window.frame.maxX + 8, y: window.frame.maxY))
+            }
+        }
+        updateInfoPanel()
+        infoPanel?.showWindow(sender)
+    }
+
+    private func scheduleInfoUpdate() {
+        guard infoPanel?.window?.isVisible == true else { return }
+        infoTask?.cancel()
+        infoTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            self?.updateInfoPanel()
+        }
+    }
+
+    func updateInfoPanel() {
+        guard let infoPanel, let document = markdownDocument else { return }
+        infoPanel.window?.title = String(localized: "Info: \(document.displayName ?? "")")
+        infoPanel.model.info = DocumentInfoSnapshot.make(for: document)
+    }
+
     /// The file changed on disk and there were no unsaved edits.
     private func documentReloaded() {
         if isEditing, let document = markdownDocument, document.isEditing, let text = document.sourceText {
             editor.replaceTextKeepingPosition(text)
         }
         render(preservingScroll: true)
+        updateInfoPanel()
     }
 
     /// The file changed on disk while there are unsaved edits: never merge, let the user choose.
@@ -470,6 +517,11 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         case #selector(toggleEditMode(_:)):
             item.state = editorItem == nil ? .off : .on
             return markdownDocument?.fileURL != nil
+        case #selector(toggleInvisibles(_:)):
+            item.state = ProofsheetSettings.load().editorShowInvisibles ? .on : .off
+            return isEditing
+        case #selector(showDocumentInfo(_:)):
+            return markdownDocument != nil
         case #selector(zoomIn(_:)): return content.zoom < 3.999
         case #selector(zoomOut(_:)): return content.zoom > 0.501
         case #selector(actualSize(_:)): return abs(content.zoom - 1) > 0.001
@@ -518,6 +570,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        infoPanel?.close()
         content.tearDown()
         NotificationCenter.default.removeObserver(self)
     }

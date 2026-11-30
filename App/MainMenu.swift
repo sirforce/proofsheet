@@ -44,6 +44,7 @@ enum MainMenu {
         file.addItem(withTitle: String(localized: "Revert To"), action: nil, keyEquivalent: "").submenu = revert
         file.addItem(.separator())
         file.addItem(item(String(localized: "Open in Editor"), #selector(DocumentWindowController.openInEditor(_:)), "e", [.command, .option]))
+        file.addItem(item(String(localized: "Show Document Info"), #selector(DocumentWindowController.showDocumentInfo(_:)), "i", [.command, .shift]))
         file.addItem(.separator())
         file.addItem(withTitle: String(localized: "Export as PDF…"), action: #selector(DocumentWindowController.exportAsPDF(_:)), keyEquivalent: "")
         file.addItem(.separator())
@@ -129,6 +130,7 @@ enum MainMenu {
         view.addItem(withTitle: String(localized: "Appearance"), action: nil, keyEquivalent: "").submenu = appearance
         view.addItem(item(String(localized: "Show Source"), #selector(DocumentWindowController.toggleSource(_:)), "u", [.command, .option]))
         view.addItem(item(String(localized: "Edit"), #selector(DocumentWindowController.toggleEditMode(_:)), "e", [.command, .shift]))
+        view.addItem(item(String(localized: "Show Invisibles"), #selector(DocumentWindowController.toggleInvisibles(_:)), "i", [.command, .option]))
         view.addItem(.separator())
         view.addItem(item(String(localized: "Enter Full Screen"), #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]))
 

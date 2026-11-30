@@ -201,7 +201,7 @@ final class ViewerLifecycleTests: XCTestCase {
         app.menuBars.menuItems["Settings…"].click()
         let settings = app.windows["General"]
         XCTAssertTrue(settings.waitForExistence(timeout: 5))
-        for tab in ["General", "Rendering", "Printing", "Quick Look"] {
+        for tab in ["General", "Rendering", "Editor", "Printing", "Quick Look"] {
             XCTAssertTrue(settings.toolbars.buttons[tab].exists, tab)
         }
         settings.toolbars.buttons["Rendering"].click()

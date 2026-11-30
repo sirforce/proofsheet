@@ -14,6 +14,7 @@ final class SettingsWindowController: NSWindowController {
         for (title, symbol, view) in [
             (String(localized: "General"), "gearshape", AnyView(GeneralSettingsView(model: model))),
             (String(localized: "Rendering"), "doc.richtext", AnyView(RenderingSettingsView(model: model))),
+            (String(localized: "Editor"), "pencil.and.list.clipboard", AnyView(EditorSettingsView(model: model))),
             (String(localized: "Printing"), "printer", AnyView(PrintingSettingsView(model: model))),
             (String(localized: "Quick Look"), "eye", AnyView(QuickLookSettingsView())),
         ] {
@@ -185,6 +186,40 @@ struct RenderingSettingsView: View {
             Toggle("Render Mermaid diagrams", isOn: $model.settings.renderMermaid)
             Toggle("Render math", isOn: $model.settings.renderMath)
             Toggle("Show YAML front matter", isOn: $model.settings.showFrontMatter)
+        }
+        .padding(20)
+    }
+}
+
+struct EditorSettingsView: View {
+    @ObservedObject var model: SettingsModel
+    /// Fixed-pitch font families installed on this Mac.
+    private let families: [String] = NSFontManager.shared.availableFontFamilies.filter { family in
+        NSFont(name: family, size: 12)?.isFixedPitch == true
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Font:", selection: $model.settings.editorFontName) {
+                    Text("SF Mono (System)").tag("")
+                    Divider()
+                    ForEach(families, id: \.self) { family in Text(family).tag(family) }
+                }
+                Picker("Size:", selection: $model.settings.editorFontSize) {
+                    Text("System (\(Int(NSFont.systemFontSize)) pt)").tag(0.0)
+                    Divider()
+                    ForEach([10.0, 11, 12, 13, 14, 15, 16, 18, 20, 24, 28], id: \.self) { size in Text("\(Int(size)) pt").tag(size) }
+                }
+            }
+            Section {
+                Toggle("Continue lists when pressing Return", isOn: $model.settings.editorContinueLists)
+                Toggle("Syntax coloring", isOn: $model.settings.editorSyntaxColoring)
+                Toggle("Show invisibles (tabs, trailing spaces, line endings)", isOn: $model.settings.editorShowInvisibles)
+            } footer: {
+                Text("Files always open for reading. Choose View ▸ Edit (⇧⌘E) to edit one; saving changes only what you typed.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
         }
         .padding(20)
     }

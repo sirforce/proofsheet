@@ -82,6 +82,28 @@ public enum EditorAssist {
         return nil
     }
 
+    // MARK: Invisibles (spec §18.4: View ▸ Show Invisibles)
+
+    /// Where to draw invisible-character marks in one paragraph: tabs (→), trailing spaces (·)
+    /// and the line ending (␊ LF, ␍␊ CRLF, ␍ CR). Indexes are UTF-16 offsets.
+    public static func invisibleMarks(in paragraph: String) -> [(Int, String)] {
+        let units = Array(paragraph.utf16)
+        var contentEnd = units.count
+        while contentEnd > 0, units[contentEnd - 1] == 0x0A || units[contentEnd - 1] == 0x0D { contentEnd -= 1 }
+        var trailingStart = contentEnd
+        while trailingStart > 0, units[trailingStart - 1] == 0x20 || units[trailingStart - 1] == 0x09 { trailingStart -= 1 }
+        var marks: [(Int, String)] = []
+        for index in 0..<contentEnd {
+            if units[index] == 0x09 { marks.append((index, "→")) }
+            else if units[index] == 0x20, index >= trailingStart { marks.append((index, "·")) }
+        }
+        let ending = Array(units[contentEnd...])
+        if ending == [0x0D, 0x0A] { marks.append((contentEnd, "␍␊")) }
+        else if ending == [0x0D] { marks.append((contentEnd, "␍")) }
+        else if ending == [0x0A] { marks.append((contentEnd, "␊")) }
+        return marks
+    }
+
     // MARK: Indentation (spec §18.2: Tab inserts a tab unless the file indents with spaces)
 
     public enum Indentation: Equatable, Sendable {

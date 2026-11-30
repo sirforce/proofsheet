@@ -129,6 +129,35 @@ final class EditorUITests: XCTestCase {
     }
 
     @MainActor
+    func testShowInvisiblesNeverChangesTheText() throws {
+        let original = Data("a\tb  \r\nc\rd\n".utf8)
+        let (_, editor) = try openForEditing(original)
+        app.typeKey("i", modifierFlags: [.command, .option]) // View ▸ Show Invisibles
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        editor.typeKey(.downArrow, modifierFlags: .command)
+        editor.typeText("Z")
+        XCTAssertEqual(save(), original + Data("Z".utf8))
+        app.typeKey("i", modifierFlags: [.command, .option]) // off again
+    }
+
+    @MainActor
+    func testDocumentInfoShowsEncodingLineEndingsAndLiveCounts() throws {
+        _ = try openForEditing(Data([0xEF, 0xBB, 0xBF]) + Data("one\r\ntwo\r\n".utf8))
+        // The Info panel becomes the first window, so find the editor across all windows.
+        let editor = app.textViews["MarkdownEditor"].firstMatch
+        app.typeKey("i", modifierFlags: [.command, .shift]) // File ▸ Show Document Info
+        let panel = app.windows.matching(NSPredicate(format: "title BEGINSWITH 'Info'")).firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: 5))
+        XCTAssertTrue(panel.staticTexts["UTF-8 with BOM"].waitForExistence(timeout: 3))
+        XCTAssertTrue(panel.staticTexts["CRLF (Windows)"].exists)
+        XCTAssertTrue(panel.staticTexts["2"].exists, "two lines")
+        editor.click()
+        editor.typeKey(.downArrow, modifierFlags: .command)
+        editor.typeText("three")
+        XCTAssertTrue(panel.staticTexts["3"].waitForExistence(timeout: 3), "line count updates while typing")
+    }
+
+    @MainActor
     func testFilesThatCantRoundTripOpenReadOnly() throws {
         let latin1 = Data([0x23, 0x20, 0x43, 0x61, 0x66, 0xE9, 0x0A]) // "# Café" in Latin-1
         let (file, editor) = try openForEditing(latin1)

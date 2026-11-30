@@ -52,4 +52,13 @@ import Testing
         #expect(EditorAssist.indentation(of: "- a\r\n  - b\r\n") == .spaces(2))
         #expect(EditorAssist.Indentation.spaces(4).text == "    ")
     }
+
+    @Test func invisibleMarksShowTabsTrailingSpacesAndLineEndings() {
+        func marks(_ text: String) -> [String] { EditorAssist.invisibleMarks(in: text).map { "\($0.0)\($0.1)" } }
+        #expect(marks("a\tb  \n") == ["1→", "3·", "4·", "5␊"])
+        #expect(marks("two  spaces inside\r\n") == ["18␍␊"], "only trailing spaces are marked")
+        #expect(marks("\tindent\r") == ["0→", "7␍"])
+        #expect(marks("no ending") == [])
+        #expect(marks("emoji 😀 \n") == ["8·", "9␊"], "UTF-16 offsets")
+    }
 }

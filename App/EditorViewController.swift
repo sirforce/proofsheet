@@ -156,13 +156,15 @@ final class EditorTextView: NSTextView {
 }
 
 /// The source pane of Edit mode (spec §18.4).
-final class EditorViewController: NSViewController, NSTextViewDelegate {
+final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLayoutManagerDelegate {
     let textView = EditorTextView(usingTextLayoutManager: true)
     private lazy var highlighter = SyntaxHighlighter(textView: textView)
     private let banner = NSTextField(wrappingLabelWithString: "")
     private let bannerBox = NSVisualEffectView()
     /// Called after every change to the text (for the live preview and the document).
     var onTextChange: (() -> Void)?
+    /// Read by TextKit when it lays out paragraphs (possibly off the main thread).
+    nonisolated(unsafe) private var drawsInvisibles = false
 
     override func loadView() {
         let scroll = NSScrollView()
@@ -172,6 +174,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
         scroll.drawsBackground = true
         textView.configureForPlainTextEditing()
         textView.delegate = self
+        textView.textLayoutManager?.delegate = self
         textView.font = Self.editorFont()
         textView.textColor = .textColor
         textView.backgroundColor = .textBackgroundColor
@@ -210,9 +213,46 @@ final class EditorViewController: NSViewController, NSTextViewDelegate {
         view = root
     }
 
-    /// SF Mono at the system's text size by default.
-    static func editorFont() -> NSFont {
-        .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+    /// The editor font from Settings: SF Mono at the system's text size by default.
+    static func editorFont(_ settings: ProofsheetSettings = .load()) -> NSFont {
+        let size = settings.editorFontSize > 0 ? settings.editorFontSize : NSFont.systemFontSize
+        if !settings.editorFontName.isEmpty, let font = NSFont(name: settings.editorFontName, size: size) { return font }
+        return .monospacedSystemFont(ofSize: size, weight: .regular)
+    }
+
+    /// Applies Settings ▸ Editor (font, list continuation, coloring, invisibles).
+    func apply(_ settings: ProofsheetSettings) {
+        _ = view
+        let font = Self.editorFont(settings)
+        if textView.font != font {
+            textView.font = font
+            textView.typingAttributes[.font] = font
+            if let storage = textView.textStorage, storage.length > 0 {
+                // Display attribute only; the characters are untouched.
+                storage.addAttribute(.font, value: font, range: NSRange(location: 0, length: storage.length))
+            }
+        }
+        textView.continueLists = settings.editorContinueLists
+        highlighter.isEnabled = settings.editorSyntaxColoring
+        showInvisibles = settings.editorShowInvisibles
+    }
+
+    var showInvisibles: Bool {
+        get { drawsInvisibles }
+        set {
+            guard newValue != drawsInvisibles else { return }
+            drawsInvisibles = newValue
+            if let layout = textView.textLayoutManager, let content = layout.textContentManager {
+                layout.invalidateLayout(for: content.documentRange)
+            }
+            textView.needsDisplay = true
+        }
+    }
+
+    nonisolated func textLayoutManager(_ textLayoutManager: NSTextLayoutManager, textLayoutFragmentFor location: any NSTextLocation,
+                                       in textElement: NSTextElement) -> NSTextLayoutFragment {
+        let range = textElement.elementRange
+        return drawsInvisibles ? InvisiblesLayoutFragment(textElement: textElement, range: range) : NSTextLayoutFragment(textElement: textElement, range: range)
     }
 
     /// Loads the file's text. Editable only when the file can be saved byte for byte.

@@ -60,6 +60,7 @@
 		AC4B3DCE17E3F60F09EB93B0 /* Sanitizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B56620B73A9A1D2E750C93B3 /* Sanitizer.swift */; };
 		ACC9580C3A14356B31F56BD5 /* Quartz.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 819890DF1DB78307B001FAFF /* Quartz.framework */; };
 		AE1BA590327B6B318609F45F /* web in Resources */ = {isa = PBXBuildFile; fileRef = CD044140BB7788385DF612C4 /* web */; };
+		AE3C0945D2D9A3EF5AA38A7E /* DocumentInfoPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71E0374DD26F5BF6D8928E3F /* DocumentInfoPanel.swift */; };
 		AFFEEE9E8AD6B2F37C92A0DB /* SanitizerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43882B150EC7B024E8EAA607 /* SanitizerTests.swift */; };
 		B3B95AEA80B4E1254BD08022 /* EditorLauncher.swift in Sources */ = {isa = PBXBuildFile; fileRef = B908DEEC0AD854A1768A499B /* EditorLauncher.swift */; };
 		B5560935BDBE099A0C31CBA3 /* GitHubFilters.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57520D3A53F7359AC5D2EDE7 /* GitHubFilters.swift */; };
@@ -78,6 +79,7 @@
 		DF2CF06A52DF61372B06D3D9 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 105ACAA242EDE339C17332B7 /* AppIcon.icon */; };
 		E31ECD729D53A3165D1D7B14 /* EditorAssist.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DDBE0A8437A0583EA850194 /* EditorAssist.swift */; };
 		E8039CE5AED61FE26A588089 /* TextDecoding.swift in Sources */ = {isa = PBXBuildFile; fileRef = D06EFE41413A92DCB8CB8CDA /* TextDecoding.swift */; };
+		E899614B6438BA65DF53666A /* InvisiblesLayoutFragment.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD10C9EC52506CD6C7DE68E6 /* InvisiblesLayoutFragment.swift */; };
 		E92279EAF04BE08BCF6923F1 /* ViewerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 701201DD540C7363902BA578 /* ViewerTests.swift */; };
 		EBA017417B1E45591507679D /* PrintTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38A5BCDD2A7ABBBE673E60D1 /* PrintTests.swift */; };
 		ECBCC956C087BF21E8720E14 /* HTMLEntities.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF940BE1F1A09E1FBE955AE9 /* HTMLEntities.swift */; };
@@ -209,6 +211,7 @@
 		700CCBDBDF5DE5A02FCBFD11 /* MarketingArtifactsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketingArtifactsTests.swift; sourceTree = "<group>"; };
 		701201DD540C7363902BA578 /* ViewerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerTests.swift; sourceTree = "<group>"; };
 		71B66B94C94B31635DEF7D03 /* AppearanceSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceSupport.swift; sourceTree = "<group>"; };
+		71E0374DD26F5BF6D8928E3F /* DocumentInfoPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentInfoPanel.swift; sourceTree = "<group>"; };
 		72FE3A906A043C8923E2D25F /* LaunchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchTests.swift; sourceTree = "<group>"; };
 		797AAAA08FEEFC70A1C8847B /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
 		7B64093F71E0754653F5BC14 /* SidebarViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarViewController.swift; sourceTree = "<group>"; };
@@ -249,6 +252,7 @@
 		D1674EB7603EE398B90260B1 /* VendoredData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VendoredData.swift; sourceTree = "<group>"; };
 		D6C02D77B648FB5C2169C6FE /* HTMLSerializer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTMLSerializer.swift; sourceTree = "<group>"; };
 		D8C2B1D1457F5466EAF8B2BC /* MainMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainMenu.swift; sourceTree = "<group>"; };
+		DD10C9EC52506CD6C7DE68E6 /* InvisiblesLayoutFragment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InvisiblesLayoutFragment.swift; sourceTree = "<group>"; };
 		DD3030753C22D484E92DE3E4 /* PrintEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrintEngine.swift; sourceTree = "<group>"; };
 		E81ABB129CCF7A6031148ADB /* ThumbnailProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThumbnailProvider.swift; sourceTree = "<group>"; };
 		ED0EADBD2AC1F241E4082109 /* PrintSettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrintSettingsStore.swift; sourceTree = "<group>"; };
@@ -396,10 +400,12 @@
 			children = (
 				FC1CE28F5D54F1ED8059B350 /* AppDelegate.swift */,
 				00C1F50595BD48802CD6FEFB /* ContentViewController.swift */,
+				71E0374DD26F5BF6D8928E3F /* DocumentInfoPanel.swift */,
 				9A2D15096AAE49EFC6038E66 /* DocumentWindowController.swift */,
 				B908DEEC0AD854A1768A499B /* EditorLauncher.swift */,
 				9DF0A9FEF603B755EAB03BD4 /* EditorViewController.swift */,
 				CA82E3CB9120C012E99710C1 /* Info.plist */,
+				DD10C9EC52506CD6C7DE68E6 /* InvisiblesLayoutFragment.swift */,
 				5A16A91C232CC54E6839E57F /* main.swift */,
 				D8C2B1D1457F5466EAF8B2BC /* MainMenu.swift */,
 				6CE298E9EF50EF676494B9EB /* MarkdownDocument.swift */,
@@ -842,9 +848,11 @@
 			files = (
 				82F95669C33AC4E9FD73F741 /* AppDelegate.swift in Sources */,
 				EE56F8AD1D0C6D2DC9E327FB /* ContentViewController.swift in Sources */,
+				AE3C0945D2D9A3EF5AA38A7E /* DocumentInfoPanel.swift in Sources */,
 				D19C1979683DD64E25CE5B50 /* DocumentWindowController.swift in Sources */,
 				B3B95AEA80B4E1254BD08022 /* EditorLauncher.swift in Sources */,
 				01E9CF65A5AB03299399CFED /* EditorViewController.swift in Sources */,
+				E899614B6438BA65DF53666A /* InvisiblesLayoutFragment.swift in Sources */,
 				46CF7CA2E92C3D42C601CB5C /* MainMenu.swift in Sources */,
 				95EC35E669713D1BE9880BD2 /* MarkdownDocument.swift in Sources */,
 				BFE0D873AD60F0D78978152A /* PrintAccessoryController.swift in Sources */,

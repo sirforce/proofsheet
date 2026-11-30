@@ -2,6 +2,13 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-29 · Phase 7: Show Invisibles, Document Info, editor settings
+
+- **View ▸ Show Invisibles (⌥⌘I):** a custom TextKit 2 layout fragment (`InvisiblesLayoutFragment`) draws marks over the text: → for tabs, · for trailing spaces, and the Unicode control pictures ␊, ␍␊ and ␍ for LF, CRLF and CR, so mixed endings stay distinguishable. Nothing is inserted into the text. The choice persists in Settings.
+- **File ▸ Show Document Info (⇧⌘I):** a Get Info–style utility panel showing encoding and BOM, line-ending style (with counts when mixed), final newline, lines, characters, size on disk, size if saved, and whether the file is editable or why it's read-only. It updates 300 ms after typing stops. Changing the encoding isn't offered; the spec only allows it through an explicit command, which isn't built.
+- **Settings ▸ Editor:** font (SF Mono, or any installed fixed-pitch family), size (system size by default), and switches for list continuation on Return, syntax coloring and invisibles. The font is a display attribute only.
+- ⌘I is Italic in the Format menu, so these use ⌥⌘I and ⇧⌘I.
+
 ## 2026-11-29 · Phase 7: Format menu and syntax coloring
 
 - **Format menu** (between Edit and View; shortcuts follow Notes and Pages):
