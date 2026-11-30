@@ -6,12 +6,12 @@ Generated 2026-11-29 by `scripts/project-stats.py` (first-party code only; vendo
 
 | | |
 | --- | --- |
-| First-party code (non-blank lines, excl. docs/config) | **13,394** |
-| Swift | 11,544 lines in 78 files |
-| Automated test cases (unit + integration, executed) | **203** (106 test functions, 8 parameterized → 105 cases) |
-| UI tests (XCUITest, real app) | **33** |
+| First-party code (non-blank lines, excl. docs/config) | **13,696** |
+| Swift | 11,815 lines in 81 files |
+| Automated test cases (unit + integration, executed) | **204** (107 test functions, 8 parameterized → 105 cases) |
+| UI tests (XCUITest, real app) | **38** |
 | GitHub parity | **99.5%** of 737 documents · headings 96.7% |
-| Markdown fixtures | 743 (+ 1474 GitHub reference files) |
+| Markdown fixtures | 744 (+ 1474 GitHub reference files) |
 | Visual snapshot baselines | 64 (light + dark) |
 | XSS payloads neutralized | 32 + 4 security fixtures + whole-corpus check |
 | Mermaid diagram types verified | 22 |
@@ -21,7 +21,7 @@ Generated 2026-11-29 by `scripts/project-stats.py` (first-party code only; vendo
 | Languages recognized for highlighting | 1,358 names/aliases → 198 grammars |
 | Emoji shortcodes | 1,913 Unicode + 23 GitHub-only |
 | Third-party npm packages bundled (all license-tracked) | 132 |
-| Development commits (published as one) · phases · documented decisions | 15 · 7 · 64 |
+| Commits · phases · documented decisions | 16 · 7 · 65 |
 | App bundle · DMG | 31.6 MB · 13.0 MB |
 
 ## Lines of code
@@ -33,11 +33,11 @@ Generated 2026-11-29 by `scripts/project-stats.py` (first-party code only; vendo
 | RenderKit framework (Swift) | 31 | 4,751 | 5,240 |
 | Page runtime (JavaScript) | 1 | 695 | 751 |
 | Page styles (CSS) | 1 | 164 | 188 |
-| Unit & integration tests (Swift) | 20 | 2,046 | 2,235 |
-| UI tests (Swift) | 5 | 917 | 994 |
-| Build & tooling scripts | 12 | 991 | 1,067 |
+| Unit & integration tests (Swift) | 21 | 2,141 | 2,332 |
+| UI tests (Swift) | 7 | 1,093 | 1,187 |
+| Build & tooling scripts | 13 | 1,022 | 1,098 |
 | Project & config (yml, xcconfig, plist, entitlements) | 10 | 517 | 531 |
-| Documentation (Markdown) | 14 | 1,123 | 1,485 |
+| Documentation (Markdown) | 16 | 1,188 | 1,566 |
 
 ## Fixtures
 
@@ -52,7 +52,7 @@ Generated 2026-11-29 by `scripts/project-stats.py` (first-party code only; vendo
 | security | 4 |
 | showcase | 1 |
 | spec | 670 |
-| viewer | 4 |
+| viewer | 5 |
 
 ## Vendored components (third party, pinned)
 
