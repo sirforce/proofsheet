@@ -16,6 +16,10 @@ import Testing
         #expect(md("<div><a href=\"https://e.com/#games\">Play</a><a href=\"https://e.com/projects\">All projects</a><a href=\"https://e.com/writing\">Writing</a></div>")
                 == "[Play](https://e.com/#games) [All projects](https://e.com/projects) [Writing](https://e.com/writing)")
         #expect(md("<a href=\"x\">A</a>, <a href=\"y\">B</a>") == "[A](x), [B](y)", "existing text between links is untouched")
+        #expect(md("<p>© 2026 Brent Ferree<a href=\"https://e.com/privacy\">Site privacy</a></p>") == "© 2026 Brent Ferree [Site privacy](https://e.com/privacy)")
+        #expect(md("<p><span>1200 BAUD CONNECT</span><span>READY.</span></p>") == "1200 BAUD CONNECT READY.")
+        #expect(md("<p><strong>\u{00A0}THE LOOSE WIRE\u{00A0}</strong></p>") == "**THE LOOSE WIRE**")
+        #expect(md("<p>un<b>believ</b>able</p>") == "un**believ**able", "formatting inside a word stays attached")
     }
 
     @Test func blocks() {
@@ -26,6 +30,15 @@ import Testing
         #expect(md("<blockquote><p>quoted</p><p>more</p></blockquote>") == "> quoted\n>\n> more")
         #expect(md("<pre><code class=\"language-swift\">let x = 1\n</code></pre>") == "```swift\nlet x = 1\n```")
         #expect(md("<p>a</p><hr><p>b</p>") == "a\n\n---\n\nb")
+    }
+
+    /// Owner report: a card (a link wrapping an image, badge, title and text) lost its line breaks.
+    @Test func linkCardsBecomeParagraphs() {
+        let card = """
+        <a href="https://e.com/tiltakai"><img src="https://e.com/t.webp" alt=""><div><span>On the App Store</span><h3>Tiltakai</h3><p>Tilt to roll. Sixty floors.</p><span>See Tiltakai →</span></div></a>
+        """
+        #expect(md(card) == "[![](https://e.com/t.webp)](https://e.com/tiltakai)\n\nOn the App Store\n\n### [Tiltakai](https://e.com/tiltakai)\n\nTilt to roll. Sixty floors.\n\nSee Tiltakai →")
+        #expect(md("<a href=\"https://e.com/x\"><div>First line</div><div>Second</div></a>") == "[First line](https://e.com/x)\n\nSecond", "no heading: first text")
     }
 
     @Test func tables() {

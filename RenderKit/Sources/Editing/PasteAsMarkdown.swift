@@ -66,7 +66,7 @@ public enum PasteAsMarkdown {
                 inline = []
             }
             for node in nodes {
-                if node.isElement, Self.blockNames.contains(node.name) {
+                if node.isElement, Self.blockNames.contains(node.name) || (node.name == "a" && containsBlock(node)) {
                     flushInline()
                     result += block(node, depth: depth)
                 } else {
@@ -97,8 +97,36 @@ public enum PasteAsMarkdown {
                 return [list(node, depth: depth)]
             case "table":
                 return table(node).map { [$0] } ?? blocks(node.children, depth: depth)
+            case "a":
+                return linkedBlocks(node, depth: depth)
             default:
                 return blocks(node.children, depth: depth)
+            }
+        }
+
+        func containsBlock(_ node: HTMLNode) -> Bool {
+            node.descendants().contains { $0.isElement && Self.blockNames.contains($0.name) }
+        }
+
+        /// A link around whole blocks (a "card": image, badge, title, description): Markdown links
+        /// can't hold paragraphs, so each piece gets its own paragraph; the first text piece and
+        /// an image that stands alone link to the target.
+        mutating func linkedBlocks(_ node: HTMLNode, depth: Int) -> [String] {
+            let parts = blocks(node.children, depth: depth)
+            guard let href = node.attribute("href"), !href.isEmpty, !href.hasPrefix("#") else { return parts }
+            let target = href.replacingOccurrences(of: " ", with: "%20")
+            let isPlainLine = { (part: String) in !part.contains("\n") && !part.contains("](") }
+            // Link the card's heading (its title) if it has one, otherwise its first line of text.
+            let headingIndex = parts.firstIndex { $0.hasPrefix("#") && isPlainLine($0) }
+            let textIndex = headingIndex ?? parts.firstIndex { isPlainLine($0) && !$0.hasPrefix("-") && !$0.hasPrefix(">") }
+            return parts.enumerated().map { index, part in
+                let isImage = part.hasPrefix("![") && part.hasSuffix(")") && !part.contains("\n") && part.components(separatedBy: "](").count == 2
+                if isImage { return "[\(part)](\(target))" }
+                guard index == textIndex else { return part }
+                if part.hasPrefix("#"), let space = part.firstIndex(of: " ") {
+                    return String(part[..<space]) + " [" + part[part.index(after: space)...] + "](\(target))"
+                }
+                return "[\(part)](\(target))"
             }
         }
 
@@ -163,21 +191,36 @@ public enum PasteAsMarkdown {
 
         // MARK: Inline
 
+        /// Inline formatting that is meant to touch neighboring text ("un*believ*able").
+        static let formatting: Set<String> = ["b", "strong", "i", "em", "u", "s", "del", "strike", "code", "kbd",
+                                              "samp", "tt", "sup", "sub", "mark", "abbr", "small", "q", "cite"]
+
         mutating func inline(_ nodes: [HTMLNode]) -> String {
             var result = ""
-            var previousWasLink = false
+            var previousIsBoundary = false
             for node in nodes {
                 let piece = inline(node)
-                let isLink = node.isElement && (node.name == "a" || node.name == "img")
-                // Links or images side by side with no text between them (pages space them with
-                // CSS, e.g. a navigation row) would run together: "[A](x)[B](y)".
-                if isLink, previousWasLink, let last = result.last, !last.isWhitespace, !piece.isEmpty {
+                guard !piece.isEmpty else { continue }
+                // Pages often lay out neighboring elements (spans, links, images) with CSS and no
+                // space in the HTML: "App Store" + "Tiltakai" would read "App StoreTiltakai" and
+                // "[A](x)[B](y)" would run together. Add a space where two words would be glued.
+                let isBoundary = node.isElement && !Self.formatting.contains(node.name)
+                if previousIsBoundary || isBoundary, let last = result.last, let first = piece.first,
+                   Self.endsWord(last), Self.startsWord(first) {
                     result += " "
                 }
                 result += piece
-                if !piece.isEmpty { previousWasLink = isLink }
+                if !piece.allSatisfy(\.isWhitespace) { previousIsBoundary = isBoundary }
             }
             return result
+        }
+
+        static func endsWord(_ char: Character) -> Bool {
+            char.isLetter || char.isNumber || ").]!?:→".contains(char)
+        }
+
+        static func startsWord(_ char: Character) -> Bool {
+            char.isLetter || char.isNumber || "[!".contains(char)
         }
 
         mutating func inline(_ node: HTMLNode) -> String {
@@ -216,9 +259,13 @@ public enum PasteAsMarkdown {
 
         /// Puts emphasis markers around text, outside its leading and trailing spaces.
         func wrap(_ marker: String, _ text: String) -> String {
-            let trimmed = text.trimmingCharacters(in: .whitespaces)
+            // Any whitespace (incl. no-break and zero-width spaces, line breaks) inside the markers
+            // would stop them from being emphasis: "** text **".
+            let isSpace: (Character) -> Bool = { $0.isWhitespace || $0 == "\u{200B}" || $0 == "\u{FEFF}" }
+            let trimmed = String(text.drop(while: isSpace).reversed().drop(while: isSpace).reversed())
+                .replacingOccurrences(of: "\\\n", with: " ")
             guard !trimmed.isEmpty else { return text }
-            let leading = text.hasPrefix(" ") ? " " : "", trailing = text.hasSuffix(" ") ? " " : ""
+            let leading = text.first.map(isSpace) == true ? " " : "", trailing = text.last.map(isSpace) == true ? " " : ""
             return leading + marker + trimmed + marker + trailing
         }
 
