@@ -513,13 +513,14 @@ Not part of v1. Build only after the owner has used the viewer and asks for it; 
 
 ### Phases 8–11: version 1.2 and later
 
-Requirements are in section 19. Each phase ends with the same report as phases 1–6.
+Requirements are in sections 19 and 20 (phase 9b, added Nov 30, 2026, is released with 8–9 as 1.2; phase 10 then becomes 1.3). Each phase ends with the same report as phases 1–6.
 
 | Phase | Scope | Exit criteria |
 | --- | --- | --- |
 | 8. Folders | Folder windows and Files sidebar, `.gitignore` subset, find and replace in folder, link checking, paste and drop images, table editing (19.1–19.4) | 19.18 tests for these sections pass; 2,000-file budgets met; byte-fidelity gate green |
 | 9. Writing help | Editor outline and section moves, front matter properties, word count, link completion, lint (19.5–19.9) | 19.18 tests pass; lint matches markdownlint fixtures for the listed rules |
 | 10. Content in and out | Export as HTML, Copy as Rich Text, Word and EPUB export (19.10–19.12) | HTML snapshot and determinism tests; `epubcheck` passes; DOCX spike decided |
+| 9b. Navigation and editing polish | Editor header, optional autosave with recovery copies, cursor marker in the preview, find bar and Search pane, Open Quickly, back and forward (section 20) | Section 20.6 tests pass; palette and keystroke budgets met; byte-fidelity gate green |
 | 11. Mac integration | Spotlight import extension, App Intents and Quick Actions, Compare With… and the git reader (19.13–19.15) | Spikes recorded; `mdimport` shows attributes; git reader agrees with `git cat-file` |
 
 ## 17. Platform constraints, risks and open decisions
@@ -558,6 +559,11 @@ Decided on Nov 30, 2026:
 - `@mentions` and `#123` issue links: deferred.
 - Obsidian `[[wikilinks]]` and callouts beyond GitHub's five alert types: out of scope. They would break GitHub parity.
 - MDX (`.mdx`): out of scope. Its JSX components can't be rendered faithfully without running the site's code; Astro and similar sites still benefit from front matter properties, folders and link checking.
+
+Decided on Nov 30, 2026 (second round, after using phases 8–9):
+
+- Phase 9b (section 20) goes into 1.2: editor header with Close Editor; Autosave becomes a setting, off by default, with Save / Don't Save / Cancel and a recovery copy of unsaved edits; a cursor marker in the preview (tinted block and margin bar); an inline find bar and a Search pane replacing the find panels; Open Quickly (⇧⌘O) over files, headings and text with scope chips and prefixes, searching a single file's folder too; back and forward (⌘[ ⌘], toolbar, Go menu) across file switches, jumps and edit positions.
+- Phase 10 (export) moves to 1.3.
 
 Still open:
 
@@ -651,7 +657,7 @@ All macOS automatic text substitutions are off in the editor and cannot be enabl
 
 ## 19. Version 1.2 and later: folders, writing help, content in and out, Mac integration
 
-Status: **phases 8 and 9 built** (Nov 30, 2026; reviews in docs/FOLDERS-REVIEW.md and docs/WRITING-REVIEW.md); phases 10–11 specified, not started. Decided by the owner on Nov 30, 2026. Built as phases 8–11 (section 16), one release each or combined as the owner chooses.
+Status: **phases 8 and 9 built** (Nov 30, 2026; reviews in docs/FOLDERS-REVIEW.md and docs/WRITING-REVIEW.md); phase 9b in section 20; phases 10–11 specified, not started (10 is planned for 1.3). Decided by the owner on Nov 30, 2026. Built as phases 8–11 (section 16), one release each or combined as the owner chooses.
 
 Everything in section 18 still holds. In particular:
 
@@ -1015,3 +1021,149 @@ macOS already indexes `.md` files as plain text. Proofsheet adds structured meta
 - **Fetching web links to check them:** deferred (it would be the only network feature besides remote images). If added later, it is an explicit command with a disclosure.
 - **MDX (`.mdx`):** out of scope (owner decision, Nov 30, 2026).
 - **Obsidian wikilinks and callouts:** out of scope (owner decision, Nov 30, 2026).
+
+## 20. Phase 9b: navigation and editing polish (1.2)
+
+Status: **specified, not started.** Owner requests and decisions, Nov 30, 2026 (section 17). Built after phase 9 and released with phases 8–9 as 1.2; phase 10 becomes 1.3.
+
+The bar: polished and modern, as a savvy developer expects of a professionally made Mac app. Everything is keyboard-first, every control has a label for VoiceOver, and nothing in this section changes the file's bytes except an explicit save or a command the user chooses (sections 18.1–18.2 still hold).
+
+### 20.1 Editor header, closing the editor, saving
+
+This replaces the always-on autosave of 18.5. It's now a choice, off by default.
+
+**Editor header bar** (above Properties, in Edit mode):
+- File name, with a dot when there are unsaved changes.
+- An **Autosave** switch.
+- Save status.
+- **Close Editor** (✕).
+- Closing works from the button or ⇧⌘E again.
+
+**Autosave off (the default), the save model of VS Code and Xcode:**
+- **Saving:** edits stay in the window until ⌘S, which saves with `SafeSave` (byte-exact, verified, backup).
+- **Unsaved indicators:** the header dot, the standard window "edited" dot, and a dot on the file in the Files list.
+- **Closing with unsaved changes:** closing the editor, the window or a folder window's file, or quitting, asks the standard sheet: **Save / Don't Save / Cancel**.
+  - Don't Save puts the editor back to the file as last saved, then closes the editor.
+  - With no unsaved changes, it just closes.
+
+**Autosave on:**
+- **Saving:** changes are written after a 1-second pause with `SafeSave`.
+- **Status:** the header shows "✓ Autosaved" with a relative time ("just now", "2 min ago").
+- **Closing** never asks.
+
+**Settings and Versions:**
+- The header switch and Settings ▸ Editor ▸ Autosave are the same setting, app-wide.
+- File ▸ Revert To (Last Saved, Original Version, Browse All Versions) works in both modes.
+
+**Recovery copy (Autosave off), like VS Code's hot exit:**
+- **Kept in the app's container:** after 5 seconds with unsaved changes, the edits go to Proofsheet's container (`Recovery/`), along with the file's path, a bookmark and a hash of the bytes they were based on. They're never written to the file.
+- **Cleared** after a save, Don't Save, or a close without changes.
+- **After a crash or a quit:** reopening the file shows a bar: "Unsaved changes from <date> were recovered." with **Restore**, **Compare…** and **Discard**.
+  - Restore puts them in the editor as an unsaved, undoable change.
+  - If the file changed on disk since then, Compare is the default, and nothing is merged automatically.
+- Recovery copies are kept 7 days.
+
+### 20.2 Cursor marker in the preview
+
+- **The marker:** in Edit mode, the preview marks the block that contains the editor's cursor with a faint accent tint (about 8% opacity) and a 3-point accent bar in the left margin. It follows the cursor within about 80 ms of it settling, and typing never waits for it.
+- **Which block:** the innermost one with a source line. That's a paragraph, heading, list item, table row, block quote paragraph, code block or diagram; anything else is marked through its nearest block.
+  - The source map (today one line per top-level block) gains lines for list items, table rows and quoted blocks.
+  - It's recorded beside the HTML, as now, so the HTML and GitHub parity are unchanged.
+- **Scrolling:** the preview scrolls only if the marked block is off-screen; linked scrolling still applies.
+- **Never printed or exported.** It's drawn by the page script on a separate layer, so it's never part of the document. It respects Increase Contrast, and with Reduce Motion it doesn't animate.
+- **View ▸ Show Cursor in Preview:** on by default.
+
+### 20.3 Find and Replace redesign
+
+This replaces the find bar of 18.4 and the separate regular-expression panel.
+
+**In-file find bar.** It's docked at the top of the document: over the editor in Edit mode, over the preview otherwise. ⌘F opens or focuses it, and Esc closes it.
+
+| Element | Behavior |
+| --- | --- |
+| Search field | Results update after a 100 ms pause; an invalid regular expression shows a red outline and the reason |
+| Match count | "3 of 12"; "No results" |
+| Previous / Next | ↑ ↓ buttons, ⇧⌘G / ⌘G, ⇧↩ / ↩ in the field |
+| Options | Icon toggles with tooltips and labels: Match Case (Aa), Whole Word, Regular Expression (.*) |
+| Replace row (Edit mode) | A chevron, or ⌥⌘F, shows it: replacement field (`$1` templates with .*), **Replace**, **Replace All** (one Undo) |
+| Highlighting | Every match highlighted, the current one stronger (editor: display-only rendering attributes; preview: the existing page highlighting) |
+
+- The toolbar search field leaves the default toolbar but stays available in Customize Toolbar.
+- Edit ▸ Find ▸ Find and Replace with Regular Expressions opens the bar with Replace and .* on.
+
+**Search pane (folder windows).** Find in Folder (⇧⌘F) becomes a full-height **Search** pane in place of Files while it's open, like VS Code's.
+
+- **Query:** a field with the same toggles, plus a **Rendered / Source** switch (19.1.2).
+- **Narrowing:** "Files to include" and "Files to exclude" fields take folder paths and globs (`docs/**`, `*.draft.md`).
+- **Replace:** a field and a **Replace All…** button, which shows the preview sheet of 19.1.2.
+  - With replacement text entered, results show each change inline: old text struck through, new text beside it.
+- **Results:**
+  - Collapsible file groups with match counts; matches with the highlighted line.
+  - Hover actions: Replace this one (Source scope), Dismiss.
+  - Keyboard: ↑ ↓ through results, ↩ opens, ⌘⌫ dismisses, ⌥↩ opens in a new window.
+  - A summary line ("42 results in 9 files") and the Replace in Folder log with Revert.
+
+### 20.4 Open Quickly (⇧⌘O)
+
+A palette centered near the top of the window, like Xcode's Open Quickly and Spotlight, for jumping anywhere in the folder.
+
+- **Search field and scope chips:** **All · Files · Headings · Text**, and a folder menu: Whole folder, a subfolder (listed), Open files, This file.
+- **Prefixes** do the same from the keyboard:
+  - `/` paths;
+  - `#` headings;
+  - `>` text;
+  - `in:docs/` a subfolder;
+  - `:42` a line in the current file.
+  - Tab and ⇧Tab cycle the chips.
+- **Results**, grouped as Files, Headings and Text:
+  - Files and headings are matched fuzzily (letters in order, scored by word starts, path segments and recency); text is matched as case-insensitive substrings.
+  - Up to 50 per group, then "Show all in Search", which opens the Search pane with the query.
+- **Before you type:** Recent places from back/forward history (20.5) and recently opened files.
+- **Keyboard:** ↑ ↓ move; ↩ opens here; ⌥↩ opens in a new window; ⌘↩ reveals in Files; Esc closes.
+- **Single-file windows:** it searches the file's folder and subfolders. The first time, Proofsheet asks for access to the folder (the sandbox granted only the file) and keeps a bookmark. The chip can narrow it to This file.
+- **Performance:** results update within 50 ms of a keystroke for 2,000 files. The text comes from the in-memory folder index (19.1.2), plus a heading index built from the same scan.
+- **Accessibility:** VoiceOver hears the result count as it changes and reads each row as kind, name, location.
+
+### 20.5 Back and forward
+
+Each window keeps a history of places, like a browser.
+
+- **A place:** a file, plus a position in it (a heading anchor, or a source line and offset, and the scroll position), plus whether it was in Edit mode.
+- **What adds a place:**
+  - **Switching files:** from Files, Open Quickly, links, Search results and Issues rows.
+  - **Jumps within a file:** a heading link, a Contents click, a search result, an Open Quickly heading or line, Go to Line.
+  - **The edit position before a jump:** in Edit mode, the cursor's place before any jump above, so Back returns to where you were typing.
+  - Ordinary scrolling and typing don't add places. A place identical to the last one isn't added twice.
+- **Controls:**
+  - **⌘[ / ⌘]**, in a new **Go** menu: Back, Forward, Open Quickly…, Go to Line… (⌘L).
+  - **← → toolbar buttons.** Press and hold, or right-click, either one for a menu of up to 20 places.
+  - Mouse back/forward buttons and two-finger swipes.
+- **Limits:**
+  - Up to 100 places per window.
+  - Going back to a file that a folder window closed to save memory reopens it.
+  - A deleted file is skipped, with a beep.
+
+### 20.6 Testing and acceptance
+
+**Unit tests (RenderKit):**
+- the finer source map (list items, table rows, quoted blocks) with HTML unchanged;
+- fuzzy matching and ranking;
+- prefix and chip parsing;
+- include/exclude globs;
+- the history model (push, merge, limits, Back and Forward).
+
+**UI tests:**
+- closing the editor with and without changes, in both save modes (Save, Don't Save, Cancel);
+- the Autosave switch and its status;
+- recovering unsaved changes after the app is killed (no write to the file);
+- the cursor marker following the editor (a testing hook reports the marked block's line);
+- the find bar: count, next and previous, toggles, Replace All as one Undo;
+- the Search pane with include/exclude;
+- Open Quickly: files, headings and text, chips, prefixes, ↩ and ⌥↩;
+- back and forward across files and within a file, including the edit position.
+
+**Performance:**
+- the palette within 50 ms per keystroke on 2,000 files;
+- the cursor marker adds no measurable keystroke latency (spec 18.7 budget unchanged).
+
+**Ship gate:** the same as 19.18.
