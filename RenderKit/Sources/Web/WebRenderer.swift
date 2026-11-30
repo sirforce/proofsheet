@@ -39,6 +39,8 @@ public final class WebRenderer: NSObject {
     public var onLinkActivated: ((URL, NSEvent.ModifierFlags) -> Void)?
     /// Heading anchor of the section at the top of the viewport changed (nil = before the first heading).
     public var onSectionChange: ((String?) -> Void)?
+    /// Edit mode: the user scrolled the preview; the source line now at its top.
+    public var onSourceLine: ((Double) -> Void)?
     /// Pointer moved over a link (nil when it leaves) — for a status overlay.
     public var onHoverLink: ((String?) -> Void)?
 
@@ -166,6 +168,23 @@ public final class WebRenderer: NSObject {
                                                 arguments: ["id": anchor, "smooth": smooth], contentWorld: .page)) as? Bool ?? false
     }
 
+    /// Edit mode: gives the page each top-level block's source line. Returns false if the map
+    /// doesn't match the rendered blocks (then linked scrolling stays off for this page).
+    @discardableResult
+    public func setSourceMap(_ lines: [Int], lineCount: Int) async -> Bool {
+        (try? await webView.callAsyncJavaScript("return window.Proofsheet?.setSourceMap(lines, count) ?? false",
+                                                arguments: ["lines": lines, "count": lineCount], contentWorld: .page)) as? Bool ?? false
+    }
+
+    /// Scrolls so this source line (1-based, may be fractional) is at the top.
+    public func scrollToSourceLine(_ line: Double) async {
+        _ = try? await webView.callAsyncJavaScript("return window.Proofsheet?.scrollToSourceLine(line)", arguments: ["line": line], contentWorld: .page)
+    }
+
+    public func sourceLineAtTop() async -> Double? {
+        (try? await webView.callAsyncJavaScript("return window.Proofsheet?.sourceLineAtTop() ?? null", arguments: [:], contentWorld: .page)) as? Double
+    }
+
     public func currentSection() async -> String? {
         (try? await webView.callAsyncJavaScript("return window.Proofsheet?.currentSection() ?? null", arguments: [:], contentWorld: .page)) as? String
     }
@@ -238,6 +257,8 @@ public final class WebRenderer: NSObject {
             logger.info("CSP blocked: \(entry, privacy: .private)")
         case "section":
             onSectionChange?(body["anchor"] as? String)
+        case "sourceLine":
+            if let line = (body["line"] as? NSNumber)?.doubleValue { onSourceLine?(line) }
         case "hover":
             onHoverLink?(body["href"] as? String)
         case "log":

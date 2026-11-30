@@ -28,7 +28,8 @@ final class HTMLNode {
     var preservedID: String?
     /// Set by the parser when an end tag (rather than an implied close or EOF) closed this element.
     var explicitlyClosed = false
-    /// 1-based source line recorded from cmark's data-sourcepos before sanitizing (headings).
+    /// 1-based source line recorded from cmark's data-sourcepos before sanitizing (all blocks;
+    /// headings use it for Open in Editor, top-level blocks for Edit mode's linked scrolling).
     var sourceLine: Int?
 
     init(kind: Kind, name: String = "", attributes: [(name: String, value: String)] = [], text: String = "") {

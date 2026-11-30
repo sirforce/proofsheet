@@ -11,6 +11,10 @@ public struct RenderedDocument: Sendable, Equatable {
         public var sourceLine: Int? = nil
     }
 
+    /// File view: the 1-based source line of each top-level block of `html`, in order (-1 when
+    /// unknown). Edit mode uses it to link source and preview scrolling.
+    public var blockLines: [Int] = []
+
     /// Which optional web assets the page needs (loaded lazily).
     public struct Features: Sendable, Equatable {
         public var highlighting = false
@@ -75,7 +79,7 @@ public struct MarkdownRenderer: Sendable {
         let root = HTMLParser.parseFragment(html)
 
         GitHubFilters.markFootnotes(root)
-        GitHubFilters.recordHeadingLines(root, lineOffset: frontMatterLines)
+        GitHubFilters.recordSourceLines(root, lineOffset: frontMatterLines)
         Sanitizer.sanitize(root)
 
         var features = RenderedDocument.Features()
@@ -96,18 +100,22 @@ public struct MarkdownRenderer: Sendable {
         GitHubFilters.tables(root)
 
         let title = root.elements(named: "h1").first.map { $0.textContent.trimmingCharacters(in: .whitespacesAndNewlines) }
+        var blockLines: [Int] = []
         if options.profile == .fileView {
             if let frontMatter, options.showFrontMatter {
                 root.insert(frontMatter.tableNode(), at: 0)
             }
+            blockLines = GitHubFilters.blockLines(root)
         }
 
-        return RenderedDocument(
+        var document = RenderedDocument(
             html: HTMLSerializer.serialize(root),
             title: title?.isEmpty == false ? title : nil,
             headings: headings,
             features: features
         )
+        document.blockLines = blockLines
+        return document
     }
 
     /// Decodes file bytes (see `TextDecoding`) and renders them.

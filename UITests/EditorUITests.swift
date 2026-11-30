@@ -184,6 +184,58 @@ final class EditorUITests: XCTestCase {
         XCTAssertFalse(window.sheets.firstMatch.exists, "no error sheet")
     }
 
+    /// Linked scrolling: moving through the source moves the preview to the same place.
+    @MainActor
+    func testPreviewFollowsTheEditor() throws {
+        let long = try Data(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "Fixtures/viewer/long.md"))
+        let (_, editor) = try openForEditing(long, name: "long.md")
+        let state = app.windows.firstMatch.descendants(matching: .any).matching(identifier: "ViewerState").firstMatch
+        func section() -> String {
+            ((state.value as? String ?? "").split(separator: " ").first { $0.hasPrefix("section=") }).map { String($0.dropFirst(8)) } ?? ""
+        }
+        func waitForSection(_ predicate: (String) -> Bool) -> Bool {
+            let deadline = Date().addingTimeInterval(5)
+            while Date() < deadline {
+                if predicate(section()) { return true }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            }
+            return false
+        }
+        editor.typeKey(.downArrow, modifierFlags: .command) // end of the source
+        // The panes' top lines are linked, so the preview shows the section at the editor's top.
+        XCTAssertTrue(waitForSection { (Int($0.split(separator: "-").last ?? "") ?? 0) >= 20 }, "preview near the end: \(section())")
+        editor.typeKey(.upArrow, modifierFlags: .command) // back to the top
+        XCTAssertTrue(waitForSection { $0 == "-" || $0.hasSuffix("long-document") }, "preview at the top: \(section())")
+    }
+
+    @MainActor
+    func testEitherPaneCanBeHidden() throws {
+        let (_, editor) = try openForEditing(Data("# Panes\n\ntext\n".utf8))
+        let preview = app.windows.firstMatch.webViews.firstMatch
+        XCTAssertTrue(preview.isHittable)
+        app.typeKey("2", modifierFlags: [.command, .control]) // Hide Preview
+        XCTAssertTrue(waitUntil { !preview.exists || !preview.isHittable })
+        XCTAssertTrue(editor.isHittable)
+        app.typeKey("2", modifierFlags: [.command, .control]) // Show Preview
+        XCTAssertTrue(waitUntil { preview.exists && preview.isHittable })
+        app.typeKey("1", modifierFlags: [.command, .control]) // Hide Editor
+        XCTAssertTrue(waitUntil { !editor.exists || !editor.isHittable })
+        XCTAssertTrue(preview.isHittable, "the preview stays")
+        app.typeKey("1", modifierFlags: [.command, .control]) // Show Editor
+        XCTAssertTrue(waitUntil { editor.exists && editor.isHittable })
+    }
+
+    @MainActor
+    func waitUntil(_ condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(3)
+        while Date() < deadline {
+            if condition() { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return false
+    }
+
     @MainActor
     func testFilesThatCantRoundTripOpenReadOnly() throws {
         let latin1 = Data([0x23, 0x20, 0x43, 0x61, 0x66, 0xE9, 0x0A]) // "# Café" in Latin-1

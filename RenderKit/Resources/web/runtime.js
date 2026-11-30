@@ -359,11 +359,87 @@ function reportSection() {
   }
 }
 
+// Edit mode's linked scrolling: the source line of each top-level block (from the renderer),
+// so the preview and the editor can follow each other.
+let sourceMap = []
+let sourceLineCount = 0
+let programmaticScrollUntil = 0
+/** The renderer's top-level blocks: Mermaid figures the page adds after their source block
+ * stand in for that block (the source is hidden), so they aren't counted separately. */
+function documentBlocks() {
+  return Array.from(document.getElementById('proofsheet-document')?.children ?? [])
+    .filter((element) => !element.classList.contains('ps-mermaid'))
+    .map((element) => {
+      const figure = element.nextElementSibling
+      return figure?.classList.contains('ps-mermaid') && element.getBoundingClientRect().height === 0 ? figure : element
+    })
+}
+
+/** Index of the block holding `line` (the last block starting at or before it), or -1. */
+function blockIndexForLine(line) {
+  let found = -1
+  for (let i = 0; i < sourceMap.length; i++) {
+    if (sourceMap[i] > 0 && sourceMap[i] <= line) found = i
+  }
+  return found
+}
+
+/** The block after `index` that starts on a later line (its index, or the map's length). */
+function nextBlockIndex(index) {
+  let next = index + 1
+  while (next < sourceMap.length && !(sourceMap[next] > sourceMap[index])) next++
+  return next
+}
+
+/** Scrolls so `line` (1-based, may be fractional) is at the top, interpolating within blocks. */
+function scrollToSourceLine(line) {
+  const blocks = documentBlocks()
+  if (!sourceMap.length || blocks.length !== sourceMap.length) return false
+  programmaticScrollUntil = performance.now() + 250
+  const index = blockIndexForLine(line)
+  if (index < 0) { window.scrollTo(0, 0); return true }
+  const next = nextBlockIndex(index)
+  const top = blocks[index].getBoundingClientRect().top + window.scrollY
+  const bottom = next < blocks.length ? blocks[next].getBoundingClientRect().top + window.scrollY : document.documentElement.scrollHeight
+  const span = next < sourceMap.length ? sourceMap[next] - sourceMap[index] : Math.max(1, sourceLineCount + 1 - sourceMap[index])
+  const fraction = Math.min(1, Math.max(0, (line - sourceMap[index]) / span))
+  window.scrollTo(0, Math.max(0, top + fraction * (bottom - top) - 8))
+  return true
+}
+
+/** The source line (fractional) shown at the top of the preview. */
+function sourceLineAtTop() {
+  const blocks = documentBlocks()
+  if (!sourceMap.length || blocks.length !== sourceMap.length) return null
+  const y = window.scrollY + 8
+  let index = -1
+  for (let i = 0; i < blocks.length; i++) {
+    if (sourceMap[i] <= 0) continue
+    if (blocks[i].getBoundingClientRect().top + window.scrollY <= y) index = i
+    else break
+  }
+  if (index < 0) return 1
+  const next = nextBlockIndex(index)
+  const top = blocks[index].getBoundingClientRect().top + window.scrollY
+  const bottom = next < blocks.length ? blocks[next].getBoundingClientRect().top + window.scrollY : document.documentElement.scrollHeight
+  const span = next < sourceMap.length ? sourceMap[next] - sourceMap[index] : Math.max(1, sourceLineCount + 1 - sourceMap[index])
+  const fraction = bottom > top ? Math.min(1, Math.max(0, (y - top) / (bottom - top))) : 0
+  return sourceMap[index] + fraction * span
+}
+
 let sectionScheduled = false
 window.addEventListener('scroll', () => {
   if (sectionScheduled) return
   sectionScheduled = true
-  requestAnimationFrame(() => { sectionScheduled = false; reportSection() })
+  requestAnimationFrame(() => {
+    sectionScheduled = false
+    reportSection()
+    // Only scrolling by the user drives the editor (not scrolls the host asked for).
+    if (sourceMap.length && performance.now() > programmaticScrollUntil) {
+      const line = sourceLineAtTop()
+      if (line !== null) post({ type: 'sourceLine', line })
+    }
+  })
 }, { passive: true })
 
 /** Link hover → status overlay in the host (like Safari's). */
@@ -482,6 +558,13 @@ function revealCurrent() {
 }
 
 window.Proofsheet = {
+  setSourceMap(lines, lineCount) {
+    sourceMap = lines
+    sourceLineCount = lineCount
+    return documentBlocks().length === lines.length
+  },
+  scrollToSourceLine(line) { return scrollToSourceLine(line) },
+  sourceLineAtTop() { return sourceLineAtTop() },
   ready: main(),
 
   /** Searches (case-insensitively) and returns { count, index } (index is 1-based, 0 = none). */

@@ -132,6 +132,8 @@ enum MainMenu {
         view.addItem(item(String(localized: "Show Source"), #selector(DocumentWindowController.toggleSource(_:)), "u", [.command, .option]))
         view.addItem(item(String(localized: "Edit"), #selector(DocumentWindowController.toggleEditMode(_:)), "e", [.command, .shift]))
         view.addItem(item(String(localized: "Show Invisibles"), #selector(DocumentWindowController.toggleInvisibles(_:)), "i", [.command, .option]))
+        view.addItem(item(String(localized: "Hide Editor"), #selector(DocumentWindowController.toggleEditorPane(_:)), "1", [.command, .control]))
+        view.addItem(item(String(localized: "Hide Preview"), #selector(DocumentWindowController.togglePreviewPane(_:)), "2", [.command, .control]))
         view.addItem(.separator())
         view.addItem(item(String(localized: "Enter Full Screen"), #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]))
 

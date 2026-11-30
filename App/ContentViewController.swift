@@ -7,6 +7,8 @@ final class ContentViewController: NSViewController {
     private(set) var renderer: WebRenderer?
     var headings: [RenderedDocument.Heading] = []
     var onSectionChange: ((String?) -> Void)?
+    /// Edit mode: the user scrolled the preview to this source line.
+    var onSourceLine: ((Double) -> Void)?
     var onLinkActivated: ((URL, NSEvent.ModifierFlags) -> Void)?
     var editorMenuItems: () -> [NSMenuItem] = { [] }
 
@@ -43,9 +45,19 @@ final class ContentViewController: NSViewController {
         container.layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
     }
 
+    // MARK: Linked scrolling (Edit mode)
+
+    func scrollPreview(toSourceLine line: Double) async {
+        await renderer?.scrollToSourceLine(line)
+    }
+
     // MARK: Showing content
 
-    func show(page html: String, documentURL: URL?, allowRemoteImages: Bool, source: String, preservingScroll: Bool) async {
+    /// - Parameters:
+    ///   - sourceMap: Edit mode only: each top-level block's source line, for linked scrolling.
+    ///   - syncLine: Edit mode only: show this source line at the top (follows the editor).
+    func show(page html: String, documentURL: URL?, allowRemoteImages: Bool, source: String, preservingScroll: Bool,
+              sourceMap: [Int]? = nil, sourceLineCount: Int = 0, syncLine: Double? = nil) async {
         sourceText = source
         let anchor = preservingScroll ? await renderer?.scrollAnchor() : nil
         // Remote image policy is part of the web view configuration; recreate if it changed.
@@ -58,7 +70,12 @@ final class ContentViewController: NSViewController {
         renderer.load(page: html, documentURL: documentURL)
         _ = await renderer.waitForContent(timeout: .seconds(5))
         renderer.webView.isHidden = isShowingSource
-        if let anchor { await renderer.restoreScrollAnchor(anchor) }
+        if let sourceMap {
+            await renderer.setSourceMap(sourceMap, lineCount: sourceLineCount)
+            if let syncLine { await renderer.scrollToSourceLine(syncLine) } else if let anchor { await renderer.restoreScrollAnchor(anchor) }
+        } else if let anchor {
+            await renderer.restoreScrollAnchor(anchor)
+        }
         if isShowingSource, let textView = sourceScroll?.documentView as? NSTextView { textView.string = source }
         updateTestingState()
     }
@@ -81,6 +98,7 @@ final class ContentViewController: NSViewController {
             self?.updateTestingState()
         }
         renderer.onLinkActivated = { [weak self] url, flags in self?.onLinkActivated?(url, flags) }
+        renderer.onSourceLine = { [weak self] line in self?.onSourceLine?(line) }
         renderer.onHoverLink = { [weak self] href in self?.showStatus(href) }
         webView.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(webView, positioned: .below, relativeTo: nil)

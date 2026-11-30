@@ -163,6 +163,12 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
     private let bannerBox = NSVisualEffectView()
     /// Called after every change to the text (for the live preview and the document).
     var onTextChange: (() -> Void)?
+    /// The user scrolled the source: the line now at the top (1-based, fractional).
+    var onScroll: ((Double) -> Void)?
+    /// UTF-16 offset of each line's start (recomputed after edits, on demand).
+    private var lineStarts: [Int]?
+    /// Scrolls Proofsheet makes itself (following the preview) aren't reported back.
+    private var ignoreScrollUntil = Date.distantPast
     /// Read by TextKit when it lays out paragraphs (possibly off the main thread).
     nonisolated(unsafe) private var drawsInvisibles = false
 
@@ -259,6 +265,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
     func load(text: String, readOnlyReason: String?) {
         _ = view
         textView.string = text
+        lineStarts = nil
         textView.lineEnding = EditableText.dominantLineEnding(in: text)
         textView.indentation = EditorAssist.indentation(of: text)
         textView.isEditable = readOnlyReason == nil
@@ -270,13 +277,72 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
         highlighter.textDidChange()
     }
 
-    @objc private func viewportChanged() { highlighter.viewportDidChange() }
+    @objc private func viewportChanged() {
+        highlighter.viewportDidChange()
+        guard Date() > ignoreScrollUntil, let line = topVisibleLine() else { return }
+        onScroll?(line)
+    }
+
+    // MARK: Linked scrolling (spec §18.4: positions linked through cmark source positions)
+
+    private func starts() -> [Int] {
+        if let lineStarts { return lineStarts }
+        let units = Array(textView.string.utf16)
+        var starts = [0]
+        var index = 0
+        while index < units.count {
+            let unit = units[index]
+            if unit == 0x0D, index + 1 < units.count, units[index + 1] == 0x0A { index += 2; starts.append(index); continue }
+            index += 1
+            if unit == 0x0A || unit == 0x0D { starts.append(index) }
+        }
+        lineStarts = starts
+        return starts
+    }
+
+    var lineCount: Int { starts().count }
+
+    /// The source line at the top of the editor: 1-based, with the fraction scrolled past.
+    func topVisibleLine() -> Double? {
+        guard let layout = textView.textLayoutManager, let content = layout.textContentManager,
+              let clip = textView.enclosingScrollView?.contentView else { return nil }
+        let y = clip.bounds.minY - textView.textContainerInset.height
+        if y <= 0 { return 1 }
+        guard let fragment = layout.textLayoutFragment(for: CGPoint(x: 0, y: y)) else { return nil }
+        let offset = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+        let starts = starts()
+        var low = 0, high = starts.count - 1
+        while low < high {
+            let mid = (low + high + 1) / 2
+            if starts[mid] <= offset { low = mid } else { high = mid - 1 }
+        }
+        let frame = fragment.layoutFragmentFrame
+        let fraction = frame.height > 0 ? min(1, max(0, (y - frame.minY) / frame.height)) : 0
+        return Double(low + 1) + fraction
+    }
+
+    /// Scrolls so this source line is at the top (following the preview).
+    func scrollToLine(_ line: Double) {
+        guard let layout = textView.textLayoutManager, let content = layout.textContentManager,
+              let clip = textView.enclosingScrollView?.contentView else { return }
+        let starts = starts()
+        let index = min(max(0, Int(line.rounded(.down)) - 1), starts.count - 1)
+        guard let location = content.location(content.documentRange.location, offsetBy: starts[index]) else { return }
+        layout.ensureLayout(for: NSTextRange(location: location))
+        guard let fragment = layout.textLayoutFragment(for: location) else { return }
+        let frame = fragment.layoutFragmentFrame
+        let y = frame.minY + (line - line.rounded(.down)) * frame.height + textView.textContainerInset.height
+        ignoreScrollUntil = Date().addingTimeInterval(0.3)
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: max(0, y)))
+        textView.enclosingScrollView?.reflectScrolledClipView(clip)
+    }
 
     /// Replaces the text after an external change, keeping the cursor and scroll position.
     func replaceTextKeepingPosition(_ text: String) {
         let selection = textView.selectedRange()
         let visible = textView.enclosingScrollView?.contentView.bounds.origin ?? .zero
         textView.string = text
+        lineStarts = nil
         textView.lineEnding = EditableText.dominantLineEnding(in: text)
         textView.indentation = EditorAssist.indentation(of: text)
         let length = (text as NSString).length
@@ -288,6 +354,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
     var text: String { textView.string }
 
     func textDidChange(_ notification: Notification) {
+        lineStarts = nil
         highlighter.textDidChange()
         onTextChange?()
     }

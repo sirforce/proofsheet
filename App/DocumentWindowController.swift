@@ -12,6 +12,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     let editor = EditorViewController()
     private var sidebarItem: NSSplitViewItem!
     private var editorItem: NSSplitViewItem?
+    private var contentItem: NSSplitViewItem!
+    /// Linked scrolling: the latest line to show in the preview (coalesced while scrolling).
+    private var pendingPreviewLine: Double?
+    private var previewScrollTask: Task<Void, Never>?
     private var previewTask: Task<Void, Never>?
     private var infoPanel: DocumentInfoPanelController?
     private var changeBar: ExternalChangeBar?
@@ -53,7 +57,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         sidebarItem.minimumThickness = 180
         sidebarItem.maximumThickness = 360
         sidebarItem.isCollapsed = !settings.showSidebarInNewWindows
-        let contentItem = NSSplitViewItem(viewController: content)
+        contentItem = NSSplitViewItem(viewController: content)
         contentItem.minimumThickness = 320
         splitViewController.addSplitViewItem(sidebarItem)
         splitViewController.addSplitViewItem(contentItem)
@@ -85,6 +89,11 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         content.zoom = settings.defaultZoom
         document.onReload = { [weak self] in self?.documentReloaded() }
         document.onExternalChangeWithUnsavedEdits = { [weak self] data in self?.externalChangeWithUnsavedEdits(data) }
+        editor.onScroll = { [weak self] line in self?.followEditor(to: line) }
+        content.onSourceLine = { [weak self] line in
+            guard let self, self.isEditing, self.editorItem?.isCollapsed == false else { return }
+            self.editor.scrollToLine(line)
+        }
         editor.onTextChange = { [weak self] in
             self?.schedulePreview()
             self?.scheduleInfoUpdate()
@@ -114,6 +123,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         let data = document.currentData
         let source = document.currentText ?? ""
         let url = document.fileURL
+        // Edit mode: link the preview to the editor's position.
+        let editing = isEditing
+        let syncLine = editing && preservingScroll ? editor.topVisibleLine() : nil
+        let lineCount = editing ? editor.lineCount : 0
         let title = url?.deletingPathExtension().lastPathComponent ?? "Untitled"
         let renderOptions = RenderOptions(profile: .fileView, showFrontMatter: settings.showFrontMatter)
         let pageOptions = PageTemplate.Options(allowRemoteImages: settings.loadRemoteImagesInViewer,
@@ -129,7 +142,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
                 sidebar.headings = rendered.headings.filter { $0.level <= 4 }
                 content.headings = rendered.headings
                 await content.show(page: html, documentURL: url, allowRemoteImages: settings.loadRemoteImagesInViewer,
-                                   source: source, preservingScroll: preservingScroll)
+                                   source: source, preservingScroll: preservingScroll,
+                                   sourceMap: editing ? rendered.blockLines : nil, sourceLineCount: lineCount, syncLine: syncLine)
             case .plainText(let text):
                 sidebar.headings = []
                 content.showSource(text)
@@ -420,6 +434,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         window?.makeFirstResponder(editor.textView)
         toolbarController?.updateEditItem()
         updateInfoPanel()
+        render(preservingScroll: true) // gives the preview the source-line map for linked scrolling
     }
 
     private func leaveEditMode() {
@@ -428,6 +443,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
             guard let self else { return }
             splitViewController.removeSplitViewItem(item)
             editorItem = nil
+            contentItem.isCollapsed = false
             document.editorText = nil
             document.endEditing()
             toolbarController?.updateEditItem()
@@ -438,6 +454,36 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         guard document.isDocumentEdited else { finish(); return }
         document.save(withDelegate: nil, didSave: nil, contextInfo: nil)
         DispatchQueue.main.async { if !document.isDocumentEdited { finish() } }
+    }
+
+    /// The editor scrolled: move the preview to the same source line (coalesced per frame).
+    private func followEditor(to line: Double) {
+        guard contentItem.isCollapsed == false else { return }
+        pendingPreviewLine = line
+        guard previewScrollTask == nil else { return }
+        previewScrollTask = Task { @MainActor [weak self] in
+            while let self, let line = self.pendingPreviewLine {
+                self.pendingPreviewLine = nil
+                await self.content.scrollPreview(toSourceLine: line)
+            }
+            self?.previewScrollTask = nil
+        }
+    }
+
+    // MARK: Hiding panes (spec §18.4: each pane can be hidden)
+
+    @objc func toggleEditorPane(_ sender: Any?) {
+        guard let editorItem else { return }
+        if !editorItem.isCollapsed, contentItem.isCollapsed { contentItem.animator().isCollapsed = false }
+        editorItem.animator().isCollapsed.toggle()
+        if !editorItem.isCollapsed { window?.makeFirstResponder(editor.textView) }
+    }
+
+    @objc func togglePreviewPane(_ sender: Any?) {
+        guard let editorItem else { return }
+        if !contentItem.isCollapsed, editorItem.isCollapsed { editorItem.animator().isCollapsed = false }
+        contentItem.animator().isCollapsed.toggle()
+        if !contentItem.isCollapsed { render(preservingScroll: true) }
     }
 
     /// Live preview: re-render after a ~150 ms pause in typing.
@@ -594,6 +640,12 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         case #selector(toggleEditMode(_:)):
             item.state = editorItem == nil ? .off : .on
             return markdownDocument?.fileURL != nil
+        case #selector(toggleEditorPane(_:)):
+            item.title = editorItem?.isCollapsed == true ? String(localized: "Show Editor") : String(localized: "Hide Editor")
+            return isEditing
+        case #selector(togglePreviewPane(_:)):
+            item.title = contentItem.isCollapsed ? String(localized: "Show Preview") : String(localized: "Hide Preview")
+            return isEditing
         case #selector(toggleInvisibles(_:)):
             item.state = ProofsheetSettings.load().editorShowInvisibles ? .on : .off
             return isEditing

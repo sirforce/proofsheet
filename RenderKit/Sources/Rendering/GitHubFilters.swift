@@ -39,11 +39,19 @@ enum GitHubFilters {
         }
     }
 
-    /// Keeps cmark's source line for headings (the attribute itself is sanitized away).
-    static func recordHeadingLines(_ root: HTMLNode, lineOffset: Int) {
-        for heading in root.elements(named: TreeBuilder.headings) {
-            guard let pos = heading.attribute("data-sourcepos"), let line = Int(pos.prefix(while: { $0.isNumber })) else { continue }
-            heading.sourceLine = line + lineOffset
+    /// Keeps cmark's source line for every block (the attribute itself is sanitized away, so the
+    /// HTML is unchanged).
+    static func recordSourceLines(_ root: HTMLNode, lineOffset: Int) {
+        for node in root.descendants() where node.isElement {
+            guard let pos = node.attribute("data-sourcepos"), let line = Int(pos.prefix(while: { $0.isNumber })) else { continue }
+            node.sourceLine = line + lineOffset
+        }
+    }
+
+    /// The source line of each top-level element, in order (-1 when unknown, e.g. raw HTML).
+    static func blockLines(_ root: HTMLNode) -> [Int] {
+        root.children.filter(\.isElement).map { block in
+            block.sourceLine ?? block.descendants().first { $0.isElement && $0.sourceLine != nil }?.sourceLine ?? -1
         }
     }
 
@@ -203,6 +211,7 @@ enum GitHubFilters {
                 if lang.lowercased() == "math" {
                     stats.math = true
                     let math = HTMLNode.element("math-renderer", [("class", "js-display-math"), ("style", "display: block")], children: [.text("$$\(code)$$")])
+                    math.sourceLine = pre.sourceLine
                     pre.replace(with: [math])
                     continue
                 }
@@ -211,6 +220,7 @@ enum GitHubFilters {
                     if language.scope == "source.mermaid" { stats.mermaid = true }
                     let newPre = HTMLNode.element("pre", [("class", "notranslate")], children: [.text(code)])
                     let div = HTMLNode.element("div", [("class", "highlight \(language.cssClass)")], children: [newPre])
+                    div.sourceLine = pre.sourceLine
                     pre.replace(with: [div])
                     continue
                 }

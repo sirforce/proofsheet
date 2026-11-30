@@ -2,6 +2,15 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-29 · Phase 7: linked scrolling and hiding panes
+
+- **Linked scrolling** (spec §18.4: "scroll positions linked through cmark-gfm data-sourcepos"):
+  - **What the renderer records:** the source line of every block from cmark's sourcepos, which the sanitizer then strips, so the HTML and parity are unchanged (99.5% / 96.7%). It returns `RenderedDocument.blockLines`, one line per top-level block (`-1` when unknown: front matter table, raw HTML). The code and math filters carry the line to the elements they create.
+  - **What the page does:** it maps lines to the article's top-level blocks. Mermaid figures the page adds stand in for their hidden source block. Positions are interpolated within a block, so long blocks scroll smoothly.
+  - **Direction:** the panes' top lines are linked both ways. The editor reports its top line (TextKit 2 layout fragment plus cached line starts) on scroll. The page reports only scrolls the user made, and scrolls the host requested are ignored for 250 ms, so the panes never feed back. Editor scrolls are coalesced to the latest position.
+  - **Test:** `mapMatchesRenderedBlocksAndScrollingRoundTrips` checks that every feature fixture's map matches its rendered blocks one to one, and that scrolling round-trips.
+- **Hiding panes:** View ▸ Hide Editor (⌃⌘1) and Hide Preview (⌃⌘2) collapse a pane; one always stays visible. Leaving Edit mode shows the preview again.
+
 ## 2026-11-29 · Phase 7: changed by another app, Compare, Revert to Original Version
 
 - **Non-modal change bar:** when the file changes on disk while there are unsaved edits, a titlebar accessory bar appears under the toolbar (the native place for window notices) instead of a sheet. It reads "This file was changed by another app." and offers Compare…, Use Other Version and Keep My Version. Nothing is merged.
