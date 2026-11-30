@@ -95,8 +95,12 @@ class HostWindowController: NSWindowController, NSWindowDelegate {
         return (scope.root, [(scope.path, source)])
     }
 
+    /// Folder reports also list images nothing uses (spec §19.3).
+    var linkReportListsUnusedImages: Bool { false }
+
     func refreshLinkReport() {
         guard let report = linkReport else { return }
+        let listsUnusedImages = linkReportListsUnusedImages
         report.showChecking()
         linkReportTask?.cancel()
         linkReportTask = Task { @MainActor [weak self] in
@@ -107,7 +111,9 @@ class HostWindowController: NSWindowController, NSWindowDelegate {
                 DispatchQueue.concurrentPerform(iterations: documents.count) { index in
                     slots.set(index, checker.check(path: documents[index].path, source: documents[index].source))
                 }
-                return slots.values()
+                var results = slots.values()
+                if listsUnusedImages { results.append(LinkCheckResult(problems: checker.unusedImages(in: documents), webLinks: [])) }
+                return results
             }.value
             guard !Task.isCancelled else { return }
             report.show(results)

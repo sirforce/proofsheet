@@ -2,6 +2,15 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-30 · Phase 8: paste and drop images
+
+- **Files already inside the folder are linked where they are**, images included; ⌥ copies them instead. Spec §19.3 says dropped files are copied, which would duplicate an image that already sits next to the document. **Files from outside the folder are always copied in** (the spec copies non-images only with ⌥): a link to `../../Downloads/x.pdf` works on this Mac only and breaks on github.com. Both are about making links that survive a push.
+- **Image folder:** the one most of the document's local images already use (any name, not only `images/`, `assets/`, `img/` or `<name>.assets/`), else Settings ▸ Editor ▸ Image folder (default `images`).
+- **Pasted PNG data is written byte for byte**, not re-encoded; TIFF (what many apps put on the pasteboard) becomes PNG; Automatic switches to JPEG 0.9 above 2 megapixels without transparency. Keep Original keeps PNG, JPEG and HEIC bytes as they are.
+- **Paste was disabled for images:** `NSTextView` validates Paste against its readable types (plain text only, spec §18.4), so ⌘V was greyed out with only an image or a file on the pasteboard. Paste is now enabled when the pasteboard holds files or image data; text paste is unchanged. Found by the new UI tests.
+- **Write access:** a document opened on its own only grants that file. If its folder can't be written, Proofsheet asks once with an Open panel on that folder ("Allow Proofsheet to save images in this folder."); the grant is kept as a security-scoped bookmark, and cancelling writes nothing.
+- **Unused images:** folder Link Reports list images no Markdown file in the folder uses (notes; selecting one shows it in Finder). Hidden and dependency folders are skipped.
+
 ## 2026-11-30 · Phase 8: link checking; Acknowledgements crash
 
 - **Anchors come from the renderer itself**, not a separate slug function: the target file is rendered and every `user-content-` id is collected, so heading slugs (with `-1`, `-2` for duplicates), footnotes and raw-HTML `id`/`name` match what the page has exactly. Fragments compare case-insensitively, as the sanitizer lowercases ids and github.com matches that way. `#L10`-style line anchors are always accepted.

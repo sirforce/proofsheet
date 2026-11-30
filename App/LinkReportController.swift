@@ -175,7 +175,7 @@ final class LinkReportController: NSWindowController, NSTableViewDataSource, NST
             switch column {
             case .severity: return ""
             case .file: return problem.path
-            case .line: return "\(problem.line)"
+            case .line: return problem.line > 0 ? "\(problem.line)" : "—"
             case .text: return problem.text
             case .destination: return problem.destination
             case .problem: return problem.message + (problem.fix.map { " " + String(localized: "Fix: \($0)") } ?? "")

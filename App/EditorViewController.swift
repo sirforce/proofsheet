@@ -184,6 +184,10 @@ final class EditorTextView: NSTextView, @MainActor NSAccessibilityCustomRotorIte
              #selector(formatLink(_:)), #selector(formatHeading(_:)), #selector(formatBulletedList(_:)), #selector(formatNumberedList(_:)),
              #selector(formatTaskList(_:)), #selector(formatQuote(_:)), #selector(formatCodeBlock(_:)):
             return isEditable
+        case #selector(paste(_:)):
+            // The text view enables Paste only for text; images and files paste too (spec §19.3).
+            if isEditable, onInsert != nil, insertion(from: .general, copy: false) != nil { return true }
+            return super.validateMenuItem(item)
         case #selector(pasteAsMarkdown(_:)):
             let types = NSPasteboard.general.types ?? []
             return isEditable && (types.contains(.html) || types.contains(.rtf) || types.contains(.rtfd) || types.contains(.string))
@@ -242,7 +246,61 @@ final class EditorTextView: NSTextView, @MainActor NSAccessibilityCustomRotorIte
 
     override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
 
-    override func paste(_ sender: Any?) { pastePlainText() }
+    override func paste(_ sender: Any?) {
+        // Images and files become a file next to the document and a link (spec §19.3).
+        if isEditable, let insertion = insertion(from: .general, copy: false), onInsert?(insertion, selectedRange()) == true { return }
+        pastePlainText()
+    }
+
+    // MARK: Pasting and dropping images and files (spec §19.3)
+
+    enum Insertion {
+        /// Files from Finder. `copy`: ⌥ was held (copy even files inside the folder).
+        case files([URL], copy: Bool)
+        /// Image data without a file (a screenshot, an image copied or dragged from an app).
+        case bitmap(Data, NSPasteboard.PasteboardType)
+    }
+
+    /// Handles an insertion at a range; returns false to fall back to plain text.
+    var onInsert: ((Insertion, NSRange) -> Bool)?
+
+    static let bitmapTypes: [NSPasteboard.PasteboardType] = [.png, .tiff, NSPasteboard.PasteboardType("public.jpeg"), NSPasteboard.PasteboardType("public.heic")]
+
+    private func insertion(from pasteboard: NSPasteboard, copy: Bool) -> Insertion? {
+        if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
+            return .files(urls, copy: copy)
+        }
+        // Image data wins only when there's no real text with it (a lone web address is fine:
+        // browsers add the image's URL). Rich text with pictures stays text.
+        let text = pasteboard.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isOnlyAURL = text.map { $0.hasPrefix("http://") || $0.hasPrefix("https://") } ?? true
+        if isOnlyAURL, let type = pasteboard.availableType(from: Self.bitmapTypes), let data = pasteboard.data(forType: type) {
+            return .bitmap(data, type)
+        }
+        return nil
+    }
+
+    override var acceptableDragTypes: [NSPasteboard.PasteboardType] {
+        super.acceptableDragTypes + [.fileURL] + Self.bitmapTypes
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let operation = super.draggingEntered(sender)
+        return isEditable && insertion(from: sender.draggingPasteboard, copy: false) != nil ? .copy : operation
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let operation = super.draggingUpdated(sender)
+        return isEditable && insertion(from: sender.draggingPasteboard, copy: false) != nil ? .copy : operation
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        if isEditable, let insertion = insertion(from: sender.draggingPasteboard, copy: NSEvent.modifierFlags.contains(.option)) {
+            let index = characterIndexForInsertion(at: convert(sender.draggingLocation, from: nil))
+            if onInsert?(insertion, NSRange(location: index, length: 0)) == true { return true }
+        }
+        return super.performDragOperation(sender)
+    }
     override func pasteAsPlainText(_ sender: Any?) { pastePlainText() }
     override func pasteAsRichText(_ sender: Any?) { pastePlainText() }
 

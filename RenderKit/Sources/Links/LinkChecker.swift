@@ -16,6 +16,8 @@ public struct LinkProblem: Sendable, Equatable, Identifiable {
         case unusedDefinition
         /// Outside the opened folder and not readable.
         case notChecked
+        /// An image in the folder that no Markdown file uses (`path` is the image).
+        case unusedImage
     }
 
     public enum Severity: Int, Sendable, Comparable {
@@ -41,7 +43,7 @@ public struct LinkProblem: Sendable, Equatable, Identifiable {
         switch kind {
         case .missingFile, .missingImage, .missingAnchor, .undefinedReference: .error
         case .caseMismatch: .warning
-        case .unusedDefinition, .notChecked: .note
+        case .unusedDefinition, .notChecked, .unusedImage: .note
         }
     }
 
@@ -54,6 +56,7 @@ public struct LinkProblem: Sendable, Equatable, Identifiable {
         case .undefinedReference: String(localized: "No definition for the reference “\(destination)”.")
         case .unusedDefinition: String(localized: "The link definition “\(destination)” isn't used.")
         case .notChecked: String(localized: "Not checked: “\(destination)” is outside the folder.")
+        case .unusedImage: String(localized: "No Markdown file in the folder uses this image.")
         }
     }
 }
@@ -68,6 +71,11 @@ public struct LinkCheckResult: Sendable, Equatable {
     public var problems: [LinkProblem] = []
     /// Web links are listed, never fetched (spec §19.2: offline).
     public var webLinks: [WebLink] = []
+
+    public init(problems: [LinkProblem] = [], webLinks: [WebLink] = []) {
+        self.problems = problems
+        self.webLinks = webLinks
+    }
 }
 
 // MARK: Checking
@@ -176,6 +184,41 @@ public final class LinkChecker: @unchecked Sendable {
     }
 
     /// GitHub's line anchors: L10, L10-L20, L1C2-L3C4.
+    // MARK: Unused images (spec §19.3)
+
+    /// Images under the root (outside hidden and dependency folders) that none of these
+    /// documents link to. Case is ignored here; case mismatches are reported on the link.
+    public func unusedImages(in documents: [(path: String, source: String)]) -> [LinkProblem] {
+        var referenced: Set<String> = []
+        for (path, source) in documents {
+            let directory = (path as NSString).deletingLastPathComponent
+            for link in LinkExtractor.extract(source).links {
+                var target = link.destination
+                if let cut = target.firstIndex(where: { $0 == "#" || $0 == "?" }) { target = String(target[..<cut]) }
+                target = target.removingPercentEncoding ?? target
+                guard !target.isEmpty, !Self.hasScheme(target.lowercased()), !target.hasPrefix("//") else { continue }
+                let relative = target.hasPrefix("/") ? Self.normalize(String(target.dropFirst()))
+                    : Self.normalize(directory.isEmpty ? target : directory + "/" + target)
+                if let relative { referenced.insert(relative.lowercased()) }
+            }
+        }
+        var unused: [LinkProblem] = []
+        let rootPath = root.path(percentEncoded: false)
+        let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey],
+                                                        options: [.skipsHiddenFiles, .skipsPackageDescendants])
+        var visited = 0
+        while let url = enumerator?.nextObject() as? URL, visited < 50_000 {
+            visited += 1
+            if FolderScanner.skippedFolderNames.contains(url.lastPathComponent) { enumerator?.skipDescendants(); continue }
+            guard ImageInsertion.isImage(url) else { continue }
+            let path = String(url.standardizedFileURL.path(percentEncoded: false).dropFirst(rootPath.hasSuffix("/") ? rootPath.count : rootPath.count + 1))
+            if !referenced.contains(path.lowercased()) {
+                unused.append(LinkProblem(path: path, line: 0, range: nil, text: "", destination: url.lastPathComponent, kind: .unusedImage, fix: nil))
+            }
+        }
+        return unused.sorted { $0.path < $1.path }
+    }
+
     static func isLineAnchor(_ fragment: String) -> Bool {
         func position(_ part: Substring) -> Bool {
             guard part.first == "L" else { return false }

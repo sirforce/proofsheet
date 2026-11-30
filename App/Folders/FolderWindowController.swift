@@ -386,7 +386,13 @@ final class FolderWindowController: HostWindowController {
         return (rootURL, documents.map { ($0.path, $0.source) })
     }
 
+    override var linkReportListsUnusedImages: Bool { true }
+
     override func revealLinkProblem(_ problem: LinkProblem) {
+        if problem.kind == .unusedImage {
+            NSWorkspace.shared.activateFileViewerSelecting([rootURL.appending(path: problem.path)])
+            return
+        }
         showFile(rootURL.appending(path: problem.path)) { viewer in viewer.reveal(line: problem.line, range: problem.range) }
     }
 
@@ -566,6 +572,27 @@ enum FolderBookmarks {
         var all = UserDefaults.standard.dictionary(forKey: key) as? [String: Data] ?? [:]
         all[url.standardizedFileURL.path(percentEncoded: false)] = data
         UserDefaults.standard.set(all, forKey: key)
+    }
+
+    /// Folders opened for writing from a bookmark this session (kept open while the app runs).
+    @MainActor private static var writing: [URL] = []
+
+    /// Starts access to a remembered folder that contains `directory`, for writing images next
+    /// to a document (spec §19.3). Returns true if one was found.
+    @MainActor
+    static func startAccessingForWriting(_ directory: URL) -> Bool {
+        let path = directory.standardizedFileURL.path(percentEncoded: false)
+        let all = UserDefaults.standard.dictionary(forKey: key) as? [String: Data] ?? [:]
+        for (folder, data) in all.sorted(by: { $0.key.count > $1.key.count })
+        where path == folder || path.hasPrefix(folder.hasSuffix("/") ? folder : folder + "/") {
+            var stale = false
+            guard let resolved = try? URL(resolvingBookmarkData: data, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &stale),
+                  resolved.startAccessingSecurityScopedResource() else { continue }
+            writing.append(resolved)
+            if stale { remember(resolved) }
+            return true
+        }
+        return false
     }
 
     /// Makes the folder readable if access came from a bookmark. Returns true when the caller

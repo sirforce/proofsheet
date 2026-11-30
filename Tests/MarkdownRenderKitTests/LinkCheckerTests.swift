@@ -83,6 +83,19 @@ import Testing
         }
     }
 
+    @Test func listsImagesNoDocumentUses() throws {
+        let root = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
+        for name in ["img/unused.png", "img/Other.JPG", "node_modules/pkg/logo.png", ".hidden/x.png"] {
+            let url = root.appending(path: name)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: url)
+        }
+        let unused = LinkChecker(root: root).unusedImages(in: [("README.md", readme)])
+        #expect(unused.map(\.path) == ["img/Other.JPG", "img/unused.png"], "logo.png is used; dependencies and hidden folders are skipped")
+        #expect(unused.allSatisfy { $0.kind == .unusedImage && $0.severity == .note })
+    }
+
     @Test func anchorsMatchTheRenderer() {
         let source = "# Hello World\n## Hello World\n### Café & *Crème*\n<a name=\"Custom\"></a>\n\nText[^1]\n\n[^1]: Note\n"
         let anchors = Anchors.collect(in: source)

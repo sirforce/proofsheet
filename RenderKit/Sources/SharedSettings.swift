@@ -74,6 +74,10 @@ public struct ProofsheetSettings: Sendable, Equatable {
     public var showIgnoredFiles = false
     /// Underline links that may not work on github.com while editing (spec §19.2).
     public var editorCheckLinks = true
+    /// Folder for pasted and dropped images, relative to the document (spec §19.3).
+    public var editorImageFolder = "images"
+    /// Pasted bitmaps: "automatic" (PNG; JPEG for large photos), "png", or "original".
+    public var editorPastedImageFormat = "automatic"
 
     public init() {}
 
@@ -102,6 +106,8 @@ public struct ProofsheetSettings: Sendable, Equatable {
         static let filesSidebar = "showFilesSidebarForFolders"
         static let ignoredFiles = "showIgnoredFiles"
         static let checkLinks = "editorCheckLinks"
+        static let imageFolder = "editorImageFolder"
+        static let imageFormat = "editorPastedImageFormat"
     }
 
     public static func load(from defaults: UserDefaults = SharedSettings.defaults()) -> ProofsheetSettings {
@@ -130,6 +136,8 @@ public struct ProofsheetSettings: Sendable, Equatable {
         if defaults.object(forKey: Key.filesSidebar) != nil { settings.showFilesSidebarForFolders = defaults.bool(forKey: Key.filesSidebar) }
         settings.showIgnoredFiles = defaults.bool(forKey: Key.ignoredFiles)
         if defaults.object(forKey: Key.checkLinks) != nil { settings.editorCheckLinks = defaults.bool(forKey: Key.checkLinks) }
+        if let folder = defaults.string(forKey: Key.imageFolder), !folder.isEmpty { settings.editorImageFolder = folder }
+        if let format = defaults.string(forKey: Key.imageFormat), ["automatic", "png", "original"].contains(format) { settings.editorPastedImageFormat = format }
         return settings
     }
 
@@ -158,6 +166,8 @@ public struct ProofsheetSettings: Sendable, Equatable {
         defaults.set(showFilesSidebarForFolders, forKey: Key.filesSidebar)
         defaults.set(showIgnoredFiles, forKey: Key.ignoredFiles)
         defaults.set(editorCheckLinks, forKey: Key.checkLinks)
+        defaults.set(editorImageFolder, forKey: Key.imageFolder)
+        defaults.set(editorPastedImageFormat, forKey: Key.imageFormat)
     }
 
     /// Posted (on the main thread) when settings change through `save`.

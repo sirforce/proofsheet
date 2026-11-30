@@ -252,6 +252,69 @@ final class EditorUITests: XCTestCase {
         pasteboard.clearContents()
     }
 
+    // MARK: Paste images and files (spec §19.3)
+
+    /// A small PNG made in the test.
+    func pngData() -> Data {
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 4, pixelsHigh: 4, bitsPerSample: 8, samplesPerPixel: 4,
+                                   hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        return rep.representation(using: .png, properties: [:])!
+    }
+
+    @MainActor
+    func viewerState(_ key: String, _ predicate: (String) -> Bool, timeout: TimeInterval = 8) -> String {
+        let state = app.descendants(matching: .any).matching(identifier: "ViewerState").firstMatch
+        let deadline = Date().addingTimeInterval(timeout)
+        var value = ""
+        while Date() < deadline {
+            value = (state.value as? String ?? "").split(separator: " ").first { $0.hasPrefix(key + "=") }.map { String($0.dropFirst(key.count + 1)) } ?? ""
+            if predicate(value) { return value }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return value
+    }
+
+    /// A pasted screenshot becomes images/image-…png next to the document (the exact PNG bytes)
+    /// and a Markdown image at the cursor; Undo removes the text.
+    @MainActor
+    func testPastingAnImageSavesItNextToTheDocument() throws {
+        let original = "# Doc\n\n"
+        let (_, editor) = try openForEditing(Data(original.utf8))
+        let png = pngData()
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setData(png, forType: .png)
+        editor.typeKey(.downArrow, modifierFlags: .command)
+        app.typeKey("v", modifierFlags: .command)
+        let inserted = viewerState("insert") { $0 != "-" && !$0.isEmpty }
+        XCTAssertTrue(inserted.range(of: #"^images/image-\d{8}-\d{6}\.png:\#(png.count)$"#, options: .regularExpression) != nil, inserted)
+        let text = editor.value as? String ?? ""
+        XCTAssertTrue(text.range(of: #"^# Doc\n\n!\[image \d{8} \d{6}\]\(images/image-\d{8}-\d{6}\.png\)$"#, options: .regularExpression) != nil, text)
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertEqual(editor.value as? String, original, "Undo removes the inserted text")
+        pasteboard.clearContents()
+    }
+
+    /// A file copied in Finder (outside the document's folder) is copied in with a safe name;
+    /// pasting it again reuses the identical file instead of making a second one.
+    @MainActor
+    func testPastingAFileCopiesItInAndReusesIdenticalCopies() throws {
+        let (_, editor) = try openForEditing(Data("# Doc\n".utf8))
+        let source = directory.appending(path: "My Diagram.png")
+        try pngData().write(to: source)
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.writeObjects([source as NSURL])
+        editor.typeKey(.downArrow, modifierFlags: .command)
+        app.typeKey("v", modifierFlags: .command)
+        XCTAssertEqual(viewerState("insert") { $0.hasPrefix("images/") }, "images/My-Diagram.png:\(pngData().count)")
+        app.typeKey(.return, modifierFlags: [])
+        app.typeKey("v", modifierFlags: .command)
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertEqual(editor.value as? String, "# Doc\n![My Diagram](images/My-Diagram.png)\n![My Diagram](images/My-Diagram.png)")
+        pasteboard.clearContents()
+    }
+
     /// Regular-expression Replace All with a $1 template is one undoable edit.
     @MainActor
     func testRegexReplaceAllIsOneUndo() throws {

@@ -86,6 +86,7 @@ final class DocumentViewController: NSSplitViewController {
             guard let self, self.isEditing, self.editorItem?.isCollapsed == false, self.markdownDocument?.isEditing == true else { return }
             self.editor.placeCursor(for: click)
         }
+        editor.textView.onInsert = { [weak self] insertion, range in self?.insert(insertion, at: range) ?? false }
         editor.onTextChange = { [weak self] in
             self?.typingDismissesReloadNotice()
             self?.scheduleLinkCheck()
@@ -205,6 +206,91 @@ final class DocumentViewController: NSSplitViewController {
         editor.textView.replace(range, with: fix, select: NSRange(location: range.location, length: (fix as NSString).length),
                                 actionName: String(localized: "Fix Link"))
         window?.makeFirstResponder(editor.textView)
+        return true
+    }
+
+    // MARK: Paste and drop images and files (spec §19.3)
+
+    private enum PlannedInsert {
+        /// A new file in the image folder (or an identical one already there).
+        case write(name: String, data: Data, isImage: Bool)
+        /// A file already inside the folder: linked where it is.
+        case link(URL, isImage: Bool)
+    }
+
+    /// Images and files pasted or dropped into the editor: images go in the document's image
+    /// folder (never over an existing file) and a Markdown link is inserted at the drop point,
+    /// as one Undo. Undo removes the text; the file stays.
+    private func insert(_ insertion: EditorTextView.Insertion, at range: NSRange) -> Bool {
+        guard isEditing, markdownDocument?.isEditing == true, editor.textView.isEditable,
+              let documentURL = markdownDocument?.fileURL?.standardizedFileURL else { return false }
+        let settings = ProofsheetSettings.load()
+        let documentDirectory = documentURL.deletingLastPathComponent()
+        let rootPath = (linkScope()?.root ?? documentDirectory).standardizedFileURL.path(percentEncoded: false)
+        let rootPrefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
+        let folder = documentDirectory.appending(path: ImageInsertion.imageFolder(for: editor.text, fallback: settings.editorImageFolder),
+                                                 directoryHint: .isDirectory)
+        var planned: [PlannedInsert] = []
+        switch insertion {
+        case .files(let urls, let copy):
+            for url in urls.map(\.standardizedFileURL) {
+                let isImage = ImageInsertion.isImage(url)
+                // Inside the folder: link it where it is (⌥ copies). Outside: copy it in, so the
+                // link works on github.com too.
+                if url.path(percentEncoded: false).hasPrefix(rootPrefix), !copy {
+                    planned.append(.link(url, isImage: isImage))
+                } else if let data = try? Data(contentsOf: url) {
+                    planned.append(.write(name: ImageInsertion.sanitize(url.lastPathComponent), data: data, isImage: isImage))
+                }
+            }
+        case .bitmap(let data, let type):
+            guard let (encoded, ext) = PastedImage.encode(data, type: type, format: settings.editorPastedImageFormat) else { return false }
+            planned.append(.write(name: ImageInsertion.pastedName(at: Date(), extension: ext), data: encoded, isImage: true))
+        }
+        guard !planned.isEmpty else { return false }
+
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let writes = planned.contains { if case .write = $0 { true } else { false } }
+            if writes, !(await WriteAccess.ensure(folder: folder, documentDirectory: documentDirectory, window: window)) { return }
+            var snippets: [String] = []
+            var written: [String] = []
+            var allImages = true
+            for item in planned {
+                switch item {
+                case .link(let url, let isImage):
+                    allImages = allImages && isImage
+                    snippets.append(ImageInsertion.markdown(for: ImageInsertion.relativeLink(from: documentDirectory, to: url),
+                                                            fileName: url.lastPathComponent, isImage: isImage))
+                case .write(let name, let data, let isImage):
+                    allImages = allImages && isImage
+                    do {
+                        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                        let target: URL
+                        switch ImageInsertion.placement(name: name, data: data, in: folder) {
+                        case .reuse(let url): target = url
+                        case .write(let url):
+                            try data.write(to: url, options: .withoutOverwriting)
+                            target = url
+                        }
+                        let link = ImageInsertion.relativeLink(from: documentDirectory, to: target)
+                        snippets.append(ImageInsertion.markdown(for: link, fileName: target.lastPathComponent, isImage: isImage))
+                        written.append("\(link):\(data.count)")
+                    } catch {
+                        presentError(error)
+                        return
+                    }
+                }
+            }
+            let text = editor.text as NSString
+            let location = min(range.location, text.length)
+            let target = NSRange(location: location, length: min(range.length, text.length - location))
+            let joined = snippets.joined(separator: snippets.count > 1 ? editor.textView.lineEnding.rawValue : "")
+            editor.textView.replace(target, with: joined, select: NSRange(location: location + (joined as NSString).length, length: 0),
+                                    actionName: allImages ? String(localized: "Insert Image") : String(localized: "Insert Link"))
+            window?.makeFirstResponder(editor.textView)
+            if AppDelegate.isUITesting { content.lastInsert = written.isEmpty ? "linked" : written.joined(separator: ",") }
+        }
         return true
     }
 
