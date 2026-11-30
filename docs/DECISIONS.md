@@ -2,6 +2,14 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-29 · Owner request: click to type
+
+In Edit mode, a plain click in the preview puts the editor's cursor at the same spot in the source and focuses the editor. Clicking a link still follows it, and ending a text selection still selects.
+- **The page:** it maps the clicked element to its top-level block, and so to the block's source lines (the linked-scrolling source map). It reports up to 24 characters of rendered text on each side of the click (`caretRangeFromPoint`).
+- **The editor:** `EditorAssist.sourceOffset` searches the block's lines for that text. Whitespace runs match line breaks, since the preview collapses soft breaks. Markdown syntax (emphasis markers, brackets, `](url)`) may sit between any two characters, so a click lands after the markup, on the word. It falls back to shorter pieces, then to the start of the block.
+- **The preview stays put:** the editor's own scroll isn't sent back to the preview, so it stays where the user clicked.
+- **Tests:** unit and web-view tests (emphasis, soft breaks, links, code, lists) and a UI test (click a paragraph, type, save: the character lands in that paragraph only).
+
 ## 2026-11-29 · Phase 7 release gate: crash and race safety
 
 - **Crash test** (`CrashSafetyTests`, spec §18.7 "kill the process at random points during save"): a test-only tool (`SaveTorture`, never shipped) saves a 3 MB and a 2 MB version of a file in a loop through `SafeSave`, and is `SIGKILL`ed at random moments, 150 times per run. Every time the file was exactly one complete version (e.g. A 68, B 82), and no partial siblings were left next to it.

@@ -100,6 +100,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
             guard let self, self.isEditing, self.editorItem?.isCollapsed == false else { return }
             self.editor.scrollToLine(line)
         }
+        content.onSourceClick = { [weak self] click in
+            guard let self, self.isEditing, self.editorItem?.isCollapsed == false, self.markdownDocument?.isEditing == true else { return }
+            self.editor.placeCursor(for: click)
+        }
         editor.onTextChange = { [weak self] in
             self?.typingDismissesReloadNotice()
             self?.schedulePreview()

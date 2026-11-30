@@ -427,6 +427,36 @@ function sourceLineAtTop() {
   return sourceMap[index] + fraction * span
 }
 
+/** Edit mode: where a click in the preview is in the source. The block (and so its source
+ * lines) comes from the source map; text around the click lets the editor find the exact spot. */
+function sourceClickInfo(x, y, target) {
+  const blocks = documentBlocks()
+  if (!sourceMap.length || blocks.length !== sourceMap.length) return null
+  const index = blocks.findIndex((block) => block === target || block.contains(target))
+  if (index < 0 || sourceMap[index] <= 0) return null
+  const next = nextBlockIndex(index)
+  const endLine = next < sourceMap.length ? sourceMap[next] - 1 : sourceLineCount
+  let before = ''
+  let after = ''
+  const range = document.caretRangeFromPoint?.(x, y)
+  if (range && range.startContainer.nodeType === Node.TEXT_NODE) {
+    const text = range.startContainer.data
+    before = text.slice(Math.max(0, range.startOffset - 24), range.startOffset)
+    after = text.slice(range.startOffset, range.startOffset + 24)
+  }
+  return { line: sourceMap[index], endLine: Math.max(sourceMap[index], endLine), before, after }
+}
+
+// Click to type: a plain click (not on a link, not ending a text selection) places the editor's
+// cursor at the same spot in the source.
+document.addEventListener('click', (event) => {
+  if (!sourceMap.length || event.button !== 0 || event.target.closest?.('a[href]')) return
+  const selection = window.getSelection()
+  if (selection && !selection.isCollapsed) return
+  const info = sourceClickInfo(event.clientX, event.clientY, event.target)
+  if (info) post({ type: 'sourceClick', ...info })
+})
+
 let sectionScheduled = false
 window.addEventListener('scroll', () => {
   if (sectionScheduled) return
@@ -564,6 +594,20 @@ window.Proofsheet = {
     return documentBlocks().length === lines.length
   },
   scrollToSourceLine(line) { return scrollToSourceLine(line) },
+  /** For tests: what a click on the first occurrence of `word` (at `offset` into it) reports. */
+  sourceClickForWord(word, offset = 0) {
+    const walker = document.createTreeWalker(document.getElementById('proofsheet-document'), NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const at = node.data.indexOf(word)
+      if (at < 0) continue
+      const range = document.createRange()
+      range.setStart(node, at + offset)
+      range.setEnd(node, at + offset + 1)
+      const rect = range.getBoundingClientRect()
+      return sourceClickInfo(rect.left + 1, rect.top + rect.height / 2, node.parentElement)
+    }
+    return null
+  },
   sourceLineAtTop() { return sourceLineAtTop() },
   ready: main(),
 

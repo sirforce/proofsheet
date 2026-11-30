@@ -82,6 +82,67 @@ public enum EditorAssist {
         return nil
     }
 
+    // MARK: Click to type (a click in the preview places the editor's cursor)
+
+    /// Where in the source (UTF-16 offset) a click in the preview belongs. `line`…`endLine` are
+    /// the clicked block's 1-based source lines; `before`/`after` are the rendered text around
+    /// the click. The text is searched for in the block, whitespace-insensitively (the preview
+    /// collapses line breaks), with shorter pieces when Markdown syntax interrupts it; without
+    /// a match the cursor goes to the start of the block.
+    public static func sourceOffset(in text: String, line: Int, endLine: Int, before: String, after: String) -> Int {
+        let ns = text as NSString
+        var starts = [0]
+        let units = Array(text.utf16)
+        var index = 0
+        while index < units.count {
+            let unit = units[index]
+            if unit == 0x0D, index + 1 < units.count, units[index + 1] == 0x0A { index += 2; starts.append(index); continue }
+            index += 1
+            if unit == 0x0A || unit == 0x0D { starts.append(index) }
+        }
+        let first = min(max(1, line), starts.count) - 1
+        let last = min(max(line, endLine), starts.count)
+        let regionStart = starts[first]
+        let regionEnd = last < starts.count ? starts[last] : ns.length
+        let region = NSRange(location: regionStart, length: max(0, regionEnd - regionStart))
+
+        // The preview shows text without Markdown syntax, so emphasis markers, brackets and link
+        // targets may sit between any two characters of the source.
+        let markup = "(?:[*_~`\\[\\]]|\\]\\([^)\\s]*\\))*"
+        func pattern(_ snippet: String) -> String {
+            var result = ""
+            var inSpace = false
+            for char in snippet {
+                if char.isWhitespace {
+                    if !inSpace { result += "\\s+" + markup }
+                    inSpace = true
+                } else {
+                    result += NSRegularExpression.escapedPattern(for: String(char)) + markup
+                    inSpace = false
+                }
+            }
+            return result
+        }
+        /// Cursor offset for the first match of `prefix` immediately followed by `suffix`.
+        func find(_ prefix: String, _ suffix: String) -> Int? {
+            guard !(prefix + suffix).trimmingCharacters(in: .whitespaces).isEmpty,
+                  let regex = try? NSRegularExpression(pattern: "(" + pattern(prefix) + ")(" + pattern(suffix) + ")"),
+                  let match = regex.firstMatch(in: text, range: region) else { return nil }
+            return NSMaxRange(match.range(at: 1))
+        }
+        let tries: [(String, String)] = [
+            (before, after),
+            (String(before.suffix(12)), String(after.prefix(12))),
+            (String(before.suffix(6)), String(after.prefix(6))),
+            (String(before.suffix(16)), ""), ("", String(after.prefix(16))),
+            (String(before.suffix(6)), ""), ("", String(after.prefix(6))),
+        ]
+        for (prefix, suffix) in tries {
+            if let offset = find(prefix, suffix) { return offset }
+        }
+        return regionStart
+    }
+
     // MARK: Invisibles (spec §18.4: View ▸ Show Invisibles)
 
     /// Where to draw invisible-character marks in one paragraph: tabs (→), trailing spaces (·)

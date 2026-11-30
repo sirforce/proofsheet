@@ -9,6 +9,8 @@ final class ContentViewController: NSViewController {
     var onSectionChange: ((String?) -> Void)?
     /// Edit mode: the user scrolled the preview to this source line.
     var onSourceLine: ((Double) -> Void)?
+    /// Edit mode: the user clicked in the preview (click to type).
+    var onSourceClick: ((WebRenderer.SourceClick) -> Void)?
     var onLinkActivated: ((URL, NSEvent.ModifierFlags) -> Void)?
     var editorMenuItems: () -> [NSMenuItem] = { [] }
 
@@ -99,6 +101,7 @@ final class ContentViewController: NSViewController {
         }
         renderer.onLinkActivated = { [weak self] url, flags in self?.onLinkActivated?(url, flags) }
         renderer.onSourceLine = { [weak self] line in self?.onSourceLine?(line) }
+        renderer.onSourceClick = { [weak self] click in self?.onSourceClick?(click) }
         renderer.onHoverLink = { [weak self] href in self?.showStatus(href) }
         webView.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(webView, positioned: .below, relativeTo: nil)

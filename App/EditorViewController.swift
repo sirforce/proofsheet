@@ -362,6 +362,17 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
         return Double(low + 1) + fraction
     }
 
+    /// Click to type: puts the cursor where a click in the preview belongs and focuses the editor.
+    func placeCursor(for click: WebRenderer.SourceClick) {
+        let offset = EditorAssist.sourceOffset(in: textView.string, line: click.line, endLine: click.endLine,
+                                               before: click.before, after: click.after)
+        let location = min(offset, (textView.string as NSString).length)
+        ignoreScrollUntil = Date().addingTimeInterval(0.4) // keep the preview where the user clicked
+        textView.setSelectedRange(NSRange(location: location, length: 0))
+        textView.scrollRangeToVisible(NSRange(location: location, length: 0))
+        view.window?.makeFirstResponder(textView)
+    }
+
     /// Scrolls so this source line is at the top (following the preview).
     func scrollToLine(_ line: Double) {
         guard let layout = textView.textLayoutManager, let content = layout.textContentManager,

@@ -41,6 +41,16 @@ public final class WebRenderer: NSObject {
     public var onSectionChange: ((String?) -> Void)?
     /// Edit mode: the user scrolled the preview; the source line now at its top.
     public var onSourceLine: ((Double) -> Void)?
+
+    /// Edit mode: a click in the preview, as the clicked block's source lines and the rendered
+    /// text around the click point.
+    public struct SourceClick: Sendable, Equatable {
+        public var line: Int
+        public var endLine: Int
+        public var before: String
+        public var after: String
+    }
+    public var onSourceClick: ((SourceClick) -> Void)?
     /// Pointer moved over a link (nil when it leaves) — for a status overlay.
     public var onHoverLink: ((String?) -> Void)?
 
@@ -181,6 +191,19 @@ public final class WebRenderer: NSObject {
         _ = try? await webView.callAsyncJavaScript("return window.Proofsheet?.scrollToSourceLine(line)", arguments: ["line": line], contentWorld: .page)
     }
 
+    static func sourceClick(from body: [String: Any]) -> SourceClick? {
+        guard let line = (body["line"] as? NSNumber)?.intValue else { return nil }
+        return SourceClick(line: line, endLine: (body["endLine"] as? NSNumber)?.intValue ?? line,
+                           before: body["before"] as? String ?? "", after: body["after"] as? String ?? "")
+    }
+
+    /// For tests: the click information for the first occurrence of `word` in the page.
+    public func sourceClick(forWord word: String, offset: Int = 0) async -> SourceClick? {
+        let result = try? await webView.callAsyncJavaScript("return window.Proofsheet?.sourceClickForWord(word, offset) ?? null",
+                                                            arguments: ["word": word, "offset": offset], contentWorld: .page)
+        return (result as? [String: Any]).flatMap(Self.sourceClick(from:))
+    }
+
     public func sourceLineAtTop() async -> Double? {
         (try? await webView.callAsyncJavaScript("return window.Proofsheet?.sourceLineAtTop() ?? null", arguments: [:], contentWorld: .page)) as? Double
     }
@@ -259,6 +282,8 @@ public final class WebRenderer: NSObject {
             onSectionChange?(body["anchor"] as? String)
         case "sourceLine":
             if let line = (body["line"] as? NSNumber)?.doubleValue { onSourceLine?(line) }
+        case "sourceClick":
+            if let click = Self.sourceClick(from: body) { onSourceClick?(click) }
         case "hover":
             onHoverLink?(body["href"] as? String)
         case "log":

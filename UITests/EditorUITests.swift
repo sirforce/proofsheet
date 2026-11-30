@@ -277,6 +277,26 @@ final class EditorUITests: XCTestCase {
         XCTAssertEqual(saveAgain().map { String(decoding: $0, as: UTF8.self) }, original, "one undo restores everything")
     }
 
+    /// Click to type (owner request): clicking text in the preview puts the cursor there.
+    @MainActor
+    func testClickingThePreviewPlacesTheCursor() throws {
+        let original = "# Click\n\nFirst paragraph stays.\n\nTarget paragraph alpha beta gamma.\n\nLast paragraph stays.\n"
+        _ = try openForEditing(Data(original.utf8))
+        let preview = app.windows.firstMatch.webViews.firstMatch
+        let target = preview.staticTexts["Target paragraph alpha beta gamma."]
+        XCTAssertTrue(target.waitForExistence(timeout: 5))
+        target.click()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        app.typeText("X")
+        let saved = try XCTUnwrap(save().map { String(decoding: $0, as: UTF8.self) })
+        let lines = saved.components(separatedBy: "\n")
+        XCTAssertEqual(saved.count, original.count + 1, "one character added")
+        XCTAssertTrue(lines[4].contains("X") && lines[4].replacingOccurrences(of: "X", with: "") == "Target paragraph alpha beta gamma.",
+                      "typed into the clicked paragraph: \(lines[4])")
+        XCTAssertEqual(lines[2], "First paragraph stays.")
+        XCTAssertEqual(lines[6], "Last paragraph stays.")
+    }
+
     @MainActor
     func testFilesThatCantRoundTripOpenReadOnly() throws {
         let latin1 = Data([0x23, 0x20, 0x43, 0x61, 0x66, 0xE9, 0x0A]) // "# Café" in Latin-1

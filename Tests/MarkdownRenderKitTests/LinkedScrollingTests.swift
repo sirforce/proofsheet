@@ -57,3 +57,44 @@ import Testing
         }
     }
 }
+
+/// Click to type (owner request): a click in the preview places the editor's cursor.
+@MainActor
+@Suite(.serialized) struct ClickToTypeTests {
+    let source = "# Title\n\nSome **bold** text here,\nwrapped onto a second line.\n\n- item one\n- item [link](x) two\n\n```swift\nlet x = 1\n```\n"
+
+    func offset(_ line: Int, _ endLine: Int, _ before: String, _ after: String) -> Int {
+        EditorAssist.sourceOffset(in: source, line: line, endLine: endLine, before: before, after: after)
+    }
+
+    func position(of marker: String) -> Int { (source as NSString).range(of: marker).location }
+
+    @Test func findsTheClickedSpotInTheSource() {
+        #expect(offset(3, 4, "Some bold text ", "here, wrapped") == position(of: "here"))
+        #expect(offset(3, 4, "here, wrapped onto a ", "second line.") == position(of: "second"), "across a soft line break")
+        #expect(offset(3, 4, "Some ", "bold text") == position(of: "bold"), "inside emphasis markers")
+        #expect(offset(6, 7, "item link ", "two") == position(of: "two"), "after a link's syntax")
+        #expect(offset(9, 11, "let x = ", "1") == position(of: "1\n```"))
+        #expect(offset(3, 4, "zzz", "qqq") == position(of: "Some"), "no match: start of the block")
+    }
+
+    @Test func pageReportsTheClickedBlockAndText() async throws {
+        let size = CGSize(width: 800, height: 600)
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let renderer = WebRenderer(configuration: .init(), frame: CGRect(origin: .zero, size: size))
+        window.contentView = renderer.webView
+        defer { renderer.tearDown(); window.close() }
+        let rendered = MarkdownRenderer().render(source)
+        renderer.load(page: PageTemplate.page(for: rendered, title: "t"), documentURL: nil)
+        _ = await renderer.waitForRenderComplete(timeout: .seconds(10))
+        #expect(await renderer.setSourceMap(rendered.blockLines, lineCount: 12))
+        let click = try #require(await renderer.sourceClick(forWord: "here"))
+        #expect(click.line == 3 && click.endLine >= 4, "\(click)")
+        #expect(click.before.hasSuffix("text ") && click.after.hasPrefix("here"), "\(click)")
+        let offset = EditorAssist.sourceOffset(in: source, line: click.line, endLine: click.endLine, before: click.before, after: click.after)
+        #expect(offset == (source as NSString).range(of: "here").location)
+        let inList = try #require(await renderer.sourceClick(forWord: "two"))
+        #expect(inList.line == 6, "\(inList)")
+    }
+}
