@@ -13,6 +13,13 @@
 	<array>
 		<string>/</string>
 	</array>
+	<!-- Read-only access to mounted volumes (external and network drives), the same as the
+	     home exception above. AssetSchemeHandler still serves only files under the
+	     document's folder. -->
+	<key>com.apple.security.temporary-exception.files.absolute-path.read-only</key>
+	<array>
+		<string>/Volumes/</string>
+	</array>
 	<key>com.apple.security.files.bookmarks.app-scope</key>
 	<true/>
 	<key>com.apple.security.network.client</key>

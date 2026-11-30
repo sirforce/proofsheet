@@ -2,6 +2,12 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-29 · Proposed: read-only access to external drives
+
+- **Problem.** The home exception covers only files under the home folder. A Markdown file on an external or network drive (`/Volumes/...`) shows placeholders for every relative image in Quick Look and in the viewer, even though the same file shows them when copied into the home folder.
+- **Proposal.** Add `temporary-exception.files.absolute-path.read-only = ["/Volumes/"]` to the app and both extensions, next to the home exception. Same tier as the home exception: read-only, Developer ID only. `AssetSchemeHandler` is unchanged and still serves only files under the document's folder, so a page still cannot read anything outside its own folder.
+- **Verified.** Built locally and opened a README on an external drive: all relative images load.
+
 ## 2026-11-29 · Owner decision: printing respects the printer's printable area
 
 Printers can't print to the paper's edge. The owner's Brother reports `imageablePageBounds` (18, 40, 576, 734) on Letter, so it can't print the bottom 40 pt or 18 pt on the other sides. AppKit's header and footer sat about 8 pt from the edge with Normal margins and could be clipped. When printing (not exporting), `PrintJob.respectsPrintableArea`:
