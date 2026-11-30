@@ -2,6 +2,11 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-30 · Phase 9: folding; release gate
+
+- **Folding hides paragraphs during layout, never text.** `NSTextContentManagerDelegate.textContentManager(_:shouldEnumerate:options:)` skips the paragraphs of a folded section's body (Apple's documented way to hide text in TextKit 2), so the characters, Undo and saving are untouched; a UI test saves a file with a fold and compares the bytes. Folds follow edits through `NSTextStorageDelegate` (every edit path: typing, commands, Undo) by shifting their ranges, without re-parsing; an edit or a selection inside a fold opens it (Find, Select All, click to type). The gutter is an `NSRulerView` with a chevron beside each heading.
+- **Release gate:** full UI suite 60 passed, 0 failed (7 on-demand skipped); 158 unit and integration tests; keystroke p95 13.6 ms on a 1 MB file with coloring, link checking and lint running (budget 16 ms); preview refresh 44 ms. Review: docs/WRITING-REVIEW.md.
+
 ## 2026-11-30 · Phase 9: Markdown lint
 
 - **Checked against markdownlint itself.** markdownlint v0.42.2's 437 test documents (MIT, test-only, `scripts/fetch-markdownlint-fixtures.sh`) mark every expected issue (`{MD022}`, `{MD022:5}`, `{MD022:-2}`), and markdownlint's own test runner treats those markers as complete. `MarkdownlintFixtureTests` compares Proofsheet's 16 rules on 389 of them (48 use inline enable/disable comments or rule options Proofsheet doesn't implement and are skipped): **89% overall (338/379), 93% on the rules on by default (289/311)**; the test fails below 85% / 90%. Remaining differences are in `build/lint-parity-report.md` (mostly MD034 bare URLs, which is off by default, and rare cases inside quotes).

@@ -651,7 +651,7 @@ All macOS automatic text substitutions are off in the editor and cannot be enabl
 
 ## 19. Version 1.2 and later: folders, writing help, content in and out, Mac integration
 
-Status: **phase 8 built** (Nov 30, 2026; review in docs/FOLDERS-REVIEW.md); phases 9–11 specified, not started. Decided by the owner on Nov 30, 2026. Built as phases 8–11 (section 16), one release each or combined as the owner chooses.
+Status: **phases 8 and 9 built** (Nov 30, 2026; reviews in docs/FOLDERS-REVIEW.md and docs/WRITING-REVIEW.md); phases 10–11 specified, not started. Decided by the owner on Nov 30, 2026. Built as phases 8–11 (section 16), one release each or combined as the owner chooses.
 
 Everything in section 18 still holds. In particular:
 

@@ -125,6 +125,7 @@
 		E31ECD729D53A3165D1D7B14 /* EditorAssist.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DDBE0A8437A0583EA850194 /* EditorAssist.swift */; };
 		E366F59A8CDDDC21291CA310 /* SoakUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C232EB7440BAA3B4F20747CB /* SoakUITests.swift */; };
 		E4DFF7BC41E0AEB0B9BD49EF /* FolderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10E13BC6CA36218BB7A7E54A /* FolderTests.swift */; };
+		E7F1024F76EF03DE8057FDA3 /* SectionFolding.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAC434D820020100254CB6C4 /* SectionFolding.swift */; };
 		E8039CE5AED61FE26A588089 /* TextDecoding.swift in Sources */ = {isa = PBXBuildFile; fileRef = D06EFE41413A92DCB8CB8CDA /* TextDecoding.swift */; };
 		E820334256C0BFC6922FC7FB /* TextSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C6207C5AF2B33F8B02D83B3 /* TextSearch.swift */; };
 		E899614B6438BA65DF53666A /* InvisiblesLayoutFragment.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD10C9EC52506CD6C7DE68E6 /* InvisiblesLayoutFragment.swift */; };
@@ -331,6 +332,7 @@
 		AA0AB377BC2A823A1137AA78 /* MarkdownRenderKitTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MarkdownRenderKitTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA219BAF8103C06F02450E4A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		AA35EBEBA9DD20BBD6ABD0FC /* WordCount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordCount.swift; sourceTree = "<group>"; };
+		AAC434D820020100254CB6C4 /* SectionFolding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SectionFolding.swift; sourceTree = "<group>"; };
 		AAE2DED6A88E13936BED88B9 /* ProofsheetUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ProofsheetUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		ABA57621794B46B08E6CCF57 /* ToolbarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolbarController.swift; sourceTree = "<group>"; };
 		AD9CAB02CE84CC4CE62A20BB /* ImageInsertion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageInsertion.swift; sourceTree = "<group>"; };
@@ -574,6 +576,7 @@
 				ED0EADBD2AC1F241E4082109 /* PrintSettingsStore.swift */,
 				80502BC72368ADF468A626A5 /* Proofsheet.entitlements */,
 				95AF103DAEFF77614A1E8DF8 /* PropertiesViewController.swift */,
+				AAC434D820020100254CB6C4 /* SectionFolding.swift */,
 				B9E6FB6C394EE8A46E1C4364 /* SettingsWindowController.swift */,
 				7B64093F71E0754653F5BC14 /* SidebarViewController.swift */,
 				CA851F8C7FB9CD8B1E763E05 /* SyntaxHighlighter.swift */,
@@ -1150,6 +1153,7 @@
 				9E62F2B8394CC63E82EF3423 /* PrintSettingsStore.swift in Sources */,
 				DB6BD6E650FBB31F32AFB682 /* PropertiesViewController.swift in Sources */,
 				995DF8B40500887BFE1BCBD9 /* ReplacePreviewController.swift in Sources */,
+				E7F1024F76EF03DE8057FDA3 /* SectionFolding.swift in Sources */,
 				F381972E235CF3BF5A8F473B /* SettingsWindowController.swift in Sources */,
 				1E5F1D9E28BAEB79DE762DD1 /* SidebarViewController.swift in Sources */,
 				65CFA150BD217F015C461432 /* SyntaxHighlighter.swift in Sources */,

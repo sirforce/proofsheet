@@ -79,6 +79,10 @@ final class DocumentViewController: NSSplitViewController {
         editor.properties.onAdd = { [weak self] key, value in self?.editFrontMatter { $0.add(key: key, value: value) } }
         editor.properties.onReveal = { [weak self] line in self?.reveal(line: line) }
         editor.textView.linkCompletions = { [weak self] context in self?.linkCompletions(for: context) ?? [] }
+        editor.onFoldsChange = { [weak self] in
+            guard let self, AppDelegate.isUITesting else { return }
+            content.lastFolds = editor.folder.folds.count
+        }
         tableOfContents.onMoveHeading = { [weak self] anchor, before in self?.moveSection(anchor: anchor, before: before) }
         content.onLinkActivated = { [weak self] url, modifiers in self?.open(link: url, modifiers: modifiers) }
         content.editorMenuItems = { [weak self] in

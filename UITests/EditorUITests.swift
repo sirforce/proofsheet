@@ -333,6 +333,30 @@ final class EditorUITests: XCTestCase {
         XCTAssertEqual(editor.value as? String, original)
     }
 
+    /// Folding is display only: the text and saving are untouched; typing elsewhere keeps the
+    /// fold; selecting text inside it opens it.
+    @MainActor
+    func testFoldingIsDisplayOnly() throws {
+        let original = "# A\nalpha\n\n# B\nbeta\n"
+        let (_, editor) = try openForEditing(Data(original.utf8))
+        editor.typeKey(.upArrow, modifierFlags: .command)
+        editor.typeKey(.downArrow, modifierFlags: [])                  // in section A
+        app.typeKey(.leftArrow, modifierFlags: [.command, .option])    // Fold Section
+        XCTAssertEqual(viewerState("folds") { $0 == "1" }, "1")
+        XCTAssertEqual(editor.value as? String, original, "folding changes no text")
+        editor.typeKey(.downArrow, modifierFlags: .command)
+        editor.typeText("x")
+        XCTAssertEqual(viewerState("folds") { $0 == "1" }, "1", "an edit elsewhere keeps the fold")
+        XCTAssertEqual(save().map { String(decoding: $0, as: UTF8.self) }, original + "x", "the folded text is saved as it is")
+        app.typeKey("a", modifierFlags: .command)                      // a selection inside the fold opens it
+        XCTAssertEqual(viewerState("folds") { $0 == "0" }, "0")
+        editor.typeKey(.upArrow, modifierFlags: .command)
+        app.typeKey(.leftArrow, modifierFlags: [.command, .option])
+        XCTAssertEqual(viewerState("folds") { $0 == "1" }, "1")
+        app.typeKey(.rightArrow, modifierFlags: [.command, .option])   // Unfold Section
+        XCTAssertEqual(viewerState("folds") { $0 == "0" }, "0")
+    }
+
     // MARK: Properties (spec §19.6)
 
     /// Editing a property changes only its value (quoted only because it needs it), one Undo;

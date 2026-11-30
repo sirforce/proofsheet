@@ -255,6 +255,17 @@ final class EditorTextView: NSTextView, @MainActor NSAccessibilityCustomRotorIte
 
     // MARK: Format ▸ Section (spec §19.5)
 
+    weak var folder: SectionFolder?
+
+    /// ⌥⌘← / ⌥⌘→: fold or unfold the section under the cursor (display only).
+    @objc func foldSection(_ sender: Any?) {
+        if folder?.fold(containing: selectedRange().location) != true { NSSound.beep() }
+    }
+    @objc func unfoldSection(_ sender: Any?) {
+        if folder?.unfold(containing: selectedRange().location) != true { NSSound.beep() }
+    }
+    @objc func unfoldAllSections(_ sender: Any?) { folder?.unfoldAll() }
+
     @objc func moveSectionUp(_ sender: Any?) { moveSection(by: -1) }
     @objc func moveSectionDown(_ sender: Any?) { moveSection(by: 1) }
 
@@ -556,8 +567,11 @@ final class EditorTextView: NSTextView, @MainActor NSAccessibilityCustomRotorIte
 }
 
 /// The source pane of Edit mode (spec §18.4).
-final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLayoutManagerDelegate {
+final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLayoutManagerDelegate, NSTextStorageDelegate {
     let textView = EditorTextView(usingTextLayoutManager: true)
+    /// Fold Section (spec §19.5): display only.
+    private(set) lazy var folder = SectionFolder(textView: textView)
+    private var gutter: FoldGutter?
     /// View ▸ Show Properties (spec §19.6): front matter above the source.
     let properties = PropertiesViewController()
     private var scrollTopToRoot: NSLayoutConstraint!
@@ -591,6 +605,17 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
         textView.minSize = NSSize(width: 0, height: 0)
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         scroll.documentView = textView
+        textView.folder = folder
+        textView.textStorage?.delegate = self
+        let gutter = FoldGutter(scrollView: scroll, folder: folder)
+        scroll.verticalRulerView = gutter
+        scroll.hasVerticalRuler = true
+        scroll.rulersVisible = true
+        self.gutter = gutter
+        folder.onChange = { [weak self] in
+            self?.gutter?.needsDisplay = true
+            self?.onFoldsChange?()
+        }
         scroll.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(self, selector: #selector(viewportChanged), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
 
@@ -689,8 +714,10 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
     /// Loads the file's text. Editable only when the file can be saved byte for byte.
     func load(text: String, readOnlyReason: String?) {
         _ = view
+        folder.unfoldAll()
         textView.string = text
         lineStarts = nil
+        gutter?.textDidChange()
         textView.lineEnding = EditableText.dominantLineEnding(in: text)
         textView.indentation = EditorAssist.indentation(of: text)
         textView.isEditable = readOnlyReason == nil
@@ -786,8 +813,19 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
     var onSelectionChange: (() -> Void)?
 
     func textViewDidChangeSelection(_ notification: Notification) {
+        folder.selectionDidChange(textView.selectedRange())
         onSelectionChange?()
     }
+
+    /// Folds follow every edit (typing, commands, Undo), and an edit inside a fold opens it.
+    nonisolated func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions,
+                                 range editedRange: NSRange, changeInLength delta: Int) {
+        guard editedMask.contains(.editedCharacters) else { return }
+        MainActor.assumeIsolated { folder.textDidChange(in: editedRange, changeInLength: delta) }
+    }
+
+    /// The number of folds changed (testing hook).
+    var onFoldsChange: (() -> Void)?
 
     /// The source line at the top of the editor: 1-based, with the fraction scrolled past.
     func topVisibleLine() -> Double? {
@@ -867,6 +905,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
 
     func textDidChange(_ notification: Notification) {
         lineStarts = nil
+        gutter?.textDidChange()
         clearLinkProblems() // ranges moved; the next check puts them back
         highlighter.textDidChange()
         onTextChange?()

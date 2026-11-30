@@ -123,6 +123,12 @@ enum MainMenu {
                              String(Character(UnicodeScalar(NSUpArrowFunctionKey)!)), [.command, .control]))
         section.addItem(item(String(localized: "Move Section Down"), #selector(EditorTextView.moveSectionDown(_:)),
                              String(Character(UnicodeScalar(NSDownArrowFunctionKey)!)), [.command, .control]))
+        section.addItem(.separator())
+        section.addItem(item(String(localized: "Fold Section"), #selector(EditorTextView.foldSection(_:)),
+                             String(Character(UnicodeScalar(NSLeftArrowFunctionKey)!)), [.command, .option]))
+        section.addItem(item(String(localized: "Unfold Section"), #selector(EditorTextView.unfoldSection(_:)),
+                             String(Character(UnicodeScalar(NSRightArrowFunctionKey)!)), [.command, .option]))
+        section.addItem(withTitle: String(localized: "Unfold All"), action: #selector(EditorTextView.unfoldAllSections(_:)), keyEquivalent: "")
         format.addItem(withTitle: String(localized: "Section"), action: nil, keyEquivalent: "").submenu = section
         let table = NSMenu(title: String(localized: "Table"))
         table.addItem(withTitle: String(localized: "Insert Table…"), action: #selector(EditorTextView.insertTable(_:)), keyEquivalent: "")

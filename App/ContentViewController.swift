@@ -270,6 +270,8 @@ final class ContentViewController: NSViewController {
     var lastSave: String? { didSet { updateTestingState() } }
     /// Files a paste or drop wrote ("path:bytes,…"), for UI tests.
     var lastInsert: String? { didSet { updateTestingState() } }
+    /// Folded sections in the editor (UI tests).
+    var lastFolds = 0 { didSet { updateTestingState() } }
     /// Performance (UI tests): keystroke p95/max in ms, and the last preview refresh in ms.
     var keystrokeStats: String? { didSet { updateTestingState() } }
     var lastPreviewMilliseconds: Int? { didSet { updateTestingState() } }
@@ -289,7 +291,7 @@ final class ContentViewController: NSViewController {
     private func updateTestingState() {
         guard ProcessInfo.processInfo.arguments.contains("-ProofsheetUITesting") else { return }
         let find = lastFind.map { "\($0.index)/\($0.count)" } ?? "-"
-        testingStateView.setAccessibilityValue("zoom=\(Int((zoom * 100).rounded())) section=\(lastSection ?? "-") find=\(find) source=\(isShowingSource) appearance=\(view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? "dark" : "light") export=\(lastExport ?? "-") print=\(lastPrint ?? "-") saved=\(lastSave ?? "-") insert=\(lastInsert ?? "-") keys=\(keystrokeStats ?? "-") preview=\(lastPreviewMilliseconds.map(String.init) ?? "-") shortcutClashes=\(NSApp.mainMenu.map { MainMenu.duplicateShortcuts(in: $0).joined(separator: ",").replacingOccurrences(of: " ", with: "_") }.flatMap { $0.isEmpty ? nil : $0 } ?? "none")")
+        testingStateView.setAccessibilityValue("zoom=\(Int((zoom * 100).rounded())) section=\(lastSection ?? "-") find=\(find) source=\(isShowingSource) appearance=\(view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? "dark" : "light") export=\(lastExport ?? "-") print=\(lastPrint ?? "-") saved=\(lastSave ?? "-") insert=\(lastInsert ?? "-") folds=\(lastFolds) keys=\(keystrokeStats ?? "-") preview=\(lastPreviewMilliseconds.map(String.init) ?? "-") shortcutClashes=\(NSApp.mainMenu.map { MainMenu.duplicateShortcuts(in: $0).joined(separator: ",").replacingOccurrences(of: " ", with: "_") }.flatMap { $0.isEmpty ? nil : $0 } ?? "none")")
     }
 }
 

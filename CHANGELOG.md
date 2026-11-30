@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — 1.2 (phase 8: folders)
+## Unreleased — 1.2 (phases 8–9: folders, writing help)
 
 **Folders: open a whole docs folder or repository in one window.** File ▸ Open accepts folders (also Open Recent and the Dock icon).
 
@@ -8,10 +8,18 @@
 - **Panes and browsing:** Files and Contents are separate panes, stacked or side by side, each resizable and hideable. Arrow through the Files list to read file after file without leaving the keyboard (Return moves into the document). Sort by name, date modified or size, with folders on top.
 - **Find in Folder (⇧⌘F):** searches what the reader sees (link text, not URLs or markup) or the raw source, with Contains / Starts With / Whole Word, Ignore Case and regular expressions; click a result to go to it. Unsaved edits are searched as typed.
 - **Replace in Folder:** every change shown with a checkbox before anything is written; open files change in their editor (one Undo each); other files are saved safely and can be reverted from the log.
-- **Link checking:** missing files and images, file names whose case differs (fine on a Mac, broken on github.com), missing headings in this or other files, undefined references and unused definitions. Underlined in the editor (dotted errors, dashed warnings) with the reason on hover; **Window ▸ Link Report (⌥⌘L)** for the file or the whole folder, with **Fix…** when there's one obvious correction, and export as Markdown or CSV. Web links are listed, never fetched.
+- **Link checking:** missing files and images, file names whose case differs (fine on a Mac, broken on github.com), missing headings in this or other files, undefined references and unused definitions. Underlined in the editor (dotted errors, dashed warnings) with the reason on hover; **Window ▸ Issues (⌥⌘L)** for the file or the whole folder, with **Fix…** when there's one obvious correction, and export as Markdown or CSV. Web links are listed, never fetched.
 - **Paste and drop images:** saved next to the document (in the folder its images already use, else `images/`) and linked at the cursor; never overwrites; pasted PNGs keep their exact bytes. Files inside the folder are linked where they are; files from outside are copied in.
 - **Tables:** Tab and ⇧Tab between cells (Tab past the last cell adds a row), Return down a row, ⌥Return for `<br>`; Format ▸ Table to insert tables, rows and columns, set a column's alignment, and **Align Columns** (CJK and emoji measured correctly).
 - **Changes nobody announces:** files and folders on network drives are checked every few seconds; open files and folders are rechecked when Proofsheet becomes active.
+
+**Writing help (phase 9):**
+
+- **Outline:** Contents follows the cursor while editing; Format ▸ Section ▸ Move Section Up/Down (⌃⌘↑/↓) or drag a heading in Contents to move a section with everything under it; Fold Section (⌥⌘← / ⌥⌘→, or the chevrons in the gutter), display only.
+- **Properties** (⌥⌘P): front matter as editable rows; editing changes only that value and keeps its quoting and list style.
+- **Word count and reading time** (View ▸ Show Word Count, and Document Info): prose only, code as lines, the selection when there is one.
+- **Link autocomplete:** typing `](` offers this document's headings, nearby files, another file's headings after `#`, and images.
+- **Markdown lint:** 16 markdownlint rules, configured by your `.markdownlint.json`, checked against markdownlint's own tests; suggestions are underlined and listed in **Window ▸ Issues** (Links and Style), with a Fix where one is unambiguous. On in folder windows by default.
 
 **Fixed:** Proofsheet ▸ Acknowledgements could crash (also in 1.1).
 
