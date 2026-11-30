@@ -153,6 +153,19 @@ final class EditorTextView: NSTextView, @MainActor NSAccessibilityCustomRotorIte
     private func select(_ range: NSRange) {
         setSelectedRange(range)
         scrollRangeToVisible(range)
+        announceTablePosition(at: range.location)
+    }
+
+    /// VoiceOver hears where the cursor went: "Row 3, column 2" (spec §19.17). The header row
+    /// is row 1; the delimiter row isn't counted.
+    private func announceTablePosition(at location: Int) {
+        guard NSWorkspace.shared.isVoiceOverEnabled, let table = MarkdownTable.table(in: string, at: location),
+              let cell = table.cell(at: location) else { return }
+        let row = cell.row == 0 ? 1 : cell.row
+        let message = cell.row == 0 ? String(localized: "Header, column \(cell.column + 1)")
+            : String(localized: "Row \(row), column \(cell.column + 1)")
+        NSAccessibility.post(element: self, notification: .announcementRequested,
+                             userInfo: [.announcement: message, .priority: NSAccessibilityPriorityLevel.high.rawValue])
     }
 
     /// Tab / ⇧Tab inside a table; false when the cursor isn't in one.

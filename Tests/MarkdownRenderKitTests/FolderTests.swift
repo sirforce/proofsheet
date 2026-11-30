@@ -162,6 +162,7 @@ import Testing
             best = min(best, ContinuousClock.now - start)
             #expect(tree.fileCount == 2000)
         }
+        print("PERF folder scan, 2,000 files: \(best)")
         #expect(best < .milliseconds(500), "scan took \(best)")
     }
 }

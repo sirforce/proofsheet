@@ -38,6 +38,29 @@ WKWebView + AssetSchemeHandler (mdv-asset://bundle, mdv-asset://document) → ru
 
 Settings are shared through the App Group defaults suite (`SharedSettings.defaults()`).
 
+## Windows, folders and links (1.2)
+
+```
+HostWindowController (sidebar | one document at a time, toolbar; forwards document commands)
+ ├─ DocumentWindowController — one file: table of contents + its DocumentViewController
+ └─ FolderWindowController  — a folder: Files / Contents sidebar, Find in Folder, Link Report;
+                              keeps a DocumentViewController per file it has shown
+DocumentViewController (per document): rendered page, Edit mode, zoom, find, change bars, print,
+                                       link underlines, paste and drop, reveal a line or match
+```
+
+| Source | Role |
+| --- | --- |
+| `App/HostWindowController.swift` | Window shell shared by file and folder windows; Link Report |
+| `App/DocumentViewController.swift` | Everything that belongs to one document |
+| `App/Folders/` | Folder window, Files sidebar, file-system watcher, Find in Folder, Replace preview, folder bookmarks, `ProofsheetDocumentController` (File ▸ Open accepts folders) |
+| `RenderKit/Sources/Folders/` | `GitIgnore` (git's wildmatch rules), `FolderScanner`, `FolderIndex` (in-memory, follows changes), `FolderSearch` / `FolderReplace` (rendered text from cmark's tree, with source lines) |
+| `RenderKit/Sources/Links/LinkChecker.swift` | Link extraction from cmark's tree, exact-case file lookup, anchors from the renderer's own output, fix suggestions, unused images |
+| `RenderKit/Sources/Editing/ImageInsertion.swift`, `App/ImageInserter.swift` | Image folder, safe names, never-overwrite placement; pasted bitmap encoding, write access |
+| `RenderKit/Sources/Editing/MarkdownTable.swift` | Tables found with cmark-gfm's rules; cell navigation and commands as minimal edits; display width |
+
+A folder window attaches itself to the selected file's `NSDocument`, so title, edited state, Save and Versions behave as in any document window; files shown earlier stay open without a window until the folder window closes. Each change of this kind is recorded in docs/DECISIONS.md.
+
 ## Printing and PDF
 
 ```

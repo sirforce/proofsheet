@@ -136,6 +136,7 @@ import Testing
         }
         let elapsed = ContinuousClock.now - start
         #expect(problems.value == 0)
+        print("PERF link check, 2,000 files / 20,000 links: \(elapsed)")
         #expect(elapsed < .seconds(2), "checked in \(elapsed)")
     }
 

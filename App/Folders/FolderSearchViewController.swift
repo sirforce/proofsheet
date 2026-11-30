@@ -332,7 +332,7 @@ final class FolderSearchViewController: NSViewController, NSOutlineViewDataSourc
             }
             text.append(context)
             label.attributedStringValue = text
-            cell.setAccessibilityLabel(String(localized: "Line \(match.match.line): \(match.match.context)"))
+            cell.setAccessibilityLabel(String(localized: "\(match.path), line \(match.match.line): \(match.match.context)"))
         case let more as MoreItem:
             label.stringValue = String(localized: "\(more.file.result.matches.count - 3) more")
             label.textColor = .linkColor

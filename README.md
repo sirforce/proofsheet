@@ -53,6 +53,10 @@ Press <kbd>Space</kbd> on a `.md` file in Finder and see it the way GitHub shows
 
 ![PDF export](docs/images/15-pdf-export.png)
 
+## Coming in 1.2: folders
+
+Open a whole docs folder or repository: a **Files** sidebar that honors `.gitignore`, **Find and Replace in Folder** (rendered text or source, with a preview before anything is written), **link checking** with a Link Report and one-click fixes for broken links, anchors and file-name case that would break on github.com, **paste and drop images** into the editor, and **table editing** (Tab between cells, Align Columns). Details in [CHANGELOG.md](CHANGELOG.md); the full requirements are in [spec.md §19](spec.md).
+
 ## Install
 
 1. Download **Proofsheet-1.1.0.dmg** from [Releases](https://github.com/sirforce/proofsheet/releases) (signed with Developer ID and notarized by Apple).

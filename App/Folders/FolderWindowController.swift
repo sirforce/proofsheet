@@ -28,6 +28,8 @@ final class FolderWindowController: HostWindowController {
     private var replacePreview: ReplacePreviewController?
     private var accessingSecurityScope = false
     private var editedObservation: NSObjectProtocol?
+    private var settingsObservation: NSObjectProtocol?
+    private var showsIgnoredFiles = ProofsheetSettings.load().showIgnoredFiles
     /// Network volumes don't report other computers' changes; their folders are rescanned.
     private var pollTimer: Timer?
 
@@ -84,6 +86,14 @@ final class FolderWindowController: HostWindowController {
 
         editedObservation = NotificationCenter.default.addObserver(forName: MarkdownDocument.editedStateDidChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.sidebar.files.refreshEditedMarks() }
+        }
+        // Settings ▸ General ▸ Show ignored files applies to open folder windows too.
+        settingsObservation = NotificationCenter.default.addObserver(forName: ProofsheetSettings.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let shows = ProofsheetSettings.load().showIgnoredFiles
+                if shows != self.showsIgnoredFiles { self.showsIgnoredFiles = shows; self.rescan() }
+            }
         }
         watcher = FolderWatcher(url: rootURL) { [weak self] in self?.rescan() }
         if (try? rootURL.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal == false {
@@ -409,7 +419,7 @@ final class FolderWindowController: HostWindowController {
         var settings = ProofsheetSettings.load()
         settings.showIgnoredFiles.toggle()
         settings.save()
-        for controller in Self.openWindows { controller.rescan() }
+        NotificationCenter.default.post(name: ProofsheetSettings.didChangeNotification, object: nil)
     }
 
     override func validateMenuItem(_ item: NSMenuItem) -> Bool {
@@ -457,6 +467,7 @@ final class FolderWindowController: HostWindowController {
         indexTask?.cancel()
         scanTask?.cancel()
         if let editedObservation { NotificationCenter.default.removeObserver(editedObservation) }
+        if let settingsObservation { NotificationCenter.default.removeObserver(settingsObservation) }
         if accessingSecurityScope { rootURL.stopAccessingSecurityScopedResource() }
         Self.openWindows.removeAll { $0 === self }
     }

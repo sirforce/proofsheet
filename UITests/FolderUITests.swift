@@ -175,7 +175,7 @@ final class FolderUITests: XCTestCase {
         XCTAssertEqual(folderState("files", { $0.contains("README.md") }), "docs/api/index.md,README.md", "results follow the sidebar's order")
 
         let match = app.outlines["FolderSearchResults"].descendants(matching: .any)
-            .matching(NSPredicate(format: "label BEGINSWITH %@", "Line 3:")).firstMatch
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "docs/api/index.md, line 3:")).firstMatch
         XCTAssertTrue(match.waitForExistence(timeout: 5))
         match.click()
         XCTAssertTrue(waitForTitle(containing: "index"), "clicking a match opens its file")

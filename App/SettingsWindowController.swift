@@ -130,6 +130,8 @@ struct GeneralSettingsView: View {
                 ForEach([0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 2.0], id: \.self) { Text("\(Int($0 * 100))%").tag($0) }
             }
             Toggle("Show sidebar in new windows", isOn: $model.settings.showSidebarInNewWindows)
+            Toggle("Show the Files sidebar in folder windows", isOn: $model.settings.showFilesSidebarForFolders)
+            Toggle("Show ignored files in folders (.gitignore, hidden, dependencies)", isOn: $model.settings.showIgnoredFiles)
             Toggle("Reload automatically when the file changes", isOn: $model.settings.reloadAutomatically)
 
             Divider()

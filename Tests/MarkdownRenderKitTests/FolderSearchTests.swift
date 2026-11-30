@@ -122,6 +122,7 @@ import Testing
                 best = min(best, ContinuousClock.now - start)
             }
             #expect(found == 20)
+            print("PERF find in folder (\(scope)), 2,000 files / 20 MB: \(best)")
             #expect(best < .milliseconds(200), "\(scope) search took \(best)")
         }
     }
