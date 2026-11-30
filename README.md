@@ -1,8 +1,8 @@
 # Proofsheet for Markdown
 
-**Quick Look previews and a Preview-style viewer for Markdown on macOS — rendered like github.com, fully offline.**
+**Quick Look previews, a Preview-style viewer and a native editor for Markdown on macOS — rendered like github.com, fully offline.**
 
-Press <kbd>Space</kbd> on a `.md` file in Finder and see it the way GitHub shows it: tables, task lists, alerts, footnotes, syntax highlighting, **Mermaid diagrams** and **math** — then open it to read, find, print or export a PDF with bookmarks. Native macOS throughout: system fonts, toolbars, print panel, light and dark.
+Press <kbd>Space</kbd> on a `.md` file in Finder and see it the way GitHub shows it: tables, task lists, alerts, footnotes, syntax highlighting, **Mermaid diagrams** and **math** — then open it to read, find, print or export a PDF with bookmarks, or press <kbd>⇧⌘E</kbd> to **edit it beside a live preview**, saving exactly what you typed and nothing else. Native macOS throughout: system fonts, toolbars, print panel, light and dark.
 
 ![Proofsheet viewer in light and dark](docs/images/01-viewer-light.png)
 
@@ -20,7 +20,10 @@ Press <kbd>Space</kbd> on a `.md` file in Finder and see it the way GitHub shows
 - **Mermaid** (all 22 diagram types tested), **MathJax** math, **Shiki** syntax highlighting with GitHub's themes — all bundled, no network.
 - **Viewer** — table of contents, find with match count, page zoom, live reload, link handling, Show Source, Open in Editor (VS Code / Cursor at the heading you're reading).
 - **Printing and PDF** — native print sheet whose live preview is exactly what prints; margins (presets or custom, remembered per document), headers and footers, print a section or a selection. Text, header and footer stay inside each printer's printable area. Export as PDF with bookmarks, selectable text and clickable links.
+- **Edit mode (new in 1.1)** — native editor beside the live preview with linked scrolling and click to type; Format menu, syntax coloring, Show Invisibles, Paste as Markdown, regex Find and Replace. **Byte-exact saving**: a `git diff` shows only your edit — line endings, spaces, encoding and file metadata are untouched — with safe saves, Versions and a backup of the original.
+- **Changes from other apps** — keep yours, take theirs or compare side by side; nothing is merged or lost silently (editors, sync clients, `git checkout`).
 - **Light / Dark / Auto** — one remembered setting for the viewer and Quick Look; printing uses black text on white by default.
+- **Any drive** — external and network drives work fully, including images and links next to your files.
 - **Private and safe** — sandboxed, no telemetry, document HTML can never run script, and the only network access is remote images you allow.
 
 ## Screenshots
@@ -30,6 +33,16 @@ Press <kbd>Space</kbd> on a `.md` file in Finder and see it the way GitHub shows
 | ![Viewer, dark](docs/images/02-viewer-dark.png) <br> Dark appearance | ![Find](docs/images/07-find.png) <br> Find with every match highlighted |
 | ![Alerts](docs/images/12-alerts-light.png) <br> GitHub alerts | ![Print sheet](docs/images/08-print-sheet.png) <br> Print sheet with margins and options |
 | ![Settings](docs/images/09-settings-general.png) <br> Settings | ![Finder thumbnails](docs/images/14-finder-thumbnails.png) <br> Finder thumbnails |
+
+## Edit mode (1.1)
+
+![Edit mode: source with syntax coloring beside the live preview](docs/images/18-editor-light.png)
+
+| | |
+| :---: | :---: |
+| ![Edit mode, dark](docs/images/19-editor-dark.png) <br> Dark appearance | ![Find and Replace with regular expressions](docs/images/20-find-replace.png) <br> Find and Replace with regular expressions |
+| ![Changed by another app](docs/images/22-change-bar.png) <br> Changed by another app: you choose | ![Compare](docs/images/23-compare.png) <br> Compare your version with the one on disk |
+| ![Document Info](docs/images/21-document-info.png) <br> Document Info: encoding, line endings, size | |
 
 **Every Mermaid diagram type, light and dark**
 
@@ -42,7 +55,7 @@ Press <kbd>Space</kbd> on a `.md` file in Finder and see it the way GitHub shows
 
 ## Install
 
-1. Download **Proofsheet-1.0.0.dmg** from [Releases](https://github.com/sirforce/proofsheet/releases) (signed with Developer ID and notarized by Apple).
+1. Download **Proofsheet-1.1.0.dmg** from [Releases](https://github.com/sirforce/proofsheet/releases) (signed with Developer ID and notarized by Apple).
 2. Drag **Proofsheet** to Applications and open it once — the Quick Look extensions register automatically.
 3. Press <kbd>Space</kbd> on any Markdown file in Finder.
 
@@ -64,7 +77,7 @@ Tests: `xcodebuild … -scheme MarkdownRenderKit test` (unit, parity, snapshots,
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md) · [Decisions and findings](docs/DECISIONS.md) · [GitHub parity](docs/PARITY.md)
-- [Testing](docs/TESTING.md) · [Acceptance checklist](docs/ACCEPTANCE.md) · [HIG review](docs/HIG-REVIEW.md) · [Stats](docs/STATS.md)
+- [Testing](docs/TESTING.md) · [Acceptance checklist](docs/ACCEPTANCE.md) · [HIG review](docs/HIG-REVIEW.md) · [Edit mode review](docs/EDITOR-REVIEW.md) · [Stats](docs/STATS.md)
 - [Third-party notices](THIRD_PARTY_NOTICES.md) · [Changelog](CHANGELOG.md)
 
 ## Support and warranty

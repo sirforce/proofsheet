@@ -6,35 +6,38 @@ Generated 2026-11-29 by `scripts/project-stats.py` (first-party code only; vendo
 
 | | |
 | --- | --- |
-| First-party code (non-blank lines, excl. docs/config) | **8,733** |
-| Swift | 7,010 lines in 52 files |
-| Automated test cases (unit + integration, executed) | **149** (58 test functions, 7 parameterized → 98 cases) |
-| UI tests (XCUITest, real app) | **14** |
+| First-party code (non-blank lines, excl. docs/config) | **13,394** |
+| Swift | 11,544 lines in 78 files |
+| Automated test cases (unit + integration, executed) | **203** (106 test functions, 8 parameterized → 105 cases) |
+| UI tests (XCUITest, real app) | **33** |
 | GitHub parity | **99.5%** of 737 documents · headings 96.7% |
 | Markdown fixtures | 743 (+ 1474 GitHub reference files) |
 | Visual snapshot baselines | 64 (light + dark) |
 | XSS payloads neutralized | 32 + 4 security fixtures + whole-corpus check |
 | Mermaid diagram types verified | 22 |
+| Save crash test (process killed mid-save) | 150 kills per run, 0 partial files |
+| Library soak (10 min) | ~111,000 verified saves, ~886,000 edits, 0 corrupted |
+| Keystroke to screen, 1 MB file with coloring | p95 14.3 ms (budget 16 ms, Debug build) |
 | Languages recognized for highlighting | 1,358 names/aliases → 198 grammars |
 | Emoji shortcodes | 1,913 Unicode + 23 GitHub-only |
 | Third-party npm packages bundled (all license-tracked) | 132 |
-| Development commits (published as one) · phases · documented decisions | 46 · 6 · 54 |
+| Development commits (published as one) · phases · documented decisions | 15 · 7 · 64 |
 | App bundle · DMG | 31.6 MB · 13.0 MB |
 
 ## Lines of code
 
 | Area | Files | Non-blank lines | Total lines |
 | --- | ---: | ---: | ---: |
-| Viewer app (Swift) | 12 | 1,826 | 2,054 |
+| Viewer app (Swift) | 20 | 3,506 | 3,885 |
 | Quick Look extensions (Swift) | 2 | 324 | 352 |
-| RenderKit framework (Swift) | 23 | 3,187 | 3,543 |
-| Page runtime (JavaScript) | 1 | 575 | 624 |
+| RenderKit framework (Swift) | 31 | 4,751 | 5,240 |
+| Page runtime (JavaScript) | 1 | 695 | 751 |
 | Page styles (CSS) | 1 | 164 | 188 |
-| Unit & integration tests (Swift) | 12 | 1,238 | 1,349 |
-| UI tests (Swift) | 3 | 435 | 477 |
-| Build & tooling scripts | 12 | 984 | 1,060 |
-| Project & config (yml, xcconfig, plist, entitlements) | 10 | 485 | 498 |
-| Documentation (Markdown) | 14 | 1,016 | 1,348 |
+| Unit & integration tests (Swift) | 20 | 2,046 | 2,235 |
+| UI tests (Swift) | 5 | 917 | 994 |
+| Build & tooling scripts | 12 | 991 | 1,067 |
+| Project & config (yml, xcconfig, plist, entitlements) | 10 | 517 | 531 |
+| Documentation (Markdown) | 14 | 1,123 | 1,485 |
 
 ## Fixtures
 
@@ -74,3 +77,5 @@ Generated 2026-11-29 by `scripts/project-stats.py` (first-party code only; vendo
 | Thumbnail | 28–350 ms warm | 500 ms |
 | Render 1 MB of Markdown | ~210 ms | 1.5 s |
 | Export a document as PDF (with bookmarks) | ~340 ms | — |
+| Edit mode: keystroke to screen, 1 MB file, syntax coloring (Debug) | p95 14.3 ms, max 33 ms | 16 ms |
+| Edit mode: preview refresh, typical README (Debug) | 41 ms | 300 ms |

@@ -23,7 +23,7 @@
 - [x] Quick Look preview and thumbnails
 - [x] Viewer with table of contents, find and zoom
 - [x] Printing with margins, PDF export with bookmarks
-- [ ] Native editor (deferred)
+- [x] Native editor with live preview (1.1)
 
 ## How it works
 

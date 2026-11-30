@@ -21,7 +21,8 @@ final class MarketingScreenshots: XCTestCase {
     @MainActor
     func launch(_ fixture: String, size: String = "1440x960") -> XCUIElement {
         app = XCUIApplication()
-        app.launchArguments = ["-ProofsheetUITesting", "-ProofsheetWindowSize", size, "-ProofsheetOpen", Self.fixtures.appending(path: fixture).path]
+        // A copy in the app's container (with its images): opened like a user's own file, not "Locked".
+        app.launchArguments = ["-ProofsheetUITesting", "-ProofsheetWindowSize=\(size)", "-ProofsheetEditCopy", Self.fixtures.appending(path: fixture).path]
         app.launch()
         let window = app.windows.firstMatch
         XCTAssertTrue(window.webViews.firstMatch.waitForExistence(timeout: 10))
@@ -106,6 +107,75 @@ final class MarketingScreenshots: XCTestCase {
             app.windows["Rendering"].toolbars.buttons["Printing"].click()
             Thread.sleep(forTimeInterval: 0.5)
             shot(app.windows["Printing"], "11-settings-printing")
+        }
+    }
+
+    /// Edit mode (1.1). Window shots only; the change bar and Compare use a copy in the app's
+    /// container (the simulated other app writes to it), never a repository file.
+    @MainActor
+    func testEditorScreenshots() {
+        // A copy in the app's container (with its images), so the document is editable, not "Locked".
+        app = XCUIApplication()
+        app.launchArguments = ["-ProofsheetUITesting", "-ProofsheetWindowSize=1600x1000", "-ProofsheetEditCopy",
+                               Self.fixtures.appending(path: "showcase/README.md").path]
+        app.launch()
+        let window = app.windows.firstMatch
+        XCTAssertTrue(window.webViews.firstMatch.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1.5)
+        setAppearance("Light")
+        app.typeKey("e", modifierFlags: [.command, .shift])
+        Thread.sleep(forTimeInterval: 2.5) // coloring and preview
+        shot(window, "18-editor-light")
+        setAppearance("Dark")
+        Thread.sleep(forTimeInterval: 1.5)
+        shot(window, "19-editor-dark")
+        setAppearance("Light")
+        app.typeKey("f", modifierFlags: [.command, .option, .shift])
+        let find = app.windows["Find and Replace"]
+        if find.waitForExistence(timeout: 5) {
+            find.checkBoxes["Regular Expression"].click()
+            find.textFields["RegexFindField"].click()
+            find.textFields["RegexFindField"].typeText("(\\w+)\\.md")
+            find.textFields["RegexReplaceField"].click()
+            find.textFields["RegexReplaceField"].typeText("$1.markdown")
+            Thread.sleep(forTimeInterval: 0.5)
+            shot(find, "20-find-replace")
+            find.buttons["Previous"].firstMatch.typeKey(.escape, modifierFlags: [])
+        }
+        app.typeKey("i", modifierFlags: [.command, .shift])
+        let info = app.windows.matching(NSPredicate(format: "title BEGINSWITH 'Info'")).firstMatch
+        if info.waitForExistence(timeout: 5) {
+            Thread.sleep(forTimeInterval: 0.5)
+            shot(info, "21-document-info")
+        }
+    }
+
+    @MainActor
+    func testChangeBarAndCompareScreenshots() {
+        app = XCUIApplication()
+        app.launchArguments = ["-ProofsheetUITesting", "-ProofsheetWindowSize=1400x900", "-ProofsheetEditCopy",
+                               Self.fixtures.appending(path: "viewer/notes-demo.md").path]
+        app.launch()
+        let window = app.windows["notes-demo.md"]
+        guard window.waitForExistence(timeout: 10), window.webViews.firstMatch.waitForExistence(timeout: 10) else { return XCTFail("no window") }
+        Thread.sleep(forTimeInterval: 1.0)
+        setAppearance("Light")
+        app.typeKey("e", modifierFlags: [.command, .shift])
+        let editor = app.textViews["MarkdownEditor"].firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        editor.click()
+        editor.typeKey(.downArrow, modifierFlags: .command)
+        editor.typeText("A line I added while someone else edited the file.")
+        app.typeKey("x", modifierFlags: [.command, .option, .control]) // another app saves the file
+        if app.buttons["KeepMyVersion"].waitForExistence(timeout: 8) {
+            Thread.sleep(forTimeInterval: 1.0)
+            shot(window, "22-change-bar")
+            app.buttons["CompareVersions"].click()
+            let compare = app.windows["Compare: notes-demo.md"]
+            if compare.waitForExistence(timeout: 5) {
+                Thread.sleep(forTimeInterval: 0.5)
+                shot(compare, "23-compare")
+            }
         }
     }
 

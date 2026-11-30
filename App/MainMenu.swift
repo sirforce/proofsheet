@@ -73,6 +73,19 @@ enum MainMenu {
         find.addItem(finderItem(String(localized: "Find Previous"), .previousMatch, "g", [.command, .shift]))
         find.addItem(finderItem(String(localized: "Use Selection for Find"), .setSearchString, "e"))
         edit.addItem(withTitle: String(localized: "Find"), action: nil, keyEquivalent: "").submenu = find
+        // Like TextEdit: spelling checks and case changes are explicit, undoable user actions.
+        // (No Substitutions menu: automatic substitutions stay off in the editor, spec §18.3.)
+        let spelling = NSMenu(title: String(localized: "Spelling and Grammar"))
+        spelling.addItem(withTitle: String(localized: "Show Spelling and Grammar"), action: #selector(NSText.showGuessPanel(_:)), keyEquivalent: ":")
+        spelling.addItem(withTitle: String(localized: "Check Document Now"), action: #selector(NSText.checkSpelling(_:)), keyEquivalent: ";")
+        spelling.addItem(.separator())
+        spelling.addItem(withTitle: String(localized: "Check Spelling While Typing"), action: #selector(NSTextView.toggleContinuousSpellChecking(_:)), keyEquivalent: "")
+        edit.addItem(withTitle: String(localized: "Spelling and Grammar"), action: nil, keyEquivalent: "").submenu = spelling
+        let transformations = NSMenu(title: String(localized: "Transformations"))
+        transformations.addItem(withTitle: String(localized: "Make Upper Case"), action: #selector(NSResponder.uppercaseWord(_:)), keyEquivalent: "")
+        transformations.addItem(withTitle: String(localized: "Make Lower Case"), action: #selector(NSResponder.lowercaseWord(_:)), keyEquivalent: "")
+        transformations.addItem(withTitle: String(localized: "Capitalize"), action: #selector(NSResponder.capitalizeWord(_:)), keyEquivalent: "")
+        edit.addItem(withTitle: String(localized: "Transformations"), action: nil, keyEquivalent: "").submenu = transformations
         let speech = NSMenu(title: String(localized: "Speech"))
         speech.addItem(withTitle: String(localized: "Start Speaking"), action: #selector(NSTextView.startSpeaking(_:)), keyEquivalent: "")
         speech.addItem(withTitle: String(localized: "Stop Speaking"), action: #selector(NSTextView.stopSpeaking(_:)), keyEquivalent: "")
@@ -143,6 +156,8 @@ enum MainMenu {
             // UI tests only: stand in for another app changing the open file.
             view.addItem(.separator())
             view.addItem(item("Simulate External Change", #selector(DocumentWindowController.simulateExternalChange(_:)), "x", [.command, .option, .control]))
+            view.addItem(item("Simulate git checkout", #selector(DocumentWindowController.simulateUncoordinatedReplace(_:)), "g", [.command, .option, .control]))
+
         }
 
         // Window
@@ -159,6 +174,23 @@ enum MainMenu {
         NSApp.helpMenu = help
 
         return main
+    }
+
+    /// Key equivalents used by more than one menu item (UI tests assert there are none).
+    static func duplicateShortcuts(in menu: NSMenu) -> [String] {
+        var seen: [String: String] = [:]
+        var duplicates: [String] = []
+        func visit(_ menu: NSMenu) {
+            for item in menu.items {
+                if let submenu = item.submenu { visit(submenu) }
+                guard !item.keyEquivalent.isEmpty, !item.isHidden || item.allowsKeyEquivalentWhenHidden else { continue }
+                let modifiers = item.keyEquivalentModifierMask.intersection([.command, .option, .control, .shift])
+                let key = "\(modifiers.rawValue)-\(item.keyEquivalent.lowercased())\(item.keyEquivalent != item.keyEquivalent.lowercased() ? "⇧" : "")"
+                if let other = seen[key], other != item.title { duplicates.append("\(other) / \(item.title)") } else { seen[key] = item.title }
+            }
+        }
+        visit(menu)
+        return duplicates
     }
 
     private static func submenu(_ title: String, in parent: NSMenu) -> NSMenu {

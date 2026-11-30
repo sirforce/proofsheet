@@ -92,6 +92,14 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
             window?.center()
         }
 
+        // UI tests (screenshots): a fixed window size, as one argument "-ProofsheetWindowSize=WxH".
+        // (A separate value argument would be opened by AppKit as a document: "1600x1000 could not be opened".)
+        if AppDelegate.isUITesting,
+           let argument = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-ProofsheetWindowSize=") }) {
+            let parts = argument.dropFirst("-ProofsheetWindowSize=".count).split(separator: "x").compactMap { Double($0) }
+            if parts.count == 2 { window?.setContentSize(NSSize(width: parts[0], height: parts[1])); window?.center() }
+        }
+
         content.zoom = settings.defaultZoom
         document.onReload = { [weak self] in self?.documentReloaded() }
         document.onExternalChangeWithUnsavedEdits = { [weak self] data in self?.externalChangeWithUnsavedEdits(data) }
@@ -99,6 +107,13 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         content.onSourceLine = { [weak self] line in
             guard let self, self.isEditing, self.editorItem?.isCollapsed == false else { return }
             self.editor.scrollToLine(line)
+        }
+        editor.textView.onKeystrokeMeasured = { [weak self] in
+            guard let self else { return }
+            let times = self.editor.textView.keystrokeTimes.sorted()
+            guard !times.isEmpty else { return }
+            let p95 = times[min(times.count - 1, Int(Double(times.count) * 0.95))]
+            self.content.keystrokeStats = String(format: "%.1f/%.1f/%d", p95, times.last ?? 0, times.count)
         }
         content.onSourceClick = { [weak self] click in
             guard let self, self.isEditing, self.editorItem?.isCollapsed == false, self.markdownDocument?.isEditing == true else { return }
@@ -142,6 +157,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         let renderOptions = RenderOptions(profile: .fileView, showFrontMatter: settings.showFrontMatter)
         let pageOptions = PageTemplate.Options(allowRemoteImages: settings.loadRemoteImagesInViewer,
                                                renderMermaid: settings.renderMermaid, renderMath: settings.renderMath)
+        let renderStart = ContinuousClock.now
         Task { @MainActor in
             let prepared = await Task.detached(priority: .userInitiated) {
                 DocumentLoader.prepare(data: data, title: title, renderOptions: renderOptions, pageOptions: pageOptions, limits: .unlimited)
@@ -155,6 +171,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
                 await content.show(page: html, documentURL: url, allowRemoteImages: settings.loadRemoteImagesInViewer,
                                    source: source, preservingScroll: preservingScroll,
                                    sourceMap: editing ? rendered.blockLines : nil, sourceLineCount: lineCount, syncLine: syncLine)
+                if AppDelegate.isUITesting {
+                    let elapsed = ContinuousClock.now - renderStart
+                    content.lastPreviewMilliseconds = Int(elapsed.components.seconds * 1000) + Int(elapsed.components.attoseconds / 1_000_000_000_000_000)
+                }
             case .plainText(let text):
                 sidebar.headings = []
                 content.showSource(text)
@@ -177,7 +197,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     /// Books' page themes and Mail's message backgrounds, it applies to the document area;
     /// window chrome (toolbar, sidebar) follows the system.
     private func applyAppearance() {
-        content.view.appearance = ProofsheetSettings.load().appearance.nsAppearance
+        let appearance = ProofsheetSettings.load().appearance.nsAppearance
+        content.view.appearance = appearance
+        // The source is part of the document too, so it follows the same choice.
+        editor.view.appearance = appearance
         toolbarController?.updateAppearanceItem()
         content.appearanceDidChange()
     }
@@ -442,6 +465,11 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
             frame.size.width = min(1200, window.screen?.visibleFrame.width ?? 1200)
             window.setFrame(frame, display: true, animate: true)
         }
+        // Source and preview start at equal widths.
+        splitViewController.splitView.layoutSubtreeIfNeeded()
+        let sidebarWidth = sidebarItem.isCollapsed ? 0 : sidebar.view.frame.width
+        let available = splitViewController.splitView.bounds.width - sidebarWidth
+        splitViewController.splitView.setPosition(sidebarWidth + available / 2, ofDividerAt: 1)
         window?.makeFirstResponder(editor.textView)
         toolbarController?.updateEditItem()
         updateInfoPanel()
@@ -698,6 +726,19 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
             NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: .forReplacing, error: &error) { url in
                 try? content.write(to: url)
             }
+        }
+    }
+
+    /// UI-testing only: replaces the file the way `git checkout` and many editors do — write a
+    /// temporary file, then rename it over the document — with no file coordination, so the
+    /// change reaches the document only through file-system events.
+    @objc func simulateUncoordinatedReplace(_ sender: Any?) {
+        guard AppDelegate.isUITesting, let url = markdownDocument?.fileURL else { return }
+        let content = Data("# Notes\n\nChanged by git\n".utf8)
+        DispatchQueue.global().async {
+            let temporary = url.deletingLastPathComponent().appending(path: ".git-tmp-\(UUID().uuidString)")
+            try? content.write(to: temporary)
+            _ = rename(temporary.path, url.path)
         }
     }
 

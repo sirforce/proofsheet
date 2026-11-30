@@ -24,6 +24,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let copy = directory.appending(path: source.lastPathComponent)
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try? FileManager.default.copyItem(at: source, to: copy)
+            // Bring the document's images along (relative image links).
+            let images = source.deletingLastPathComponent().appending(path: "images")
+            if FileManager.default.fileExists(atPath: images.path) {
+                try? FileManager.default.copyItem(at: images, to: directory.appending(path: "images"))
+            }
             NSDocumentController.shared.openDocument(withContentsOf: copy, display: true) { _, _, _ in }
         } else if !arguments.contains("-ProofsheetUITesting") {
             showWelcomeIfNeeded()

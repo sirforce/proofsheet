@@ -42,6 +42,28 @@ final class EditorTextView: NSTextView {
         setAccessibilityLabel(String(localized: "Markdown source"))
     }
 
+    // MARK: Keystroke latency (spec §18.7: keystroke-to-screen ≤ 16 ms; measured in UI-testing mode)
+
+    /// Milliseconds from each key press until its frame was committed (newest last).
+    private(set) var keystrokeTimes: [Double] = []
+    var onKeystrokeMeasured: (() -> Void)?
+
+    override func keyDown(with event: NSEvent) {
+        guard AppDelegate.isUITesting else { return super.keyDown(with: event) }
+        let start = CACurrentMediaTime()
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.keystrokeTimes.append((CACurrentMediaTime() - start) * 1000)
+                if self.keystrokeTimes.count > 2000 { self.keystrokeTimes.removeFirst(1000) }
+                self.onKeystrokeMeasured?()
+            }
+        }
+        super.keyDown(with: event)
+        CATransaction.commit()
+    }
+
     // MARK: Typing rules
 
     override func insertNewline(_ sender: Any?) {

@@ -2,6 +2,17 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-30 · Phase 7 release gate: results
+
+- **Changes from tools that don't coordinate:** a UI-testing command replaces the open file the way `git checkout` does (temporary file plus `rename`, no file coordination). With unsaved edits, the choice bar appears and the edits are untouched; without, the reload is announced and undoable (`ReleaseGateUITests`).
+- **Performance**, measured in the app's Debug build with the testing hook. Keystroke to frame commit, 1 MB file with syntax coloring: p95 14.3 ms, max 33 ms (budget 16 ms). Preview refresh for the ripgrep README: 41 ms (budget 300 ms).
+- **Library soak**, 10 minutes: random typing, Format commands, regex Replace All, line-ending conversion, rendering and coloring, with 111,235 safe saves each verified byte for byte and 0 corrupted.
+  - **Memory:** the first run "grew" to 2.2 GB because the test loop never drained the autorelease pool; draining it per round, as a run loop does, gave 90 → 171 MB over 10 minutes, with growth slowing (+56 MB in the first 3 minutes, +25 MB in the next 7). That fits caches filling up, not a leak.
+  - **Overnight run:** `scripts/soak-ui.sh [hours]` runs the 8-hour UI soak in the real app with a `leaks` report every 20 minutes. It's left for the owner to run overnight; it isn't part of this release.
+- **Native-feel review** (docs/EDITOR-REVIEW.md): Edit ▸ Spelling and Grammar and Transformations were added (explicit, undoable actions; TextEdit has them). The Substitutions menu stays out on purpose. No keyboard shortcut is assigned twice (checked automatically).
+- **Fixed during screenshots:** the source pane didn't follow Proofsheet's Appearance setting (a dark editor beside a light preview); it does now. Edit mode now opens with the source and preview at equal widths, where the editor used to start at its minimum width.
+- **Testing lesson, repeated:** a separate launch-argument value (`-ProofsheetWindowSize 1600x1000`) is opened by AppKit as a document, causing "1600x1000 could not be opened" alerts on the owner's screen. Values are now part of the same argument (`-ProofsheetWindowSize=1600x1000`). The edit-copy route was checked: the repository fixtures were not modified.
+
 ## 2026-11-29 · Owner request: click to type
 
 In Edit mode, a plain click in the preview puts the editor's cursor at the same spot in the source and focuses the editor. Clicking a link still follows it, and ending a text selection still selects.

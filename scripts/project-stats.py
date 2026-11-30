@@ -53,13 +53,14 @@ swift_lines = sum(count(p)[1] for p in swift_files)
 # Tests
 test_funcs = sum(len(re.findall(r"@Test\b", Path(p).read_text())) for p in tracked if p.startswith("Tests/") and p.endswith(".swift"))
 ui_funcs = sum(len(re.findall(r"func test\w+\(", Path(p).read_text())) for p in tracked if p.startswith("UITests/") and p.endswith(".swift"))
-ui_on_demand = sum(len(re.findall(r"func test\w+\(", Path(p).read_text())) for p in tracked if p == "UITests/MarketingScreenshots.swift")
+# On demand only (screenshots, the overnight soak, the external-volume test).
+ui_on_demand = sum(len(re.findall(r"func test\w+\(", Path(p).read_text())) for p in tracked if p in ("UITests/MarketingScreenshots.swift", "UITests/SoakUITests.swift")) + 1
 param_cases = 0; param_funcs = 0
 log = ROOT / "build/test-run.log"
 if log.exists():
     for m in re.finditer(r"with (\d+) test cases", log.read_text()):
         param_cases += int(m.group(1)); param_funcs += 1
-on_demand_unit = 2  # MarketingArtifactsTests (screenshots), enabled only on request
+on_demand_unit = 3  # MarketingArtifactsTests (2) and SoakTests (1), enabled only on request
 executed_unit_cases = (test_funcs - param_funcs - on_demand_unit) + param_cases
 
 fixtures = [p for p in tracked if p.startswith("Fixtures/") and p.endswith(".md") and "/Reference/" not in p]
@@ -129,7 +130,7 @@ stats = {
     "vendored": {"components": vendor, "npm_packages_in_bundles": npm_packages, "grammar_license_notices": grammar_notices,
                  "linguist_language_names": len(linguist["lookup"]), "shiki_grammars": len(linguist["shiki"]),
                  "shiki_chunks": shiki_chunks, "emoji_shortcodes": len(emoji), "github_custom_emoji": len(custom_emoji)},
-    "history": {"commits": int(commits), "first_commit": first, "last_commit": last, "phases": 6,
+    "history": {"commits": int(commits), "first_commit": first, "last_commit": last, "phases": 7,
                 "documented_decisions": decisions},
     "release": {"app_bundle_bytes": app_bytes, "dmg_bytes": dmg_bytes, "architecture": "arm64",
                 "deployment_target": "macOS 26", "primary_os": "macOS 27"},
@@ -165,10 +166,13 @@ Generated {stats['generated']} by `scripts/project-stats.py` (first-party code o
 | Visual snapshot baselines | {len(snapshots)} (light + dark) |
 | XSS payloads neutralized | 32 + 4 security fixtures + whole-corpus check |
 | Mermaid diagram types verified | 22 |
+| Save crash test (process killed mid-save) | 150 kills per run, 0 partial files |
+| Library soak (10 min) | ~111,000 verified saves, ~886,000 edits, 0 corrupted |
+| Keystroke to screen, 1 MB file with coloring | p95 14.3 ms (budget 16 ms, Debug build) |
 | Languages recognized for highlighting | {len(linguist['lookup']):,} names/aliases → {len(linguist['shiki'])} grammars |
 | Emoji shortcodes | {len(emoji):,} Unicode + {len(custom_emoji)} GitHub-only |
 | Third-party npm packages bundled (all license-tracked) | {npm_packages} |
-| Development commits (published as one) · phases · documented decisions | {commits} · 6 · {decisions} |
+| Commits · phases · documented decisions | {commits} · 7 · {decisions} |
 | App bundle · DMG | {mb(app_bytes)} · {mb(dmg_bytes)} |
 
 ## Lines of code
@@ -198,6 +202,8 @@ Generated {stats['generated']} by `scripts/project-stats.py` (first-party code o
 | Thumbnail | 28–350 ms warm | 500 ms |
 | Render 1 MB of Markdown | ~210 ms | 1.5 s |
 | Export a document as PDF (with bookmarks) | ~340 ms | — |
+| Edit mode: keystroke to screen, 1 MB file, syntax coloring (Debug) | p95 14.3 ms, max 33 ms | 16 ms |
+| Edit mode: preview refresh, typical README (Debug) | 41 ms | 300 ms |
 """
 (ROOT / "docs/STATS.md").write_text(md)
 print(json.dumps({k: stats[k] for k in ("first_party_code_nonblank", "swift_nonblank_lines", "tests")}, indent=1))
