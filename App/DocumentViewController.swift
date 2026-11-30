@@ -68,6 +68,7 @@ final class DocumentViewController: NSSplitViewController {
 
         content.zoom = settings.defaultZoom
         document.onReload = { [weak self] in self?.documentReloaded() }
+        document.watchForUnreportedChanges()
         document.onExternalChangeWithUnsavedEdits = { [weak self] data in self?.externalChangeWithUnsavedEdits(data) }
         editor.onScroll = { [weak self] line in self?.followEditor(to: line) }
         content.onSourceLine = { [weak self] line in
@@ -117,7 +118,8 @@ final class DocumentViewController: NSSplitViewController {
         // Edit mode: link the preview to the editor's position.
         let editing = isEditing
         let syncLine = editing && preservingScroll ? editor.topVisibleLine() : nil
-        let lineCount = editing ? editor.lineCount : 0
+        // The source map is loaded in viewing too, so Find in Folder can show a match's block.
+        let lineCount = editing ? editor.lineCount : EditableText.lineEndingCounts(in: source).total + 1
         let title = url?.deletingPathExtension().lastPathComponent ?? "Untitled"
         let renderOptions = RenderOptions(profile: .fileView, showFrontMatter: settings.showFrontMatter)
         let pageOptions = PageTemplate.Options(allowRemoteImages: settings.loadRemoteImagesInViewer,
@@ -135,7 +137,12 @@ final class DocumentViewController: NSSplitViewController {
                 content.headings = rendered.headings
                 await content.show(page: html, documentURL: url, allowRemoteImages: settings.loadRemoteImagesInViewer,
                                    source: source, preservingScroll: preservingScroll,
-                                   sourceMap: editing ? rendered.blockLines : nil, sourceLineCount: lineCount, syncLine: syncLine)
+                                   sourceMap: rendered.blockLines, sourceLineCount: lineCount, syncLine: syncLine)
+                hasRendered = true
+                if let line = pendingRevealLine {
+                    pendingRevealLine = nil
+                    await content.scrollPreview(toSourceLine: Double(line))
+                }
                 if AppDelegate.isUITesting {
                     let elapsed = ContinuousClock.now - renderStart
                     content.lastPreviewMilliseconds = Int(elapsed.components.seconds * 1000) + Int(elapsed.components.attoseconds / 1_000_000_000_000_000)
@@ -147,6 +154,39 @@ final class DocumentViewController: NSSplitViewController {
                 tableOfContents.headings = []
                 content.showMessage(reason)
             }
+        }
+    }
+
+    // MARK: Showing a match (Find in Folder, spec §19.1.2)
+
+    private var hasRendered = false
+    private var pendingRevealLine: Int?
+
+    /// Shows a source line: selected in the editor in Edit mode, its block in the rendered page
+    /// otherwise. `range` selects the exact match when it still fits the editor's text.
+    func reveal(line: Int, range: NSRange? = nil) {
+        if isEditing, editorItem?.isCollapsed == false {
+            let text = editor.text as NSString
+            var selection: NSRange
+            if let range, NSMaxRange(range) <= text.length {
+                selection = range
+            } else {
+                selection = NSRange(location: 0, length: 0)
+                var current = 1
+                text.enumerateSubstrings(in: NSRange(location: 0, length: text.length), options: [.byLines, .substringNotRequired]) { _, lineRange, _, stop in
+                    if current == line { selection = NSRange(location: lineRange.location, length: 0); stop.pointee = true }
+                    current += 1
+                }
+            }
+            editor.textView.setSelectedRange(selection)
+            editor.textView.scrollRangeToVisible(selection)
+            window?.makeFirstResponder(editor.textView)
+            return
+        }
+        if hasRendered {
+            Task { await content.scrollPreview(toSourceLine: Double(line)) }
+        } else {
+            pendingRevealLine = line
         }
     }
 
@@ -699,6 +739,18 @@ final class DocumentViewController: NSSplitViewController {
             let temporary = url.deletingLastPathComponent().appending(path: ".git-tmp-\(UUID().uuidString)")
             try? content.write(to: temporary)
             _ = rename(temporary.path, url.path)
+        }
+    }
+
+    /// UI-testing only: appends to the file in place, the way `echo … >> file` does in Terminal:
+    /// no file coordination and no rename.
+    @objc func simulateTerminalAppend(_ sender: Any?) {
+        guard AppDelegate.isUITesting, let url = markdownDocument?.fileURL else { return }
+        DispatchQueue.global().async {
+            guard let handle = try? FileHandle(forWritingTo: url) else { return }
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: Data("Appended in Terminal\n".utf8))
+            try? handle.close()
         }
     }
 

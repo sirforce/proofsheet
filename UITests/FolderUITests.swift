@@ -138,4 +138,81 @@ final class FolderUITests: XCTestCase {
         // Fixtures/folder/notes.md, with the one typed character.
         XCTAssertEqual(saved, Data("X# Notes\n\nPlain notes at the top of the folder.\n".utf8))
     }
+
+    // MARK: Find and Replace in Folder (spec §19.1.2)
+
+    @MainActor
+    func folderState(_ key: String, _ condition: (String) -> Bool, timeout: TimeInterval = 10) -> String {
+        let state = app.descendants(matching: .any).matching(identifier: "FolderState").firstMatch
+        let deadline = Date().addingTimeInterval(timeout)
+        var last = ""
+        while Date() < deadline {
+            let tokens = (state.value as? String ?? "").split(separator: " ")
+            last = tokens.first(where: { $0.hasPrefix(key + "=") }).map { String($0.dropFirst(key.count + 1)) } ?? ""
+            if condition(last) { return last }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return last
+    }
+
+    @MainActor
+    func testFindInFolderSearchesWhatTheReaderSeesAndOpensTheMatch() throws {
+        _ = launch("-ProofsheetOpenFolder")
+        XCTAssertTrue(waitForTitle(containing: "README"))
+        app.typeKey("f", modifierFlags: [.command, .shift])
+        let field = app.searchFields["FolderSearchField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("endpoints")
+        // Rendered text: the heading counts; the README's link URL (#endpoints) doesn't.
+        XCTAssertEqual(folderState("files", { $0 != "-" }), "docs/api/index.md")
+        XCTAssertEqual(folderState("results", { $0 == "1" }), "1")
+
+        app.descendants(matching: .any)["FolderSearchOptions"].click() // a pull-down: a menu button
+        app.menuItems["Search Source"].click()
+        XCTAssertEqual(folderState("results", { $0 == "2" }), "2", "the source includes the link URL")
+        XCTAssertEqual(folderState("files", { $0.contains("README.md") }), "docs/api/index.md,README.md", "results follow the sidebar's order")
+
+        let match = app.outlines["FolderSearchResults"].descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "Line 3:")).firstMatch
+        XCTAssertTrue(match.waitForExistence(timeout: 5))
+        match.click()
+        XCTAssertTrue(waitForTitle(containing: "index"), "clicking a match opens its file")
+    }
+
+    /// Replace in Folder previews every change, writes exactly them, and can be reverted.
+    @MainActor
+    func testReplaceInFolderPreviewsWritesAndReverts() throws {
+        _ = launch("-ProofsheetEditFolderCopy")
+        XCTAssertTrue(waitForTitle(containing: "README"))
+        app.typeKey("f", modifierFlags: [.command, .shift])
+        let field = app.searchFields["FolderSearchField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("Plain")
+        XCTAssertEqual(folderState("results", { $0 == "1" }), "1")
+        app.descendants(matching: .any)["FolderReplaceToggle"].click() // an on/off button: a toggle
+        let replacement = app.textFields["FolderReplaceField"]
+        XCTAssertTrue(replacement.waitForExistence(timeout: 5))
+        replacement.click()
+        replacement.typeText("Simple")
+        app.buttons["FolderReplaceButton"].click()
+        let confirm = app.buttons["ConfirmReplace"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "a preview comes before any change")
+        confirm.click()
+
+        let original = Data("# Notes\n\nPlain notes at the top of the folder.\n".utf8)
+        let replaced = Data("# Notes\n\nSimple notes at the top of the folder.\n".utf8)
+        let state = app.descendants(matching: .any).matching(identifier: "FolderState").firstMatch
+        let written = { () -> Data? in
+            let token = (state.value as? String ?? "").split(separator: " ").first { $0.hasPrefix("bytes:notes.md=") }
+            return token.flatMap { Data(base64Encoded: String($0.dropFirst("bytes:notes.md=".count))) }
+        }
+        var deadline = Date().addingTimeInterval(10)
+        while Date() < deadline, written() != replaced { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+        XCTAssertEqual(written(), replaced, "only the matched word changed")
+
+        app.buttons["FolderReplaceRevert"].click()
+        deadline = Date().addingTimeInterval(10)
+        while Date() < deadline, written() != original { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+        XCTAssertEqual(written(), original, "Revert puts the file back byte for byte")
+    }
 }

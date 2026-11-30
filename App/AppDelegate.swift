@@ -48,6 +48,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool { false }
 
+    /// A safety net for changes whose events were missed (sleep, network volumes): unchanged
+    /// files cost one read and are left alone.
+    func applicationDidBecomeActive(_ notification: Notification) {
+        for case let document as MarkdownDocument in NSDocumentController.shared.documents { document.checkDisk() }
+        FolderWindowController.rescanAll()
+    }
+
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
 
     static var isUITesting: Bool { ProcessInfo.processInfo.arguments.contains("-ProofsheetUITesting") }

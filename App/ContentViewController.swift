@@ -56,7 +56,7 @@ final class ContentViewController: NSViewController {
     // MARK: Showing content
 
     /// - Parameters:
-    ///   - sourceMap: Edit mode only: each top-level block's source line, for linked scrolling.
+    ///   - sourceMap: each top-level block's source line (linked scrolling, showing a source line).
     ///   - syncLine: Edit mode only: show this source line at the top (follows the editor).
     func show(page html: String, documentURL: URL?, allowRemoteImages: Bool, source: String, preservingScroll: Bool,
               sourceMap: [Int]? = nil, sourceLineCount: Int = 0, syncLine: Double? = nil) async {

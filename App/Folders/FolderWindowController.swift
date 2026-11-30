@@ -18,8 +18,17 @@ final class FolderWindowController: HostWindowController {
     private var watcher: FolderWatcher?
     private var scanTask: Task<Void, Never>?
     private var tree: FolderTree?
+    /// Find in Folder's index (spec §19.1.2), refreshed after every scan.
+    private lazy var index = FolderIndex(root: rootURL)
+    private var indexTask: Task<Void, Never>?
+    private var searchTask: Task<Void, Never>?
+    private var searchCancel: CancelFlag?
+    private var replaceLog: [UUID: [(url: URL, original: Data, written: Data)]] = [:]
+    private var replacePreview: ReplacePreviewController?
     private var accessingSecurityScope = false
     private var editedObservation: NSObjectProtocol?
+    /// Network volumes don't report other computers' changes; their folders are rescanned.
+    private var pollTimer: Timer?
 
     // MARK: Opening
 
@@ -60,6 +69,14 @@ final class FolderWindowController: HostWindowController {
             let url = rootURL.appending(path: path).standardizedFileURL
             return viewers.contains { $0.markdownDocument?.fileURL?.standardizedFileURL == url && $0.markdownDocument?.isDocumentEdited == true }
         }
+        sidebar.search.onQueryChange = { [weak self] query in self?.runSearch(query) }
+        sidebar.search.onSelectMatch = { [weak self] path, match in self?.showMatch(path: path, match: match) }
+        sidebar.search.onReplace = { [weak self] query, template in self?.prepareReplace(query, template: template) }
+        sidebar.search.onRevert = { [weak self] id in self?.revertReplace(id) }
+        sidebar.search.onClose = { [weak self] in
+            self?.sidebar.hideSearch()
+            self?.searchCancel?.cancel()
+        }
         placeholder.message = String(localized: "Select a Markdown file.")
         show(nil, placeholder: placeholder)
         updateTitle()
@@ -68,7 +85,12 @@ final class FolderWindowController: HostWindowController {
             MainActor.assumeIsolated { self?.sidebar.files.refreshEditedMarks() }
         }
         watcher = FolderWatcher(url: rootURL) { [weak self] in self?.rescan() }
-        rescan(selectReadme: true)
+        if (try? rootURL.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal == false {
+            pollTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.rescan() }
+            }
+        }
+        rescan()
         Self.logger.info("Opened a folder window")
     }
 
@@ -77,7 +99,16 @@ final class FolderWindowController: HostWindowController {
 
     // MARK: Scanning (off the main thread)
 
-    private func rescan(selectReadme: Bool = false) {
+    /// Rescans every folder window (the app became active: events may have been missed).
+    static func rescanAll() {
+        for controller in openWindows { controller.rescan() }
+    }
+
+    /// Set until the first scan finishes: then the README opens (a later rescan, e.g. when the
+    /// app becomes active, may replace the first one).
+    private var opensReadmeAfterScan = true
+
+    private func rescan() {
         scanTask?.cancel()
         let root = rootURL
         let options = FolderScanner.Options(showIgnored: ProofsheetSettings.load().showIgnoredFiles)
@@ -86,11 +117,13 @@ final class FolderWindowController: HostWindowController {
             guard let self, !Task.isCancelled else { return }
             self.tree = tree
             sidebar.files.update(tree)
+            updateIndex(paths: tree.filePaths)
             if let current = activeDocument?.markdownDocument?.fileURL, let path = relativePath(of: current) {
                 sidebar.files.select(path)
-            } else if selectReadme, activeDocument == nil, let readme = Self.readme(in: tree) {
+            } else if opensReadmeAfterScan, activeDocument == nil, let readme = Self.readme(in: tree) {
                 showFile(rootURL.appending(path: readme))
             }
+            opensReadmeAfterScan = false
         }
     }
 
@@ -112,10 +145,11 @@ final class FolderWindowController: HostWindowController {
     // MARK: Showing files
 
     /// Shows a file of this folder, opening its document if needed.
-    func showFile(_ url: URL, fragment: String? = nil) {
+    func showFile(_ url: URL, fragment: String? = nil, then: ((DocumentViewController) -> Void)? = nil) {
         let url = url.standardizedFileURL
         if let viewer = viewers.first(where: { $0.markdownDocument?.fileURL?.standardizedFileURL == url }) {
             activate(viewer, fragment: fragment)
+            then?(viewer)
             return
         }
         NSDocumentController.shared.openDocument(withContentsOf: url, display: false) { [weak self] document, _, error in
@@ -138,6 +172,7 @@ final class FolderWindowController: HostWindowController {
             document.folderHost = self
             viewers.append(viewer)
             activate(viewer, fragment: fragment)
+            then?(viewer)
         }
     }
 
@@ -178,6 +213,168 @@ final class FolderWindowController: HostWindowController {
         }
     }
 
+    // MARK: Find in Folder (spec §19.1.2)
+
+    @objc func showFindInFolder(_ sender: Any?) {
+        if sidebarItem.isCollapsed { sidebarItem.animator().isCollapsed = false }
+        sidebar.showSearch()
+    }
+
+    private func updateIndex(paths: [String]) {
+        let index = self.index
+        let previous = indexTask
+        indexTask = Task { @MainActor [weak self] in
+            await previous?.value
+            await index.update(paths: paths)
+            guard let self, sidebar.isSearching, !sidebar.search.query.text.isEmpty else { return }
+            runSearch(sidebar.search.query) // results follow changes on disk
+        }
+    }
+
+    /// The indexed files, with the editor's text for files open in Edit mode (unsaved edits
+    /// are searched as they are).
+    private func currentDocuments() async -> [SearchDocument] {
+        await indexTask?.value
+        var documents = await index.documents()
+        var editing: [String: String] = [:]
+        for viewer in openEditors() {
+            if let url = viewer.markdownDocument?.fileURL, let path = relativePath(of: url), viewer.markdownDocument?.isDocumentEdited == true {
+                editing[path] = viewer.editor.text
+            }
+        }
+        if !editing.isEmpty {
+            documents = documents.map { document in editing[document.path].map { SearchDocument(path: document.path, source: $0) } ?? document }
+        }
+        return documents
+    }
+
+    /// Viewers of this folder's files in Edit mode, in this window or any other.
+    private func openEditors() -> [DocumentViewController] {
+        NSDocumentController.shared.documents.compactMap { ($0 as? MarkdownDocument)?.viewController }
+            .filter { $0.isEditing && $0.markdownDocument?.isEditing == true && $0.markdownDocument?.fileURL.flatMap { relativePath(of: $0) } != nil }
+    }
+
+    private func runSearch(_ query: FolderQuery) {
+        searchCancel?.cancel()
+        searchTask?.cancel()
+        guard !query.text.isEmpty else { sidebar.search.show([]); return }
+        let cancel = CancelFlag()
+        searchCancel = cancel
+        sidebar.search.showSearching()
+        searchTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let documents = await currentDocuments()
+            let outcome = await Task.detached(priority: .userInitiated) { () -> Result<[FolderFileMatches], Error> in
+                Result { try FolderSearch.search(documents, query: query, isCancelled: { cancel.isCancelled }) }
+            }.value
+            guard !cancel.isCancelled else { return }
+            switch outcome {
+            case .success(let results): sidebar.search.show(results)
+            case .failure(let error): sidebar.search.show([], error: (error as? FolderQuery.InvalidPattern)?.message ?? error.localizedDescription)
+            }
+        }
+    }
+
+    private func showMatch(path: String, match: FolderMatch) {
+        showFile(rootURL.appending(path: path)) { viewer in
+            viewer.reveal(line: match.line, range: match.sourceRange)
+        }
+    }
+
+    // MARK: Replace in Folder
+
+    private func prepareReplace(_ query: FolderQuery, template: String) {
+        guard query.scope == .source, let window else { return }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let documents = await currentDocuments()
+            let plan: [String: [FolderReplacement]]
+            do { plan = try FolderReplace.plan(documents, query: query, template: template) } catch { NSSound.beep(); return }
+            guard !plan.isEmpty else { NSSound.beep(); return }
+            let sources = Dictionary(documents.map { ($0.path, $0.source) }, uniquingKeysWith: { first, _ in first })
+            let preview = ReplacePreviewController(plan: plan, order: documents.map(\.path))
+            replacePreview = preview
+            preview.begin(for: window) { [weak self] chosen in
+                self?.replacePreview = nil
+                guard !chosen.isEmpty else { return }
+                self?.applyReplacements(chosen, sources: sources)
+            }
+        }
+    }
+
+    /// Writes the chosen changes. Files open in Edit mode change in their editor (one Undo
+    /// each); other files are saved safely (backup, verify) and can be reverted from the log.
+    private func applyReplacements(_ chosen: [FolderReplacement], sources: [String: String]) {
+        let id = UUID()
+        var written: [(url: URL, original: Data, written: Data)] = []
+        var inEditors = 0
+        var skipped: [String] = []
+        var count = 0
+        let editors = openEditors()
+        for (path, changes) in Dictionary(grouping: chosen, by: \.path).sorted(by: { $0.key < $1.key }) {
+            guard let source = sources[path] else { continue }
+            let url = rootURL.appending(path: path)
+            if let editor = editors.first(where: { $0.markdownDocument?.fileURL?.standardizedFileURL == url.standardizedFileURL }) {
+                guard Array(editor.editor.text.utf16) == Array(source.utf16) else { skipped.append(path); continue }
+                editor.editor.replaceTextUndoably(FolderReplace.apply(changes, to: source), actionName: String(localized: "Replace in Folder"))
+                inEditors += 1
+                count += changes.count
+                continue
+            }
+            do {
+                let bytes = try Data(contentsOf: url)
+                guard case .success(let editable) = EditableText.open(bytes), Array(editable.text.utf16) == Array(source.utf16) else {
+                    skipped.append(path)
+                    continue
+                }
+                let newBytes = EditableText(text: FolderReplace.apply(changes, to: source), encoding: editable.encoding).encoded()
+                try SafeSave.write(newBytes, to: url, expectedOriginal: bytes, backup: MarkdownDocument.backups)
+                written.append((url, bytes, newBytes))
+                count += changes.count
+            } catch {
+                Self.logger.error("Replace in Folder skipped a file: \(error.localizedDescription, privacy: .public)")
+                skipped.append(path)
+            }
+        }
+        if !written.isEmpty { replaceLog[id] = written }
+        var text = String(localized: "Replaced \(count) in \(written.count + inEditors) files.")
+        if inEditors > 0 { text += " " + String(localized: "Open files: use Undo.") }
+        if !skipped.isEmpty { text += " " + String(localized: "Skipped (changed or not editable): \(skipped.joined(separator: ", ")).") }
+        sidebar.search.addLogEntry(id: id, text: text, canRevert: !written.isEmpty)
+        reportWrittenBytes(written.map { ($0.url, $0.written) })
+        rescan()
+    }
+
+    /// Puts back the files a Replace in Folder wrote, unless they changed since.
+    private func revertReplace(_ id: UUID) {
+        guard let entries = replaceLog.removeValue(forKey: id) else { return }
+        var reverted = 0
+        var changed: [String] = []
+        for entry in entries {
+            guard let current = try? Data(contentsOf: entry.url), current == entry.written else {
+                changed.append(entry.url.lastPathComponent)
+                continue
+            }
+            do {
+                try SafeSave.write(entry.original, to: entry.url, expectedOriginal: entry.written)
+                reverted += 1
+            } catch {
+                changed.append(entry.url.lastPathComponent)
+            }
+        }
+        var text = String(localized: "Reverted \(reverted) files.")
+        if !changed.isEmpty { text += " " + String(localized: "Not reverted (changed since): \(changed.joined(separator: ", ")).") }
+        sidebar.search.markReverted(id: id, text: text)
+        reportWrittenBytes(entries.map { ($0.url, (try? Data(contentsOf: $0.url)) ?? Data()) })
+        rescan()
+    }
+
+    /// UI testing: the bytes now on disk for files Replace in Folder touched.
+    private func reportWrittenBytes(_ files: [(URL, Data)]) {
+        guard AppDelegate.isUITesting else { return }
+        sidebar.search.testingExtra = files.map { "bytes:\($0.0.lastPathComponent)=\($0.1.base64EncodedString())" }.joined(separator: " ")
+    }
+
     // MARK: View ▸ Show Ignored Files
 
     @objc func toggleIgnoredFiles(_ sender: Any?) {
@@ -188,6 +385,7 @@ final class FolderWindowController: HostWindowController {
     }
 
     override func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(showFindInFolder(_:)) { return true }
         if item.action == #selector(toggleIgnoredFiles(_:)) {
             item.state = ProofsheetSettings.load().showIgnoredFiles ? .on : .off
             return true
@@ -224,6 +422,10 @@ final class FolderWindowController: HostWindowController {
         }
         viewers = []
         watcher?.stop()
+        pollTimer?.invalidate()
+        searchCancel?.cancel()
+        searchTask?.cancel()
+        indexTask?.cancel()
         scanTask?.cancel()
         if let editedObservation { NotificationCenter.default.removeObserver(editedObservation) }
         if accessingSecurityScope { rootURL.stopAccessingSecurityScopedResource() }
@@ -231,9 +433,20 @@ final class FolderWindowController: HostWindowController {
     }
 }
 
+/// A cancellation flag shared with search worker threads.
+final class CancelFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+    var isCancelled: Bool { lock.withLock { cancelled } }
+    func cancel() { lock.withLock { cancelled = true } }
+}
+
 /// Files | Contents above the folder window's sidebar.
 final class FolderSidebarViewController: NSViewController {
     let files = FilesViewController()
+    let search = FolderSearchViewController()
+    /// Find in Folder replaces the file list while it's open.
+    private(set) var isSearching = false
     private let container = ContainerViewController()
     private let modes = NSSegmentedControl(labels: [String(localized: "Files"), String(localized: "Contents")],
                                            trackingMode: .selectOne, target: nil, action: nil)
@@ -267,7 +480,20 @@ final class FolderSidebarViewController: NSViewController {
     }
 
     @objc private func modeChanged(_ sender: NSSegmentedControl) {
-        container.show(sender.selectedSegment == 0 ? files : tableOfContents)
+        container.show(sender.selectedSegment == 0 ? (isSearching ? search : files) : tableOfContents)
+    }
+
+    func showSearch() {
+        loadViewIfNeeded()
+        isSearching = true
+        modes.selectedSegment = 0
+        container.show(search)
+        search.focus()
+    }
+
+    func hideSearch() {
+        isSearching = false
+        if modes.selectedSegment == 0 { container.show(files) }
     }
 }
 

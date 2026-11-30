@@ -70,6 +70,7 @@ enum MainMenu {
         find.addItem(finderItem(String(localized: "Find…"), .showFindInterface, "f"))
         find.addItem(finderItem(String(localized: "Find and Replace…"), .showReplaceInterface, "f", [.command, .option]))
         find.addItem(item(String(localized: "Find and Replace with Regular Expressions…"), #selector(DocumentViewController.showRegexFindReplace(_:)), "f", [.command, .option, .shift]))
+        find.addItem(item(String(localized: "Find in Folder…"), #selector(FolderWindowController.showFindInFolder(_:)), "f", [.command, .shift]))
         find.addItem(finderItem(String(localized: "Find Next"), .nextMatch, "g"))
         find.addItem(finderItem(String(localized: "Find Previous"), .previousMatch, "g", [.command, .shift]))
         find.addItem(finderItem(String(localized: "Use Selection for Find"), .setSearchString, "e"))
@@ -159,6 +160,7 @@ enum MainMenu {
             view.addItem(.separator())
             view.addItem(item("Simulate External Change", #selector(DocumentViewController.simulateExternalChange(_:)), "x", [.command, .option, .control]))
             view.addItem(item("Simulate git checkout", #selector(DocumentViewController.simulateUncoordinatedReplace(_:)), "g", [.command, .option, .control]))
+            view.addItem(item("Simulate Terminal Append", #selector(DocumentViewController.simulateTerminalAppend(_:)), "a", [.command, .option, .control]))
 
         }
 

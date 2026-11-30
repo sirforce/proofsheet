@@ -2,6 +2,18 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-30 · Phase 8: Find and Replace in Folder; changes from git and Terminal
+
+- **Changes from git, Terminal and scripts (owner question):** measured on the dev build with a file open in the viewer: `printf … >> file` (append in place), `printf … > file` (truncate and rewrite in place) and `sed -i ''` (write a temporary file, rename it over) each reached the open document within about a second, through its file presenter. The folder tree uses file-system events, which see every local change. Two gaps had no events at all and are now covered:
+  - **Network volumes:** changes made by another computer on SMB/NFS shares produce no local events. Files and folders on non-local volumes (`volumeIsLocal == false`) are checked every 3 s (files, by modification date) and 5 s (folders, rescan).
+  - **Missed events** (sleep, a dropped event stream): when Proofsheet becomes active, open documents compare the file on disk with what they hold, and folder windows rescan. Unchanged files are left alone.
+  - Regression test: `ReleaseGateUITests.testTerminalAppendWithoutUnsavedEditsIsAnnouncedAndUndoable` appends in place with no coordination and no rename.
+- **Rendered-text search** comes from cmark's tree, not the full HTML pipeline: block text with source lines, link text without URLs, raw HTML without tags, no image alt text, no front matter (its lines are blanked so line numbers stay). 2,000 files of 10 KB: index built in parallel; a search over 20 MB takes well under the 200 ms budget in either scope (`FolderSearchTests`).
+- **Unsaved edits are searched as typed:** files open in Edit mode with changes are searched from the editor's text, not the file on disk.
+- **Replace in Folder writes each file only if it still matches what was searched.** Files open in Edit mode change in their editor as one undoable edit ("Replace in Folder"); other files are written with `SafeSave` (backup, verified) after checking the bytes on disk still decode to the searched text, and are listed in the window's log with Revert. Revert restores a file only if it still holds exactly what the replace wrote.
+- **The source map is now loaded outside Edit mode too**, so a search result can scroll the rendered page to its block. The page's scroll and click reports are ignored outside Edit mode, as before.
+- **Keystroke latency check:** with heavy load from other apps (load average 11–18), the 1 MB keystroke test measured p95 16.0–17.3 ms. An A/B run alternating the group 1 build and this one under the same load gave 16.4–17.5 ms vs. 16.3–17.3 ms, so this group adds no measurable cost; to be re-measured on an idle machine at the phase 8 release gate.
+
 ## 2026-11-30 · Phase 8: folder windows
 
 - **Window structure:** everything that belongs to one document (rendering, Edit mode, zoom, find, external-change bars, print) moved from `DocumentWindowController` into `DocumentViewController`. A window (`HostWindowController`) shows one at a time and forwards document commands to it through `supplementalTarget(forAction:sender:)`. Single-file windows behave as before: all 38 existing UI tests pass unchanged.

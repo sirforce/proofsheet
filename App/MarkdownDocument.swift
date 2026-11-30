@@ -181,6 +181,41 @@ final class MarkdownDocument: NSDocument {
         hasUnresolvedExternalChange ? false : super.hasUnautosavedChanges
     }
 
+    // MARK: Changes the system doesn't report (spec §7, §19.1)
+
+    private var diskPoll: Timer?
+    private var lastPolledDate: Date?
+
+    /// File-system events and the file presenter catch changes from any local process (git,
+    /// Terminal, editors). Changes made by another computer on a network volume produce no
+    /// local events, so those files are checked every few seconds.
+    func watchForUnreportedChanges() {
+        guard diskPoll == nil, let url = fileURL,
+              (try? url.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal == false else { return }
+        lastPolledDate = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        diskPoll = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.pollDisk() }
+        }
+    }
+
+    private func pollDisk() {
+        guard let url = fileURL else { return }
+        let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        guard date != lastPolledDate else { return }
+        lastPolledDate = date
+        checkDisk()
+    }
+
+    /// Compares the file on disk with the document and takes in any change (also called when
+    /// the app becomes active, in case an event was missed while asleep).
+    func checkDisk() { reloadFromDisk() }
+
+    override func close() {
+        diskPoll?.invalidate()
+        diskPoll = nil
+        super.close()
+    }
+
     private func reloadFromDisk() {
         guard let url = fileURL, let newData = try? Data(contentsOf: url), newData != data else { return }
         if isEditing {

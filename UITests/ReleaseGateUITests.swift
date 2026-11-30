@@ -80,6 +80,19 @@ final class ReleaseGateUITests: XCTestCase {
         XCTAssertEqual(editor.value as? String, "# Notes\n\nFirst line\nMine")
     }
 
+    /// Terminal and scripts often write in place (`>>`, `>`) with no coordination and no rename.
+    @MainActor
+    func testTerminalAppendWithoutUnsavedEditsIsAnnouncedAndUndoable() throws {
+        let editor = try open(Data("# Notes\n\nFirst line\n".utf8), name: "notes.md")
+        editor.typeKey(.downArrow, modifierFlags: .command)
+        editor.typeText("Mine\n")
+        app.typeKey("s", modifierFlags: .command)
+        XCTAssertFalse(waitForState("saved", { $0 != "-" }).isEmpty)
+        app.typeKey("a", modifierFlags: [.command, .option, .control])
+        XCTAssertTrue(app.buttons["UndoReload"].waitForExistence(timeout: 10), "reload notice appears for an in-place write")
+        XCTAssertEqual(editor.value as? String, "# Notes\n\nFirst line\nMine\nAppended in Terminal\n")
+    }
+
     // MARK: Performance
 
     /// Spec §18.7: keystroke-to-screen ≤ 16 ms with syntax coloring on a 1 MB file.
