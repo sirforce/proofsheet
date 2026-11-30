@@ -104,6 +104,24 @@ targets:
       - package: cmark-gfm
         product: cmark-gfm-extensions
 
+  SaveTorture:
+    # Test-only tool (never shipped): saves in a loop until killed (CrashSafetyTests).
+    type: tool
+    platform: macOS
+    sources:
+      - path: Tests/SaveTorture
+    settings:
+      base:
+        PRODUCT_NAME: SaveTorture
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_HARDENED_RUNTIME: NO
+        LD_RUNPATH_SEARCH_PATHS: "@executable_path"
+        SKIP_INSTALL: YES
+    dependencies:
+      - target: MarkdownRenderKit
+        embed: false
+
   MarkdownRenderKitTests:
     type: bundle.unit-test
     platform: macOS
@@ -118,6 +136,9 @@ targets:
         ENABLE_HARDENED_RUNTIME: NO
     dependencies:
       - target: MarkdownRenderKit
+      - target: SaveTorture
+        embed: false
+        link: false
 
   ProofsheetUITests:
     type: bundle.ui-testing

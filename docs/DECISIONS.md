@@ -2,6 +2,13 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-29 · Phase 7 release gate: crash and race safety
+
+- **Crash test** (`CrashSafetyTests`, spec §18.7 "kill the process at random points during save"): a test-only tool (`SaveTorture`, never shipped) saves a 3 MB and a 2 MB version of a file in a loop through `SafeSave`, and is `SIGKILL`ed at random moments, 150 times per run. Every time the file was exactly one complete version (e.g. A 68, B 82), and no partial siblings were left next to it.
+- **Race test:** another writer replaces the file the way `git checkout` and editors' atomic saves do (temporary file, then `rename`) every 2 ms, while saves run with an expected-original check. There was never a mixture (about 1,050 saves, 970 replacements, 325 saves correctly refused).
+- **Bug found and fixed:** when a save's read-back didn't match, `SafeSave` restored the pre-save bytes even if the mismatch came from another program replacing the file right after our write. That would have overwritten the other program's newer file. The file's identity (inode) is now taken from the write itself: the swapped-in temporary file, or the file written in place. Only a bad write to our own file is restored; a replacement by someone else is reported as "changed on disk" and left alone.
+- **Hard links** are written in place (spec §18.2) and so aren't crash-atomic; the backup taken before the first save covers that case.
+
 ## 2026-11-29 · Phase 7: Paste as Markdown and regex Find and Replace
 
 - **Edit ▸ Paste as Markdown (⌃⌘V):**

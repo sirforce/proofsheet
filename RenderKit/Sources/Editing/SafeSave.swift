@@ -42,17 +42,26 @@ public enum SafeSave {
         }
         if let original { try backup?.storeIfNeeded(original, for: target) }
 
+        // `written` is the identity of the file we produced, taken from the write itself, so a
+        // replacement by another program right afterwards is recognized as theirs.
         let inPlace = linkCount(target) > 1
+        let written: UInt64?
         if inPlace {
+            written = fileNumber(target)
             try writeInPlace(data, to: target)
         } else if FileManager.default.fileExists(atPath: target.path) {
-            try replace(target, with: data)
+            written = try replace(target, with: data)
         } else {
             try data.write(to: target, options: .atomic)
+            written = fileNumber(target)
         }
 
         // Verify: the file must now hold exactly the bytes we meant to write.
-        guard (try? Data(contentsOf: target)) == data else {
+        let readBack = try? Data(contentsOf: target)
+        guard readBack == data else {
+            // Another program replaced the file right after our write (a different file now has
+            // the name): leave theirs alone. Only a bad write of our own file is restored.
+            guard written != nil, fileNumber(target) == written else { throw Failure.changedOnDisk(url) }
             if let original { try? writeInPlace(original, to: target) }
             throw Failure.verificationFailed(url)
         }
@@ -61,7 +70,9 @@ public enum SafeSave {
 
     /// Writes through a temporary file next to the original, then swaps it in atomically, so an
     /// interruption leaves either the complete old file or the complete new one.
-    private static func replace(_ target: URL, with data: Data) throws {
+    /// Returns the identity (inode) of the new file, which keeps it through the swap.
+    @discardableResult
+    private static func replace(_ target: URL, with data: Data) throws -> UInt64? {
         let fileManager = FileManager.default
         let directory = try fileManager.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: target, create: true)
         defer { try? fileManager.removeItem(at: directory) }
@@ -70,7 +81,9 @@ public enum SafeSave {
         // Carry the original's metadata (permissions, extended attributes incl. Finder tags,
         // quarantine and ACLs) over to the new file before swapping it in.
         copyMetadata(from: target, to: temporary)
+        let identity = fileNumber(temporary)
         _ = try fileManager.replaceItemAt(target, withItemAt: temporary, backupItemName: nil, options: [])
+        return identity
     }
 
     /// Hard links: every name must see the new bytes, so the file is rewritten in place.
@@ -86,6 +99,13 @@ public enum SafeSave {
         let state = copyfile_state_alloc()
         defer { copyfile_state_free(state) }
         _ = copyfile(source.path, destination.path, state, copyfile_flags_t(COPYFILE_METADATA))
+    }
+
+    /// The file's identity (inode); changes when another program replaces the file by name.
+    static func fileNumber(_ url: URL) -> UInt64? {
+        var info = stat()
+        guard stat(url.path, &info) == 0 else { return nil }
+        return UInt64(info.st_ino)
     }
 
     static func linkCount(_ url: URL) -> Int {
