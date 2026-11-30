@@ -88,6 +88,8 @@ final class ExternalChangeUITests: XCTestCase {
         window.buttons["CompareVersions"].click()
         let compare = app.windows["Compare: notes.md"]
         XCTAssertTrue(compare.waitForExistence(timeout: 5))
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        XCTAssertTrue(compare.exists, "the window stays open (a recheck doesn't report the same change again)")
         let table = compare.tables["CompareTable"]
         XCTAssertTrue(table.staticTexts["Changed elsewhere"].exists)
         XCTAssertTrue(table.staticTexts["First line"].exists)

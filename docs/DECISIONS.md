@@ -2,6 +2,16 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-30 · Phase 9b: closing the editor, optional autosave, recovery copies
+
+- **Autosave is AppKit's own switch.** `MarkdownDocument.autosavesInPlace` follows the setting (off by default), so with it off AppKit's classic save model applies everywhere: ⌘S, the window's edited state, Save / Don't Save / Cancel when closing a window or quitting. The value is cached and refreshed on settings changes: AppKit asks it several times per edit, and reading the settings store each time showed up in keystroke timing.
+- **Close Editor** (✕ or ⇧⌘E) asks Save / Don't Save / Cancel with unsaved changes (autosave off); Don't Save puts the editor back to the file as last saved and nothing is written. Folder windows ask about each unsaved file they hold in the background before closing.
+- **Recovery copies** (autosave off): the encoded bytes of unsaved edits, 5 s after typing stops, in `Application Support/Recovery/` keyed by the file's path, with a hash of the bytes they were based on. Reopening offers Restore / Compare… / Discard; if the file changed since, Restore opens Compare first. A UI test kills the app and checks the file wasn't written and Restore brings the text back.
+- **AppKit's own "changed by another application" sheet is bypassed** (`presentedItemDidChange` no longer calls super): with autosave off AppKit would show it on top of Proofsheet's change bar. Proofsheet's reload and change bar handle every case.
+- **Bug found:** the recheck when the app becomes active (phase 8) reported a change already shown in the change bar again, which closed an open Compare window. A change waiting for the user's choice is now reported once (`testCompareShowsBothVersionsSideBySide` checks the window stays open).
+- **Edited-state notifications only when saved ⇄ unsaved flips** (every keystroke updates the change count). The fold gutter looks up only headings on screen (asking TextKit for far-off positions can force layout of a large file).
+- **Keystroke check:** under heavy load (load average 9–13) an A/B against the phase 9 gate build gave p95 12.9–16.4 ms (this build) vs. 16.2–17.7 ms (gate). This build shows one slower keystroke per run (about 73 ms vs. 45 ms, likely the first edit showing the header's dot); to watch.
+
 ## 2026-11-30 · Phase 9: folding; release gate
 
 - **Folding hides paragraphs during layout, never text.** `NSTextContentManagerDelegate.textContentManager(_:shouldEnumerate:options:)` skips the paragraphs of a folded section's body (Apple's documented way to hide text in TextKit 2), so the characters, Undo and saving are untouched; a UI test saves a file with a fold and compares the bytes. Folds follow edits through `NSTextStorageDelegate` (every edit path: typing, commands, Undo) by shifting their ranges, without re-parsing; an edit or a selection inside a fold opens it (Find, Select All, click to type). The gutter is an `NSRulerView` with a chevron beside each heading.

@@ -195,10 +195,33 @@ final class FoldGutter: NSRulerView {
         return NSRect(x: 0, y: converted.minY, width: ruleThickness, height: frame.height)
     }
 
+    /// The character range on screen (only those headings are looked up: asking TextKit for a
+    /// position far off screen can force layout of a large file).
+    private var visibleRange: NSRange? {
+        guard let textView, let layout = textView.textLayoutManager, let content = layout.textContentManager,
+              let viewport = layout.textViewportLayoutController.viewportRange else { return nil }
+        let start = content.offset(from: content.documentRange.location, to: viewport.location)
+        let end = content.offset(from: content.documentRange.location, to: viewport.endLocation)
+        return NSRange(location: start, length: max(0, end - start))
+    }
+
+    private var visibleSections: ArraySlice<MarkdownSections.Section> {
+        guard let range = visibleRange else { return [] }
+        // Sections are in order: binary search the first one that can be visible.
+        var low = 0, high = sections.count
+        while low < high {
+            let mid = (low + high) / 2
+            if sections[mid].range.location < range.location { low = mid + 1 } else { high = mid }
+        }
+        var end = low
+        while end < sections.count, sections[end].range.location <= NSMaxRange(range) { end += 1 }
+        return sections[low..<end]
+    }
+
     override func drawHashMarksAndLabels(in rect: NSRect) {
         guard let folder else { return }
         let configuration = NSImage.SymbolConfiguration(pointSize: 8, weight: .semibold)
-        for section in sections {
+        for section in visibleSections {
             guard let line = self.rect(forHeadingAt: section.range.location), line.intersects(rect) else { continue }
             let folded = folder.isFolded(headingAt: section.range.location)
             let name = folded ? "chevron.right" : "chevron.down"
@@ -211,7 +234,7 @@ final class FoldGutter: NSRulerView {
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        for section in sections {
+        for section in visibleSections {
             if let line = rect(forHeadingAt: section.range.location), point.y >= line.minY - 2, point.y <= line.maxY + 2 {
                 folder?.toggle(headingAt: section.range.location)
                 needsDisplay = true

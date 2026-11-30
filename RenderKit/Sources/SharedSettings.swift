@@ -88,6 +88,8 @@ public struct ProofsheetSettings: Sendable, Equatable {
     public var readingWordsPerMinute = 230
     /// Markdown lint (spec §19.9): "off", "folders" (folder windows only) or "always".
     public var editorLint = "folders"
+    /// Save while typing (spec §20.1). Off: explicit ⌘S, Save / Don't Save / Cancel, recovery copies.
+    public var editorAutosave = false
 
     public init() {}
 
@@ -124,6 +126,7 @@ public struct ProofsheetSettings: Sendable, Equatable {
         static let wordCount = "showWordCount"
         static let readingSpeed = "readingWordsPerMinute"
         static let lint = "editorLint"
+        static let autosave = "editorAutosave"
     }
 
     public static func load(from defaults: UserDefaults = SharedSettings.defaults()) -> ProofsheetSettings {
@@ -160,6 +163,7 @@ public struct ProofsheetSettings: Sendable, Equatable {
         settings.showWordCount = defaults.bool(forKey: Key.wordCount)
         if defaults.object(forKey: Key.readingSpeed) != nil { settings.readingWordsPerMinute = min(1000, max(50, defaults.integer(forKey: Key.readingSpeed))) }
         if let lint = defaults.string(forKey: Key.lint), ["off", "folders", "always"].contains(lint) { settings.editorLint = lint }
+        settings.editorAutosave = defaults.bool(forKey: Key.autosave)
         return settings
     }
 
@@ -196,6 +200,7 @@ public struct ProofsheetSettings: Sendable, Equatable {
         defaults.set(showWordCount, forKey: Key.wordCount)
         defaults.set(readingWordsPerMinute, forKey: Key.readingSpeed)
         defaults.set(editorLint, forKey: Key.lint)
+        defaults.set(editorAutosave, forKey: Key.autosave)
     }
 
     /// Posted (on the main thread) when settings change through `save`.

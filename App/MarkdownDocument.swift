@@ -15,7 +15,13 @@ final class MarkdownDocument: NSDocument {
 
     // Standard Apple document behavior once editing: autosave in place and Versions (spec §18.5).
     // A document that was never edited is never written.
-    override class var autosavesInPlace: Bool { true }
+    /// Autosave is a setting (spec §20.1), off by default: then AppKit's classic save model
+    /// applies (⌘S, Save / Don't Save / Cancel when closing or quitting).
+    /// AppKit asks this many times per edit, so the setting is cached and refreshed when
+    /// settings change (`settingsDidChange`).
+    override class var autosavesInPlace: Bool { autosaveSetting }
+    nonisolated(unsafe) private static var autosaveSetting = ProofsheetSettings.load().editorAutosave
+    static func settingsDidChange() { autosaveSetting = ProofsheetSettings.load().editorAutosave }
     override class var autosavesDrafts: Bool { false }
     override var isEntireFileLoaded: Bool { true }
 
@@ -106,11 +112,20 @@ final class MarkdownDocument: NSDocument {
 
     override func updateChangeCount(_ change: NSDocument.ChangeType) {
         super.updateChangeCount(change)
-        NotificationCenter.default.post(name: Self.editedStateDidChange, object: self)
+        postIfEditedStateChanged()
     }
 
     override func updateChangeCount(withToken changeCountToken: Any, for saveOperation: NSDocument.SaveOperationType) {
         super.updateChangeCount(withToken: changeCountToken, for: saveOperation)
+        postIfEditedStateChanged()
+    }
+
+    /// Every keystroke updates the change count; observers only care when saved ⇄ unsaved flips.
+    private var lastPostedEdited: Bool?
+    private func postIfEditedStateChanged() {
+        let edited = isDocumentEdited
+        guard edited != lastPostedEdited else { return }
+        lastPostedEdited = edited
         NotificationCenter.default.post(name: Self.editedStateDidChange, object: self)
     }
 
@@ -165,15 +180,19 @@ final class MarkdownDocument: NSDocument {
 
     // MARK: Live reload (spec §7)
 
+    /// Proofsheet handles changes on disk itself (reload, or the change bar with unsaved edits).
+    /// AppKit's default would also show its own "changed by another application" sheet for
+    /// documents that don't autosave, so it isn't called.
     nonisolated override func presentedItemDidChange() {
-        super.presentedItemDidChange()
         Task { @MainActor in self.reloadFromDisk() }
     }
 
     /// Called when the file changed on disk while there are unsaved edits (spec §18.5).
     var onExternalChangeWithUnsavedEdits: ((Data) -> Void)?
     /// Set while the user hasn't chosen a version yet; autosave waits until they do.
-    var hasUnresolvedExternalChange = false
+    var hasUnresolvedExternalChange = false { didSet { if !hasUnresolvedExternalChange { reportedDiskData = nil } } }
+    /// The disk version the change bar is showing (so it's reported once).
+    private var reportedDiskData: Data?
 
     /// AppKit autosaves only documents with unautosaved changes; while the user is choosing a
     /// version, there is nothing to autosave yet.
@@ -219,8 +238,14 @@ final class MarkdownDocument: NSDocument {
     private func reloadFromDisk() {
         guard let url = fileURL, let newData = try? Data(contentsOf: url), newData != data else { return }
         if isEditing {
-            // Never merge automatically: with unsaved edits the user decides.
-            if isDocumentEdited { onExternalChangeWithUnsavedEdits?(newData); return }
+            // Never merge automatically: with unsaved edits the user decides. A change already
+            // waiting for that choice isn't reported again (rechecks on activation see it too).
+            if isDocumentEdited {
+                guard !(hasUnresolvedExternalChange && newData == reportedDiskData) else { return }
+                reportedDiskData = newData
+                onExternalChangeWithUnsavedEdits?(newData)
+                return
+            }
         } else {
             guard ProofsheetSettings.load().reloadAutomatically else { return }
         }

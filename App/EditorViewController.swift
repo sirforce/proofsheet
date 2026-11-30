@@ -574,6 +574,8 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
     private var gutter: FoldGutter?
     /// View ▸ Show Properties (spec §19.6): front matter above the source.
     let properties = PropertiesViewController()
+    /// File name, unsaved dot, Autosave switch, status and Close Editor (spec §20.1).
+    let header = EditorHeaderView()
     private var scrollTopToRoot: NSLayoutConstraint!
     private var scrollTopToProperties: NSLayoutConstraint!
     private lazy var highlighter = SyntaxHighlighter(textView: textView)
@@ -636,15 +638,20 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
         properties.view.translatesAutoresizingMaskIntoConstraints = false
         properties.view.isHidden = true
         root.addSubview(properties.view)
-        scrollTopToRoot = scroll.topAnchor.constraint(equalTo: root.topAnchor)
+        header.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(header)
+        scrollTopToRoot = scroll.topAnchor.constraint(equalTo: header.bottomAnchor)
         scrollTopToProperties = scroll.topAnchor.constraint(equalTo: properties.view.bottomAnchor)
         NSLayoutConstraint.activate([
-            properties.view.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor),
+            header.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor),
+            header.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            header.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            properties.view.topAnchor.constraint(equalTo: header.bottomAnchor),
             properties.view.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             properties.view.trailingAnchor.constraint(equalTo: root.trailingAnchor),
         ])
         NSLayoutConstraint.activate([
-            bannerBox.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor),
+            bannerBox.topAnchor.constraint(equalTo: header.bottomAnchor),
             bannerBox.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             bannerBox.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             banner.topAnchor.constraint(equalTo: bannerBox.topAnchor, constant: 8),

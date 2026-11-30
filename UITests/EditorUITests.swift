@@ -315,6 +315,93 @@ final class EditorUITests: XCTestCase {
         pasteboard.clearContents()
     }
 
+    // MARK: Saving model (spec §20.1)
+
+    /// Autosave off (the default): closing the editor with changes asks Save / Don't Save /
+    /// Cancel; without changes it just closes.
+    @MainActor
+    func testClosingTheEditorAsksAboutUnsavedChanges() throws {
+        let original = "# Doc\n"
+        let (_, editor) = try openForEditing(Data(original.utf8))
+        app.typeKey("e", modifierFlags: [.command, .shift])            // no changes: closes at once
+        XCTAssertFalse(app.sheets.firstMatch.waitForExistence(timeout: 1.5))
+        XCTAssertFalse(editor.exists)
+        app.typeKey("e", modifierFlags: [.command, .shift])
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        editor.click()
+        editor.typeKey(.downArrow, modifierFlags: .command)
+        editor.typeText("X")
+        app.typeKey("e", modifierFlags: [.command, .shift])
+        let sheet = app.sheets.firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5), "Save / Don't Save / Cancel")
+        sheet.buttons["Cancel"].click()
+        XCTAssertTrue(editor.exists, "Cancel keeps editing")
+        XCTAssertEqual(editor.value as? String, original + "X")
+        app.typeKey("e", modifierFlags: [.command, .shift])
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        sheet.buttons["Don't Save"].click()
+        let gone = NSPredicate(format: "exists == false")
+        expectation(for: gone, evaluatedWith: editor)
+        waitForExpectations(timeout: 5)
+        XCTAssertEqual(viewerState("saved") { _ in true }, "-", "nothing was written")
+        app.typeKey("e", modifierFlags: [.command, .shift])
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        XCTAssertEqual(editor.value as? String, original, "Don't Save went back to the file")
+        editor.click()
+        editor.typeKey(.downArrow, modifierFlags: .command)
+        editor.typeText("Y")
+        app.typeKey("e", modifierFlags: [.command, .shift])
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        sheet.buttons["Save"].click()
+        XCTAssertEqual(Data(base64Encoded: viewerState("saved") { $0 != "-" }), Data((original + "Y").utf8))
+    }
+
+    /// The header's Autosave switch saves while typing and says so.
+    @MainActor
+    func testAutosaveSwitchSavesWhileTyping() throws {
+        let (_, editor) = try openForEditing(Data("# Doc\n".utf8))
+        let toggle = app.descendants(matching: .any)["AutosaveSwitch"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        toggle.click()
+        editor.click()
+        editor.typeKey(.downArrow, modifierFlags: .command)
+        editor.typeText("Z")
+        XCTAssertEqual(Data(base64Encoded: viewerState("saved", { $0 != "-" }, timeout: 6)), Data("# Doc\nZ".utf8), "saved without ⌘S")
+        let status = app.descendants(matching: .any)["SaveStatus"].firstMatch
+        XCTAssertTrue((status.value as? String ?? "").contains("Autosaved"), "\(status.value as? String ?? "")")
+    }
+
+    /// Unsaved changes survive the app being killed, without touching the file; reopening offers
+    /// Restore.
+    @MainActor
+    func testUnsavedChangesAreRecoveredAfterACrash() throws {
+        let file = directory.appending(path: "recover.md")
+        try Data("# Doc\n".utf8).write(to: file)
+        app = XCUIApplication()
+        app.launchArguments = ["-ProofsheetUITesting", "-ProofsheetEditCopy", file.path, "-ProofsheetStableCopy", "-ProofsheetFreshCopy"]
+        app.launch()
+        XCTAssertTrue(app.windows.firstMatch.webViews.firstMatch.waitForExistence(timeout: 10))
+        app.typeKey("e", modifierFlags: [.command, .shift])
+        let editor = app.textViews["MarkdownEditor"].firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        editor.click()
+        editor.typeKey(.downArrow, modifierFlags: .command)
+        editor.typeText("Recovered")
+        RunLoop.current.run(until: Date().addingTimeInterval(7)) // the recovery copy is kept after 5 s
+        app.terminate()
+
+        app = XCUIApplication()
+        app.launchArguments = ["-ProofsheetUITesting", "-ProofsheetEditCopy", file.path, "-ProofsheetStableCopy"]
+        app.launch()
+        let restore = app.buttons["RestoreRecovered"]
+        XCTAssertTrue(restore.waitForExistence(timeout: 10), "the recovered bar appears")
+        XCTAssertEqual(viewerState("saved") { _ in true }, "-", "the file wasn't written")
+        restore.click()
+        let restored = app.textViews["MarkdownEditor"].firstMatch
+        XCTAssertTrue(restored.waitForExistence(timeout: 5))
+        XCTAssertEqual(restored.value as? String, "# Doc\nRecovered")
+    }
+
     // MARK: Sections (spec §19.5)
 
     /// ⌃⌘↑ moves the section under the cursor above its sibling; the file still ends without

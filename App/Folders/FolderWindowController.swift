@@ -609,6 +609,22 @@ final class FolderWindowController: HostWindowController {
     // MARK: Closing
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
+        // Autosave off: files with unsaved changes that this window shows in the background are
+        // asked about one by one (Save / Don't Save / Cancel); the shown file is AppKit's.
+        if !ProofsheetSettings.load().editorAutosave {
+            let unsaved = viewers.filter { $0 !== activeDocument && $0.markdownDocument?.isDocumentEdited == true }
+            if !unsaved.isEmpty {
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    for viewer in unsaved {
+                        activate(viewer, fragment: nil)
+                        guard await viewer.confirmSaveChanges() else { return }
+                    }
+                    window?.performClose(nil)
+                }
+                return false
+            }
+        }
         // A file waiting for "Keep My Version / Use Other Version" can't be closed silently.
         if let waiting = viewers.first(where: { $0.markdownDocument?.hasUnresolvedExternalChange == true && $0 !== activeDocument }) {
             activate(waiting, fragment: nil)

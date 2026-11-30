@@ -36,6 +36,7 @@
 		36D66ECA391BBEB1C5180BF8 /* ExternalChangeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13872A89F385BCC6318675BB /* ExternalChangeUITests.swift */; };
 		39BC70EC97D664181F1A87D6 /* ImageInsertionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F76DBBB20EB959C5DBD82C6 /* ImageInsertionTests.swift */; };
 		3E240A9A5A2E5E91A002AD9D /* FragmentSanitizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B553229B5ABE473025EBBC6D /* FragmentSanitizer.swift */; };
+		3EAF28F2CCB917DF1055A62B /* EditorHeaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1955D193A178E490473804A7 /* EditorHeaderView.swift */; };
 		40521F3B7E0484285D5E520E /* EditingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 428A9E589C4CDB033F1E688A /* EditingTests.swift */; };
 		46824C3A53BACA03BB0694E2 /* QuickLookThumbnailing.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE4FEF966ED25EDD37DD9B25 /* QuickLookThumbnailing.framework */; };
 		46A5F9411556BA634EE303A0 /* MarkdownRenderKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64A203182629DB1227318C00 /* MarkdownRenderKit.swift */; };
@@ -102,6 +103,7 @@
 		B632F832268E4B0E397FCCE3 /* LinkChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7642BB2E44B4ABE883AC1F92 /* LinkChecker.swift */; };
 		B988D85A9E7B3538CD783EA7 /* LaunchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72FE3A906A043C8923E2D25F /* LaunchTests.swift */; };
 		B9B8A8C8289E353E58C236D6 /* ImageInsertion.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD9CAB02CE84CC4CE62A20BB /* ImageInsertion.swift */; };
+		B9ED8882E553B01B22DF43DB /* RecoveryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F6BEE47BBCDD88F21D8C79D /* RecoveryStore.swift */; };
 		B9FA008044976B4E86945929 /* cmark-gfm-extensions in Frameworks */ = {isa = PBXBuildFile; productRef = FD651F0864E6A7DA30437B95 /* cmark-gfm-extensions */; };
 		BC113ACD90CDE0BB805952DF /* MarkdownRenderKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3977F72277280A4BF192BCC7 /* MarkdownRenderKit.framework */; };
 		BCEED63D26D61B29434E8BA1 /* ParityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20799AF4B8AAA8BB1584A11D /* ParityTests.swift */; };
@@ -263,6 +265,7 @@
 		13872A89F385BCC6318675BB /* ExternalChangeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExternalChangeUITests.swift; sourceTree = "<group>"; };
 		160CEB2EA5594B4FFA8EFC6F /* PasteAndSearchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteAndSearchTests.swift; sourceTree = "<group>"; };
 		18C6176FC38A58E1936A1281 /* RendererTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RendererTests.swift; sourceTree = "<group>"; };
+		1955D193A178E490473804A7 /* EditorHeaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorHeaderView.swift; sourceTree = "<group>"; };
 		199D4AEACC97EF68D7DB8AAB /* PrintPagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrintPagesView.swift; sourceTree = "<group>"; };
 		1A037DE311DEE1EE8FBE70B7 /* MarkdownSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownSections.swift; sourceTree = "<group>"; };
 		1CA21A87ACC1A7C61BE694CA /* ImageInserter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageInserter.swift; sourceTree = "<group>"; };
@@ -297,6 +300,7 @@
 		6C26A9D1EDDA9B6935282011 /* WebPageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebPageTests.swift; sourceTree = "<group>"; };
 		6C6207C5AF2B33F8B02D83B3 /* TextSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextSearch.swift; sourceTree = "<group>"; };
 		6CE298E9EF50EF676494B9EB /* MarkdownDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownDocument.swift; sourceTree = "<group>"; };
+		6F6BEE47BBCDD88F21D8C79D /* RecoveryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecoveryStore.swift; sourceTree = "<group>"; };
 		700CCBDBDF5DE5A02FCBFD11 /* MarketingArtifactsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketingArtifactsTests.swift; sourceTree = "<group>"; };
 		701201DD540C7363902BA578 /* ViewerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerTests.swift; sourceTree = "<group>"; };
 		71B66B94C94B31635DEF7D03 /* AppearanceSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceSupport.swift; sourceTree = "<group>"; };
@@ -560,6 +564,7 @@
 				71E0374DD26F5BF6D8928E3F /* DocumentInfoPanel.swift */,
 				FA4C4365E9C9CC59E9F16573 /* DocumentViewController.swift */,
 				9A2D15096AAE49EFC6038E66 /* DocumentWindowController.swift */,
+				1955D193A178E490473804A7 /* EditorHeaderView.swift */,
 				B908DEEC0AD854A1768A499B /* EditorLauncher.swift */,
 				9DF0A9FEF603B755EAB03BD4 /* EditorViewController.swift */,
 				EDC476209568880065F97A21 /* ExternalChangeBar.swift */,
@@ -576,6 +581,7 @@
 				ED0EADBD2AC1F241E4082109 /* PrintSettingsStore.swift */,
 				80502BC72368ADF468A626A5 /* Proofsheet.entitlements */,
 				95AF103DAEFF77614A1E8DF8 /* PropertiesViewController.swift */,
+				6F6BEE47BBCDD88F21D8C79D /* RecoveryStore.swift */,
 				AAC434D820020100254CB6C4 /* SectionFolding.swift */,
 				B9E6FB6C394EE8A46E1C4364 /* SettingsWindowController.swift */,
 				7B64093F71E0754653F5BC14 /* SidebarViewController.swift */,
@@ -1134,6 +1140,7 @@
 				AE3C0945D2D9A3EF5AA38A7E /* DocumentInfoPanel.swift in Sources */,
 				854206B68AA57A70A32345A6 /* DocumentViewController.swift in Sources */,
 				D19C1979683DD64E25CE5B50 /* DocumentWindowController.swift in Sources */,
+				3EAF28F2CCB917DF1055A62B /* EditorHeaderView.swift in Sources */,
 				B3B95AEA80B4E1254BD08022 /* EditorLauncher.swift in Sources */,
 				01E9CF65A5AB03299399CFED /* EditorViewController.swift in Sources */,
 				0F7ED5FC35F33F8290554429 /* ExternalChangeBar.swift in Sources */,
@@ -1152,6 +1159,7 @@
 				BFE0D873AD60F0D78978152A /* PrintAccessoryController.swift in Sources */,
 				9E62F2B8394CC63E82EF3423 /* PrintSettingsStore.swift in Sources */,
 				DB6BD6E650FBB31F32AFB682 /* PropertiesViewController.swift in Sources */,
+				B9ED8882E553B01B22DF43DB /* RecoveryStore.swift in Sources */,
 				995DF8B40500887BFE1BCBD9 /* ReplacePreviewController.swift in Sources */,
 				E7F1024F76EF03DE8057FDA3 /* SectionFolding.swift in Sources */,
 				F381972E235CF3BF5A8F473B /* SettingsWindowController.swift in Sources */,

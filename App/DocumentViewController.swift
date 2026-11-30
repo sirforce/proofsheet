@@ -113,7 +113,18 @@ final class DocumentViewController: NSSplitViewController {
             self.editor.placeCursor(for: click)
         }
         editor.textView.onInsert = { [weak self] insertion, range in self?.insert(insertion, at: range) ?? false }
+        editor.header.onClose = { [weak self] in self?.toggleEditMode(nil) }
+        editor.header.onAutosaveChange = { on in
+            var settings = ProofsheetSettings.load()
+            settings.editorAutosave = on
+            settings.save()
+            NotificationCenter.default.post(name: ProofsheetSettings.didChangeNotification, object: nil)
+        }
+        NotificationCenter.default.addObserver(forName: MarkdownDocument.editedStateDidChange, object: document, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateHeader() }
+        }
         editor.onTextChange = { [weak self] in
+            self?.scheduleSaveOrRecovery()
             self?.typingDismissesReloadNotice()
             self?.schedulePropertiesUpdate()
             self?.scheduleLinkCheck()
@@ -122,12 +133,16 @@ final class DocumentViewController: NSSplitViewController {
         }
         document.onSaved = { [weak self] in
             self?.updateInfoPanel()
+            if let url = self?.markdownDocument?.fileURL { RecoveryStore.clear(for: url) }
+            self?.editor.header.didSave()
+            self?.updateHeader()
             guard AppDelegate.isUITesting, let url = self?.markdownDocument?.fileURL, let bytes = try? Data(contentsOf: url) else { return }
             self?.content.lastSave = bytes.base64EncodedString()
         }
         loadViewIfNeeded()
         applyAppearance()
         render(preservingScroll: false)
+        DispatchQueue.main.async { [weak self] in self?.offerRecoveredChanges() }
 
         NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged), name: ProofsheetSettings.didChangeNotification, object: nil)
         // Changes made in Quick Look (another process) arrive through the shared defaults.
@@ -249,6 +264,78 @@ final class DocumentViewController: NSSplitViewController {
             guard let self, !Task.isCancelled else { return }
             content.showWordCount(WordCountText.badge(count, wordsPerMinute: settings.readingWordsPerMinute, selection: selected))
         }
+    }
+
+    // MARK: Saving model and recovery (spec §20.1)
+
+    private var saveTask: Task<Void, Never>?
+    private var recoveredBar: ExternalChangeBar?
+
+    func updateHeader() {
+        guard let document = markdownDocument else { return }
+        editor.header.update(name: document.displayName ?? "", edited: document.isDocumentEdited,
+                             autosave: ProofsheetSettings.load().editorAutosave)
+    }
+
+    /// Autosave on: save after a 1-second pause. Off: keep a recovery copy after 5 seconds.
+    private func scheduleSaveOrRecovery() {
+        saveTask?.cancel()
+        guard isEditing, markdownDocument?.isEditing == true else { return }
+        let autosave = MarkdownDocument.autosavesInPlace
+        saveTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(autosave ? 1 : 5))
+            guard let self, !Task.isCancelled, let document = markdownDocument, document.isDocumentEdited, let url = document.fileURL else { return }
+            if autosave {
+                document.save(withDelegate: nil, didSave: nil, contextInfo: nil)
+            } else {
+                RecoveryStore.save(document.currentData, basedOn: document.data, for: url)
+            }
+        }
+    }
+
+    /// Reopening a file with a recovery copy: Restore / Compare… / Discard.
+    private func offerRecoveredChanges() {
+        guard recoveredBar == nil, let document = markdownDocument, let url = document.fileURL,
+              let recovered = RecoveryStore.load(for: url), recovered.bytes != document.data else { return }
+        let bar = ExternalChangeBar(style: .recovered(recovered.entry.savedAt))
+        bar.onRestore = { [weak self] in self?.restoreRecovered(recovered.bytes, changedOnDisk: recovered.entry.baseHash != RecoveryStore.hash(document.data)) }
+        bar.onCompare = { [weak self] in self?.compareRecovered(recovered.bytes) }
+        bar.onDiscard = { [weak self] in
+            RecoveryStore.clear(for: url)
+            self?.hideRecoveredBar()
+        }
+        recoveredBar = bar
+        window?.addTitlebarAccessoryViewController(bar)
+    }
+
+    private func hideRecoveredBar() {
+        if let recoveredBar, let index = window?.titlebarAccessoryViewControllers.firstIndex(of: recoveredBar) {
+            window?.removeTitlebarAccessoryViewController(at: index)
+        }
+        recoveredBar = nil
+    }
+
+    private func restoreRecovered(_ bytes: Data, changedOnDisk: Bool) {
+        // The file changed since: look before restoring (nothing is merged automatically).
+        if changedOnDisk { compareRecovered(bytes); return }
+        if !isEditing { enterEditMode() }
+        guard isEditing, editor.textView.isEditable, case .success(let recovered) = EditableText.open(bytes) else { NSSound.beep(); return }
+        editor.replaceTextUndoably(recovered.text, actionName: String(localized: "Restore Unsaved Changes"))
+        hideRecoveredBar()
+    }
+
+    private func compareRecovered(_ bytes: Data) {
+        guard let document = markdownDocument, let url = document.fileURL else { return }
+        let mine = (try? EditableText.open(bytes).get().text) ?? TextDecoding.decode(bytes) ?? ""
+        let disk = document.sourceText ?? ""
+        let compare = CompareWindowController(fileName: document.displayName ?? "", mine: mine, theirs: disk)
+        compare.onKeepMine = { [weak self] in self?.restoreRecovered(bytes, changedOnDisk: false) }
+        compare.onUseOther = { [weak self] in
+            RecoveryStore.clear(for: url)
+            self?.hideRecoveredBar()
+        }
+        compareWindow = compare
+        compare.showWindow(nil)
     }
 
     // MARK: Properties (spec §19.6)
@@ -509,7 +596,13 @@ final class DocumentViewController: NSSplitViewController {
 
     @objc private func settingsChanged() {
         applyAppearance()
-        if isEditing { editor.apply(ProofsheetSettings.load()); scheduleLinkCheck() }
+        if isEditing {
+            editor.apply(ProofsheetSettings.load())
+            scheduleLinkCheck()
+            updateHeader()
+            // Turning Autosave on saves what's pending.
+            if ProofsheetSettings.load().editorAutosave, markdownDocument?.isDocumentEdited == true { scheduleSaveOrRecovery() }
+        }
         scheduleWordCount()
         render(preservingScroll: true)
     }
@@ -793,11 +886,54 @@ final class DocumentViewController: NSSplitViewController {
         updateInfoPanel()
         scheduleLinkCheck()
         tableOfContents.canReorder = true
+        updateHeader()
         if let scope = linkScope() { refreshCompletionFiles(root: scope.root) }
         render(preservingScroll: true) // gives the preview the source-line map for linked scrolling
     }
 
     private func leaveEditMode() {
+        guard let document = markdownDocument, editorItem != nil else { return }
+        // Autosave off and unsaved changes: Save / Don't Save / Cancel (spec §20.1).
+        guard document.isDocumentEdited, !ProofsheetSettings.load().editorAutosave else { closeEditor(); return }
+        Task { @MainActor [weak self] in
+            if await self?.confirmSaveChanges() == true { self?.closeEditor() }
+        }
+    }
+
+    /// Asks Save / Don't Save / Cancel for unsaved changes. True when it's fine to go on (saved,
+    /// or the changes were discarded); false for Cancel or a failed save.
+    func confirmSaveChanges() async -> Bool {
+        guard let document = markdownDocument, document.isDocumentEdited else { return true }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Do you want to save the changes you made to “\(document.displayName ?? "")”?")
+        alert.informativeText = String(localized: "Your changes will be lost if you don't save them.")
+        alert.addButton(withTitle: String(localized: "Save"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        let dontSave = alert.addButton(withTitle: String(localized: "Don't Save"))
+        dontSave.hasDestructiveAction = true
+        dontSave.keyEquivalent = "d"
+        dontSave.keyEquivalentModifierMask = .command
+        let response: NSApplication.ModalResponse
+        if let window { response = await alert.beginSheetModal(for: window) } else { response = alert.runModal() }
+        switch response {
+        case .alertFirstButtonReturn:
+            document.save(withDelegate: nil, didSave: nil, contextInfo: nil)
+            try? await Task.sleep(for: .milliseconds(50))
+            return !document.isDocumentEdited
+        case .alertThirdButtonReturn:
+            // Back to the file as last saved: the editor closes on the saved text.
+            document.undoManager?.removeAllActions()
+            document.updateChangeCount(.changeCleared)
+            if let url = document.fileURL { RecoveryStore.clear(for: url) }
+            if isEditing, case .success(let saved) = EditableText.open(document.data) { editor.replaceTextKeepingPosition(saved.text) }
+            document.updateChangeCount(.changeCleared)
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func closeEditor() {
         guard let document = markdownDocument, let item = editorItem else { return }
         let finish = { [weak self] in
             guard let self else { return }
@@ -1148,7 +1284,7 @@ final class DocumentViewController: NSSplitViewController {
 
     /// Titlebar bars (external changes) belong to the document; they follow it in and out of
     /// a folder window.
-    private var titlebarBars: [ExternalChangeBar] { [changeBar, reloadBar].compactMap { $0 } }
+    private var titlebarBars: [ExternalChangeBar] { [changeBar, reloadBar, recoveredBar].compactMap { $0 } }
 
     func didBecomeActive() {
         guard let window else { return }

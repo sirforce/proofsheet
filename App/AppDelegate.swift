@@ -15,6 +15,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         logger.debug("Launched; RenderKit \(MarkdownRenderKit.version, privacy: .public)")
+        RecoveryStore.prune()
+        NotificationCenter.default.addObserver(forName: ProofsheetSettings.didChangeNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { MarkdownDocument.settingsDidChange() }
+        }
         let arguments = ProcessInfo.processInfo.arguments
         // UI tests: open a document by path.
         if let index = arguments.firstIndex(of: "-ProofsheetOpen"), index + 1 < arguments.count {
@@ -24,10 +28,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Open panel), so tests edit a copy inside the app's own container and read the saved
             // bytes back through the testing hook.
             let source = URL(fileURLWithPath: arguments[index + 1])
-            let directory = FileManager.default.temporaryDirectory.appending(path: "ui-edit-\(UUID().uuidString)", directoryHint: .isDirectory)
+            // -ProofsheetStableCopy: the same copy across launches (recovery tests);
+            // -ProofsheetFreshCopy starts it over.
+            let stable = arguments.contains("-ProofsheetStableCopy")
+            let directory = FileManager.default.temporaryDirectory
+                .appending(path: stable ? "ui-edit-stable" : "ui-edit-\(UUID().uuidString)", directoryHint: .isDirectory)
+            if stable, arguments.contains("-ProofsheetFreshCopy") {
+                try? FileManager.default.removeItem(at: directory)
+                RecoveryStore.clear(for: directory.appending(path: source.lastPathComponent))
+            }
             let copy = directory.appending(path: source.lastPathComponent)
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try? FileManager.default.copyItem(at: source, to: copy)
+            if !FileManager.default.fileExists(atPath: copy.path) { try? FileManager.default.copyItem(at: source, to: copy) }
             // Bring the document's images along (relative image links).
             let images = source.deletingLastPathComponent().appending(path: "images")
             if FileManager.default.fileExists(atPath: images.path) {
