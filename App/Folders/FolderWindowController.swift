@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 import MarkdownRenderKit
 import os
 
@@ -614,9 +615,30 @@ enum FolderBookmarks {
 /// File ▸ Open accepts folders; opening a folder (Open panel, Open Recent, the Dock icon)
 /// makes a folder window instead of a document.
 final class ProofsheetDocumentController: NSDocumentController {
-    override func beginOpenPanel(_ openPanel: NSOpenPanel, forTypes inTypes: [String]?, completionHandler: @escaping (Int) -> Void) {
-        openPanel.canChooseDirectories = true
-        super.beginOpenPanel(openPanel, forTypes: inTypes, completionHandler: completionHandler)
+    /// File ▸ Open…: Markdown files or folders. (The standard panel filters by the document
+    /// types, which greys out folders even with directories allowed.)
+    override func openDocument(_ sender: Any?) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.treatsFilePackagesAsDirectories = false
+        var types: [UTType] = [.folder]
+        for name in ["net.daringfireball.markdown", (Bundle.main.bundleIdentifier ?? "") + ".markdown-variant"] {
+            if let type = UTType(name) { types.append(type) }
+        }
+        for ext in MarkdownFiles.extensions { if let type = UTType(filenameExtension: ext) { types.append(type) } }
+        panel.allowedContentTypes = types
+        panel.prompt = String(localized: "Open")
+        panel.message = String(localized: "Choose Markdown files or a folder.")
+        panel.begin { [weak self] response in
+            guard response == .OK, let self else { return }
+            for url in panel.urls {
+                self.openDocument(withContentsOf: url, display: true) { _, _, error in
+                    if let error { NSApp.presentError(error) }
+                }
+            }
+        }
     }
 
     override func openDocument(withContentsOf url: URL, display displayDocument: Bool,
