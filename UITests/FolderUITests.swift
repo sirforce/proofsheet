@@ -265,6 +265,80 @@ final class FolderUITests: XCTestCase {
         XCTAssertEqual(folderState("results", { $0 == "0" }), "0", "the results follow the change on disk")
     }
 
+    // MARK: Open Quickly (spec §20.4)
+
+    @MainActor
+    func quickState(_ key: String, _ condition: (String) -> Bool, timeout: TimeInterval = 10) -> String {
+        let state = app.descendants(matching: .any).matching(identifier: "OpenQuicklyState").firstMatch
+        let deadline = Date().addingTimeInterval(timeout)
+        var last = ""
+        while Date() < deadline {
+            let value = state.value as? String ?? ""
+            let token = value.split(separator: " ").first { $0.hasPrefix(key + "=") }.map { String($0.dropFirst(key.count + 1)) } ?? ""
+            last = token
+            if condition(token) { return token }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return last
+    }
+
+    /// Files, headings and text; prefixes and chips; ↩ here, ⌥↩ in a new window.
+    @MainActor
+    func testOpenQuicklyFindsFilesHeadingsAndLines() throws {
+        _ = launch("-ProofsheetOpenFolder")
+        XCTAssertTrue(waitForTitle(containing: "README"))
+        app.typeKey("o", modifierFlags: [.command, .shift])
+        let field = app.textFields["OpenQuicklyField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+
+        // A fuzzy file name: the file ranks first and ↩ opens it here.
+        field.typeText("gde")
+        XCTAssertEqual(quickState("selected", { $0 == "file:docs/guide.md" }), "file:docs/guide.md")
+        field.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(waitForTitle(containing: "guide"))
+        XCTAssertFalse(field.exists, "the palette closes")
+
+        // # narrows to headings, in any file.
+        app.typeKey("o", modifierFlags: [.command, .shift])
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("#endpoints")
+        XCTAssertEqual(quickState("headings", { $0 == "1" }), "1")
+        XCTAssertEqual(quickState("files", { _ in true }), "0")
+        XCTAssertEqual(quickState("selected", { $0.hasPrefix("heading:") }), "heading:docs/api/index.md:3")
+        field.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(waitForTitle(containing: "index"))
+
+        // Tab cycles the chips; the Text chip finds words in the rendered text.
+        app.typeKey("o", modifierFlags: [.command, .shift])
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("plain")
+        field.typeKey(.tab, modifierFlags: [])
+        XCTAssertEqual(quickState("chip", { $0 == "files" }), "files")
+        XCTAssertEqual(quickState("results", { $0 == "0" }), "0", "no file is named like that")
+        field.typeKey(.tab, modifierFlags: [])
+        field.typeKey(.tab, modifierFlags: [])
+        XCTAssertEqual(quickState("chip", { $0 == "text" }), "text")
+        XCTAssertEqual(quickState("selected", { $0.hasPrefix("text:") }), "text:notes.md:3")
+
+        // :line goes to a line of the file in front.
+        field.typeKey("a", modifierFlags: .command)
+        field.typeText(":3")
+        XCTAssertEqual(quickState("selected", { $0.hasPrefix("line:") }), "line:docs/api/index.md:3")
+        field.typeKey(.escape, modifierFlags: [])
+        XCTAssertFalse(field.waitForExistence(timeout: 1))
+
+        // ⌥↩ opens the file in its own window.
+        app.typeKey("o", modifierFlags: [.command, .shift])
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("notes")
+        XCTAssertEqual(quickState("selected", { $0 == "file:notes.md" }), "file:notes.md")
+        field.typeKey(.return, modifierFlags: .option)
+        XCTAssertTrue(waitForTitle(containing: "notes"))
+        let deadline = Date().addingTimeInterval(5)
+        while Date() < deadline, app.windows.count < 2 { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+        XCTAssertEqual(app.windows.count, 2, "a window of its own")
+    }
+
     // MARK: Link checking (spec §19.2)
 
     @MainActor

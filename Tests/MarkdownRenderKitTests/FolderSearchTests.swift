@@ -25,7 +25,7 @@ import Testing
             <div align="center"><b>Raw</b> html</div>
             """
         let lines = RenderedText.lines(of: source)
-        #expect(lines.contains(.init(sourceLine: 4, text: "Install now")))
+        #expect(lines.contains(.init(sourceLine: 4, text: "Install now", headingLevel: 1)))
         #expect(lines.contains(.init(sourceLine: 6, text: "Read the guide or")))
         #expect(lines.contains(.init(sourceLine: 7, text: "run make here.")))
         #expect(lines.contains(.init(sourceLine: 12, text: "alpha\tbeta")))

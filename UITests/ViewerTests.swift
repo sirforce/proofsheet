@@ -59,6 +59,33 @@ final class ViewerTests: XCTestCase {
         attachScreenshot("document")
     }
 
+    /// Open Quickly in a single-file window searches the file's folder (spec §20.4).
+    @MainActor
+    func testOpenQuicklyInASingleFileWindow() {
+        let window = launch("long.md")
+        XCTAssertTrue(waitForState(window, containing: "zoom=100"))
+        app.typeKey("o", modifierFlags: [.command, .shift])
+        let field = app.textFields["OpenQuicklyField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("#section 20")
+        let quick = app.descendants(matching: .any).matching(identifier: "OpenQuicklyState").firstMatch
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline, !((quick.value as? String ?? "").contains("selected=heading:long.md:")) { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+        XCTAssertTrue((quick.value as? String ?? "").contains("selected=heading:long.md:"), quick.value as? String ?? "")
+        field.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(waitForState(window, containing: "section=section-20"), state(window))
+
+        // Another file of the folder opens in its own window.
+        app.typeKey("o", modifierFlags: [.command, .shift])
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("sibling")
+        let next = Date().addingTimeInterval(10)
+        while Date() < next, !((quick.value as? String ?? "").contains("selected=file:sibling.md")) { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+        XCTAssertTrue((quick.value as? String ?? "").contains("selected=file:sibling.md"), quick.value as? String ?? "")
+        field.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(app.windows.matching(NSPredicate(format: "title CONTAINS %@", "sibling")).firstMatch.waitForExistence(timeout: 10))
+    }
+
     @MainActor
     func testTableOfContentsNavigation() {
         let window = launch("long.md")

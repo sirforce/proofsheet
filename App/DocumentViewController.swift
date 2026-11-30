@@ -686,6 +686,18 @@ final class DocumentViewController: NSSplitViewController {
         Task { await content.scrollToHeading(anchor) }
     }
 
+    /// Open Quickly (spec §20.4): a heading, text or line result in this file.
+    func go(to item: QuickOpenItem) {
+        switch item.kind {
+        case .file:
+            return
+        case .heading where !isEditing && hasRendered:
+            if let anchor = item.anchor { scrollToHeading(anchor) }
+        default:
+            if let line = item.line { reveal(line: line) }
+        }
+    }
+
     // MARK: Find (toolbar search field; ⌘F, ⌘G, ⇧⌘G, ⌘E)
 
     @objc override func performTextFinderAction(_ sender: Any?) {

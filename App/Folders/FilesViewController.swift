@@ -103,6 +103,9 @@ final class FilesViewController: NSViewController, NSOutlineViewDataSource, NSOu
     }
 
     /// Selects a file without opening it again, expanding its folders.
+    /// Puts keyboard focus in the file list.
+    func focus() { view.window?.makeFirstResponder(outline) }
+
     func select(_ path: String) {
         guard let item = itemsByPath[path] else { outline.deselectAll(nil); return }
         var folder = ""

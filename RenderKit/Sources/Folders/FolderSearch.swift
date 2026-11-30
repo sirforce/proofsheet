@@ -59,6 +59,8 @@ public struct SearchDocument: Sendable {
     let renderedLineStarts: [Int]
     /// Source line (1-based) of each rendered line.
     let renderedLineSources: [Int]
+    /// The file's headings with their anchors (Open Quickly, spec §20.4).
+    public let headings: [SearchHeading]
 
     public init(path: String, source: String) {
         self.path = path
@@ -68,6 +70,27 @@ public struct SearchDocument: Sendable {
         renderedText = lines.map(\.text).joined(separator: "\n")
         renderedLineStarts = Self.lineStarts(renderedText)
         renderedLineSources = lines.map(\.sourceLine)
+        var used: Set<String> = []
+        var headings: [SearchHeading] = []
+        for line in lines where line.headingLevel > 0 {
+            // The renderer's anchors: GitHub's slug, numbered when repeated.
+            let base = GitHubFilters.slug(line.text)
+            var anchor = base
+            var counter = 1
+            while used.contains(anchor) { anchor = "\(base)-\(counter)"; counter += 1 }
+            used.insert(anchor)
+            headings.append(SearchHeading(level: line.headingLevel, text: line.text, line: line.sourceLine, anchor: anchor))
+        }
+        self.headings = headings
+    }
+
+    /// The rendered text, for substring search (Open Quickly).
+    public var text: String { renderedText }
+
+    /// Source line of a UTF-16 offset in `text`.
+    public func sourceLine(ofTextOffset offset: Int) -> Int {
+        let index = Self.line(of: offset, in: renderedLineStarts)
+        return index < renderedLineSources.count ? renderedLineSources[index] : 1
     }
 
     /// UTF-16 offset where each line starts (LF, CRLF or CR end a line).
@@ -99,6 +122,15 @@ public struct SearchDocument: Sendable {
         }
         return low
     }
+}
+
+public struct SearchHeading: Sendable, Equatable {
+    public var level: Int
+    public var text: String
+    /// 1-based source line.
+    public var line: Int
+    /// Anchor without the `user-content-` prefix.
+    public var anchor: String
 }
 
 public struct FolderMatch: Sendable, Equatable {
@@ -255,6 +287,8 @@ enum RenderedText {
         var text: String
         /// A line of a code block (word counts leave these out).
         var isCode = false
+        /// 1–6 for a heading's line, 0 otherwise.
+        var headingLevel = 0
     }
 
     static func lines(of source: String) -> [Line] {
@@ -281,10 +315,14 @@ enum RenderedText {
         var currentLine = 0
         var inBlock = false
         var skipDepth = 0 // inside an image: its alt text isn't shown
+        var headingLevel = 0
 
         func flush() {
             let trimmed = current.trimmingCharacters(in: .whitespaces)
-            if !trimmed.isEmpty { lines.append(Line(sourceLine: currentLine, text: trimmed)) }
+            if !trimmed.isEmpty {
+                lines.append(Line(sourceLine: currentLine, text: trimmed, headingLevel: headingLevel))
+                headingLevel = 0 // a heading on several lines: its first line names it
+            }
             current = ""
         }
 
@@ -302,6 +340,7 @@ enum RenderedText {
                     flush()
                     inBlock = true
                     currentLine = Int(cmark_node_get_start_line(node))
+                    headingLevel = type == CMARK_NODE_HEADING ? Int(cmark_node_get_heading_level(node)) : 0
                     continue
                 }
                 guard skipDepth == 0 else { continue }
@@ -330,7 +369,7 @@ enum RenderedText {
                 }
             } else if event == CMARK_EVENT_EXIT {
                 if type == CMARK_NODE_IMAGE { skipDepth -= 1; continue }
-                if isTextBlock { flush(); inBlock = false }
+                if isTextBlock { flush(); inBlock = false; headingLevel = 0 }
             }
         }
         flush()

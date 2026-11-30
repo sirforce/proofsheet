@@ -149,6 +149,54 @@ class HostWindowController: NSWindowController, NSWindowDelegate {
     /// themselves; returns false to open the file in its own window.
     func showMarkdownFile(_ url: URL, fragment: String?) -> Bool { false }
 
+    // MARK: Open Quickly (spec §20.4)
+
+    private var openQuickly: OpenQuicklyController?
+    private var openQuicklyTask: Task<Void, Never>?
+
+    @objc func showOpenQuickly(_ sender: Any?) {
+        guard let window else { return }
+        if let openQuickly, openQuickly.isVisible { openQuickly.close(); return }
+        let palette = openQuickly ?? OpenQuicklyController(parent: window)
+        openQuickly = palette
+        palette.onOpen = { [weak self] item, mode in self?.openQuicklyItem(item, mode: mode) }
+        palette.onShowAll = { [weak self] text in self?.showAllInSearch(text) }
+        openQuicklyTask?.cancel()
+        openQuicklyTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            // A sheet asking for access would take focus from the palette: ask first.
+            await prepareOpenQuickly()
+            guard !Task.isCancelled else { return }
+            // Show at once with what's at hand; the folder's documents follow.
+            palette.show(context: quickOpenPlaceholderContext())
+            let context = await quickOpenContext()
+            guard !Task.isCancelled, palette.isVisible else { return }
+            palette.update(context: context)
+        }
+    }
+
+    /// Before the folder is indexed: the file in front.
+    func quickOpenPlaceholderContext() -> QuickOpenContext {
+        guard let document = activeDocument?.markdownDocument, let url = document.fileURL else { return QuickOpenContext(documents: []) }
+        let name = url.lastPathComponent
+        return QuickOpenContext(root: url.deletingLastPathComponent(), documents: [SearchDocument(path: name, source: document.currentText ?? "")],
+                                currentPath: name, openPaths: [name])
+    }
+
+    /// Runs before the palette shows (single-file windows ask for folder access here).
+    func prepareOpenQuickly() async {}
+
+    /// What the palette searches (overridden by folder and single-file windows).
+    func quickOpenContext() async -> QuickOpenContext { quickOpenPlaceholderContext() }
+
+    /// Opens a palette result.
+    func openQuicklyItem(_ item: QuickOpenItem, mode: QuickOpenMode) {
+        activeDocument?.go(to: item)
+    }
+
+    /// "Show all in Search" (folder windows).
+    func showAllInSearch(_ text: String) {}
+
     // MARK: Routing document commands
 
     override func supplementalTarget(forAction action: Selector, sender: Any?) -> Any? {
@@ -163,6 +211,7 @@ class HostWindowController: NSWindowController, NSWindowDelegate {
 
     @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(showLinkReport(_:)) { return activeDocument?.markdownDocument?.fileURL != nil || self is FolderWindowController }
+        if item.action == #selector(showOpenQuickly(_:)) { return activeDocument?.markdownDocument?.fileURL != nil || self is FolderWindowController }
         if item.action == #selector(toggleTableOfContents(_:)) {
             item.title = sidebarItem.isCollapsed ? String(localized: "Show Sidebar") : String(localized: "Hide Sidebar")
         }

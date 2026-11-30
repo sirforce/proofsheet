@@ -450,9 +450,14 @@ final class FolderWindowController: HostWindowController {
 
     /// ⌥↩ on a result: the file in its own window (here, if this window already has it open).
     private func showMatchInNewWindow(path: String, match: FolderMatch) {
+        openInNewWindow(path: path) { viewer in viewer.reveal(line: match.line, range: match.sourceRange) }
+    }
+
+    private func openInNewWindow(path: String, then: @escaping @MainActor (DocumentViewController) -> Void) {
         let url = rootURL.appending(path: path).standardizedFileURL
         if viewers.contains(where: { $0.markdownDocument?.fileURL?.standardizedFileURL == url }) {
-            showMatch(path: path, match: match)
+            // One place to edit a file at a time: it's already here.
+            showFile(url) { then($0) }
             return
         }
         NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { document, _, error in
@@ -460,9 +465,49 @@ final class FolderWindowController: HostWindowController {
             guard let viewer = (document as? MarkdownDocument)?.viewController else { return }
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(300))
-                viewer.reveal(line: match.line, range: match.sourceRange)
+                then(viewer)
             }
         }
+    }
+
+    // MARK: Open Quickly (spec §20.4)
+
+    override func quickOpenContext() async -> QuickOpenContext {
+        let documents = await currentDocuments()
+        let current = activeDocument?.markdownDocument?.fileURL.flatMap { relativePath(of: $0) }
+        let byID = Dictionary(viewers.map { (ObjectIdentifier($0), $0) }, uniquingKeysWith: { first, _ in first })
+        var recent = recentViewers.reversed().compactMap { byID[$0]?.markdownDocument?.fileURL.flatMap { relativePath(of: $0) } }
+        for url in NSDocumentController.shared.recentDocumentURLs {
+            if let path = relativePath(of: url), !recent.contains(path) { recent.append(path) }
+        }
+        let open = Set(viewers.compactMap { $0.markdownDocument?.fileURL.flatMap { relativePath(of: $0) } })
+        return QuickOpenContext(root: rootURL, documents: documents, currentPath: current, openPaths: open, recent: recent, canShowAllInSearch: true)
+    }
+
+    override func quickOpenPlaceholderContext() -> QuickOpenContext {
+        var context = super.quickOpenPlaceholderContext()
+        context.root = rootURL
+        return context
+    }
+
+    override func openQuicklyItem(_ item: QuickOpenItem, mode: QuickOpenMode) {
+        let url = rootURL.appending(path: item.path)
+        switch mode {
+        case .here:
+            showFile(url) { viewer in viewer.go(to: item) }
+        case .newWindow:
+            openInNewWindow(path: item.path) { viewer in viewer.go(to: item) }
+        case .reveal:
+            if sidebarItem.isCollapsed { sidebarItem.animator().isCollapsed = false }
+            if filesPane.isSearching { filesPane.hideSearch() }
+            filesPane.files.select(item.path)
+            filesPane.files.focus()
+        }
+    }
+
+    override func showAllInSearch(_ text: String) {
+        showFindInFolder(nil)
+        filesPane.search.search(for: text)
     }
 
     private func showMatch(path: String, match: FolderMatch) {

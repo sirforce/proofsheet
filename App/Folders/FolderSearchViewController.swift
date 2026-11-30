@@ -227,6 +227,14 @@ final class FolderSearchViewController: NSViewController, NSOutlineViewDataSourc
         view.window?.makeFirstResponder(searchField)
     }
 
+    /// Open Quickly's "Show all in Search": searches for this text.
+    func search(for text: String) {
+        loadViewIfNeeded()
+        searchField.stringValue = text
+        request.query.text = text
+        publish()
+    }
+
     // MARK: Changing the request
 
     private func publish(debounced: Bool = false) {

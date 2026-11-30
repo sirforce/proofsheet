@@ -2,6 +2,16 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-30 · Phase 9b: Open Quickly
+
+- **Matching** is a dynamic-programming fuzzy match (letters in order) over UTF-16 units: bonuses at the start, after `/`, after `- _ . space ( [ :`, and at camelCase humps; runs score higher than gaps. File results add a bonus when every letter falls in the file name, plus recency; heading results get a boost in the current file. Text is case- and diacritic-insensitive substrings, one result per line. Ties sort by path in byte order (deterministic and cheap; `localizedStandardCompare` in the sort cost more than the matching).
+- **Headings come from the folder index**: `SearchDocument` now records each heading's level, text, line and anchor while it builds the rendered text (anchors use the renderer's slug and numbering). No second parse.
+- **Performance, measured** (2,000 files, 6,000 headings, worst of six keystrokes): about 3 ms optimized, against the 50 ms budget. Unoptimized Debug builds take 90–140 ms, so the unit test allows 500 ms under `DEBUG` and 50 ms otherwise. Preview DMGs are Release builds. The search runs off the main thread, so typing never waits on it.
+- **⌥↩ in a text field is `insertNewlineIgnoringFieldEditor:`**, not `insertNewline:` with Option. The palette handles both. ⌘↩ is caught in the panel's `performKeyEquivalent` before menus see it.
+- **Single-file windows ask for folder access before the palette appears.** A sheet on the window would take key focus and close the palette. The question is asked once per window; declining limits the palette to This File. A bookmark is kept (`FolderBookmarks`, ancestors included). In a single-file window, another file's result opens in that file's own window.
+- **Each opening starts at the All chip** and keeps the last query, selected (as in Xcode). In testing, a chip left on Text made a later file search land on a text result.
+- **Recent places** before typing are, for now, the files this window showed most recently plus File ▸ Open Recent entries inside the folder. Back/forward history (20.5) adds positions within files.
+
 ## 2026-11-30 · Phase 9b: cursor marker, find bar, Search pane
 
 - **The cursor marker is an overlay**, not a class on the block: `#ps-cursor-marker` is placed over the innermost block (list item, table row, paragraph in a quote, …) whose source line is at or before the cursor, using a per-block detail map (`blockDetails`: tag, ordinal, line) next to `blockLines`. Re-rendering never mutates the document's own elements, and print hides it.

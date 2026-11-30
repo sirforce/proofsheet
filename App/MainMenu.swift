@@ -202,6 +202,10 @@ enum MainMenu {
 
         }
 
+        // Go (spec §20.4, §20.5)
+        let go = submenu(String(localized: "Go"), in: main)
+        go.addItem(item(String(localized: "Open Quickly…"), #selector(HostWindowController.showOpenQuickly(_:)), "o", [.command, .shift]))
+
         // Window
         let window = submenu(String(localized: "Window"), in: main)
         window.addItem(withTitle: String(localized: "Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
