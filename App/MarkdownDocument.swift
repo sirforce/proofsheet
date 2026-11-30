@@ -133,6 +133,13 @@ final class MarkdownDocument: NSDocument {
 
     /// Called when the file changed on disk while there are unsaved edits (spec §18.5).
     var onExternalChangeWithUnsavedEdits: ((Data) -> Void)?
+    /// Set while the user hasn't chosen a version yet; autosave waits until they do.
+    var hasUnresolvedExternalChange = false
+
+    override func autosave(withImplicitCancellability autosavingIsImplicitlyCancellable: Bool, completionHandler: @escaping @Sendable ((any Error)?) -> Void) {
+        if hasUnresolvedExternalChange { completionHandler(nil); return }
+        super.autosave(withImplicitCancellability: autosavingIsImplicitlyCancellable, completionHandler: completionHandler)
+    }
 
     private func reloadFromDisk() {
         guard let url = fileURL, let newData = try? Data(contentsOf: url), newData != data else { return }
@@ -147,6 +154,7 @@ final class MarkdownDocument: NSDocument {
 
     /// Takes the version on disk as the document's content (reload, or "Use Other Version").
     func adoptDiskVersion(_ newData: Data) {
+        hasUnresolvedExternalChange = false
         data = newData
         sourceText = TextDecoding.decode(newData)
         if let url = fileURL {
@@ -158,6 +166,7 @@ final class MarkdownDocument: NSDocument {
 
     /// "Keep My Version": the next save may replace the file changed on disk.
     func keepMyVersion(over diskData: Data) {
+        hasUnresolvedExternalChange = false
         data = diskData
         if let url = fileURL {
             fileModificationDate = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate

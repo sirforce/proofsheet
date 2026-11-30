@@ -40,6 +40,7 @@ enum MainMenu {
         file.addItem(withTitle: String(localized: "Move To…"), action: #selector(NSDocument.move(_:)), keyEquivalent: "")
         let revert = NSMenu(title: String(localized: "Revert To"))
         revert.addItem(withTitle: String(localized: "Last Saved Version"), action: #selector(NSDocument.revertToSaved(_:)), keyEquivalent: "")
+        revert.addItem(withTitle: String(localized: "Original Version (Before Editing)…"), action: #selector(DocumentWindowController.revertToOriginalVersion(_:)), keyEquivalent: "")
         revert.addItem(withTitle: String(localized: "Browse All Versions…"), action: #selector(NSDocument.browseVersions(_:)), keyEquivalent: "")
         file.addItem(withTitle: String(localized: "Revert To"), action: nil, keyEquivalent: "").submenu = revert
         file.addItem(.separator())
@@ -133,6 +134,12 @@ enum MainMenu {
         view.addItem(item(String(localized: "Show Invisibles"), #selector(DocumentWindowController.toggleInvisibles(_:)), "i", [.command, .option]))
         view.addItem(.separator())
         view.addItem(item(String(localized: "Enter Full Screen"), #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]))
+
+        if AppDelegate.isUITesting {
+            // UI tests only: stand in for another app changing the open file.
+            view.addItem(.separator())
+            view.addItem(item("Simulate External Change", #selector(DocumentWindowController.simulateExternalChange(_:)), "x", [.command, .option, .control]))
+        }
 
         // Window
         let window = submenu(String(localized: "Window"), in: main)

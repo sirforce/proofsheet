@@ -14,6 +14,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     private var editorItem: NSSplitViewItem?
     private var previewTask: Task<Void, Never>?
     private var infoPanel: DocumentInfoPanelController?
+    private var changeBar: ExternalChangeBar?
+    private var pendingDiskData: Data?
+    private var compareWindow: CompareWindowController?
     private var infoTask: Task<Void, Never>?
     private var sharedDefaultsObservation: NSKeyValueObservation?
     var toolbarController: ToolbarController?
@@ -492,23 +495,97 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         updateInfoPanel()
     }
 
-    /// The file changed on disk while there are unsaved edits: never merge, let the user choose.
+    /// The file changed on disk while there are unsaved edits: never merge; a non-modal bar
+    /// lets the user keep their version, use the other one, or compare them (spec §18.5).
     private func externalChangeWithUnsavedEdits(_ diskData: Data) {
         guard let window, let document = markdownDocument else { return }
-        let alert = NSAlert()
-        alert.messageText = String(localized: "This file was changed by another app.")
-        alert.informativeText = String(localized: "You have unsaved changes. Keep your version, or use the version on disk?")
-        alert.addButton(withTitle: String(localized: "Keep My Version"))
-        alert.addButton(withTitle: String(localized: "Use Other Version"))
-        alert.beginSheetModal(for: window) { [weak self] response in
-            if response == .alertFirstButtonReturn {
-                document.keepMyVersion(over: diskData)
-            } else {
-                document.adoptDiskVersion(diskData)
-                if let text = document.sourceText { self?.editor.replaceTextKeepingPosition(text) }
-                document.updateChangeCount(.changeCleared)
-                self?.render(preservingScroll: true)
+        pendingDiskData = diskData
+        document.hasUnresolvedExternalChange = true
+        if changeBar == nil {
+            let bar = ExternalChangeBar()
+            bar.onKeepMine = { [weak self] in self?.keepMyVersion() }
+            bar.onUseOther = { [weak self] in self?.useOtherVersion() }
+            bar.onCompare = { [weak self] in self?.compareVersions() }
+            window.addTitlebarAccessoryViewController(bar)
+            changeBar = bar
+        }
+        compareWindow?.close()
+    }
+
+    private func resolveExternalChange() {
+        if let changeBar, let index = window?.titlebarAccessoryViewControllers.firstIndex(of: changeBar) {
+            window?.removeTitlebarAccessoryViewController(at: index)
+        }
+        changeBar = nil
+        pendingDiskData = nil
+        markdownDocument?.hasUnresolvedExternalChange = false
+    }
+
+    /// Keep My Version: the next save replaces the file on disk with the window's text.
+    private func keepMyVersion() {
+        guard let document = markdownDocument, let disk = pendingDiskData else { return }
+        document.keepMyVersion(over: disk)
+        resolveExternalChange()
+        updateInfoPanel()
+    }
+
+    /// Use Other Version: the window takes the version on disk; unsaved edits are discarded.
+    private func useOtherVersion() {
+        guard let document = markdownDocument, let disk = pendingDiskData else { return }
+        resolveExternalChange()
+        document.adoptDiskVersion(disk)
+        if let text = document.sourceText { editor.replaceTextKeepingPosition(text) }
+        document.updateChangeCount(.changeCleared)
+        render(preservingScroll: true)
+        updateInfoPanel()
+    }
+
+    private func compareVersions() {
+        guard let document = markdownDocument, let disk = pendingDiskData else { return }
+        let theirs = (try? EditableText.open(disk).get().text) ?? TextDecoding.decode(disk) ?? ""
+        let compare = CompareWindowController(fileName: document.displayName ?? "", mine: editor.text, theirs: theirs)
+        compare.onKeepMine = { [weak self] in self?.keepMyVersion() }
+        compare.onUseOther = { [weak self] in self?.useOtherVersion() }
+        compareWindow = compare
+        compare.showWindow(nil)
+    }
+
+    /// UI-testing only: another writer replaces the file through its own file coordinator,
+    /// exactly how other apps' coordinated saves reach the document. (The sandboxed UI test
+    /// runner can't write files the app has open.)
+    @objc func simulateExternalChange(_ sender: Any?) {
+        guard AppDelegate.isUITesting, let url = markdownDocument?.fileURL else { return }
+        let content = Data("# Notes\n\nChanged elsewhere\n".utf8)
+        DispatchQueue.global().async {
+            var error: NSError?
+            NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: .forReplacing, error: &error) { url in
+                try? content.write(to: url)
             }
+        }
+    }
+
+    // MARK: Revert to Original Version (spec §18.5)
+
+    /// The backup taken before the first save of an editing session (kept 7 days).
+    private var originalBackup: URL? {
+        guard let url = markdownDocument?.fileURL else { return nil }
+        return MarkdownDocument.backups.backup(for: url)
+    }
+
+    @objc func revertToOriginalVersion(_ sender: Any?) {
+        guard let window, let backup = originalBackup, let bytes = try? Data(contentsOf: backup) else { NSSound.beep(); return }
+        guard case .success(let original) = EditableText.open(bytes) else { NSSound.beep(); return }
+        let date = (try? backup.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date()
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Revert to the version from before you started editing?")
+        alert.informativeText = String(localized: "The text is replaced with the file as it was on \(date.formatted(date: .abbreviated, time: .shortened)). You can undo this.")
+        alert.addButton(withTitle: String(localized: "Revert"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn, let self else { return }
+            let textView = self.editor.textView
+            textView.replace(NSRange(location: 0, length: (textView.string as NSString).length), with: original.text,
+                             select: NSRange(location: 0, length: 0), actionName: String(localized: "Revert to Original Version"))
         }
     }
 
@@ -522,6 +599,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
             return isEditing
         case #selector(showDocumentInfo(_:)):
             return markdownDocument != nil
+        case #selector(revertToOriginalVersion(_:)):
+            return isEditing && markdownDocument?.isEditing == true && originalBackup != nil
         case #selector(zoomIn(_:)): return content.zoom < 3.999
         case #selector(zoomOut(_:)): return content.zoom > 0.501
         case #selector(actualSize(_:)): return abs(content.zoom - 1) > 0.001
@@ -570,6 +649,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        compareWindow?.close()
         infoPanel?.close()
         content.tearDown()
         NotificationCenter.default.removeObserver(self)

@@ -97,22 +97,42 @@ public enum SafeSave {
     // MARK: Backups (spec §18.5)
 
     /// "Backup before first save": the first save of an editing session keeps the original
-    /// bytes in the app's container for 7 days, so File ▸ Revert to Original Version can restore them.
+    /// bytes in the app's container for 7 days, so File ▸ Revert to Original Version can restore
+    /// them, also after the app was quit (an index maps each file's path to its latest backup).
     public final class Backups: @unchecked Sendable {
         public let directory: URL
         public let retention: TimeInterval
         private let lock = NSLock()
+        /// Backups made in this session (one per file).
         private var stored: [URL: URL] = [:]
+        private var indexURL: URL { directory.appending(path: "index.plist") }
 
         public init(directory: URL, retention: TimeInterval = 7 * 24 * 3600) {
             self.directory = directory
             self.retention = retention
         }
 
-        /// The backup made for `url` in this session, if any.
+        /// The latest backup for `url` (this session's, or one from an earlier session that is
+        /// still within the retention period), if any.
         public func backup(for url: URL) -> URL? {
             lock.lock(); defer { lock.unlock() }
-            return stored[url.resolvingSymlinksInPath()]
+            let target = url.resolvingSymlinksInPath()
+            if let file = stored[target] { return file }
+            guard let entry = readIndex()[target.path], let name = entry["file"] as? String,
+                  let date = entry["date"] as? Date, Date().timeIntervalSince(date) <= retention else { return nil }
+            let file = directory.appending(path: name)
+            return FileManager.default.fileExists(atPath: file.path) ? file : nil
+        }
+
+        private func readIndex() -> [String: [String: Any]] {
+            guard let data = try? Data(contentsOf: indexURL),
+                  let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: [String: Any]] else { return [:] }
+            return plist
+        }
+
+        private func writeIndex(_ index: [String: [String: Any]]) {
+            guard let data = try? PropertyListSerialization.data(fromPropertyList: index, format: .binary, options: 0) else { return }
+            try? data.write(to: indexURL, options: .atomic)
         }
 
         func storeIfNeeded(_ original: Data, for target: URL) throws {
@@ -124,15 +144,24 @@ public enum SafeSave {
             let file = directory.appending(path: name)
             try original.write(to: file, options: .atomic)
             stored[target] = file
+            var index = readIndex()
+            index[target.path] = ["file": name, "date": Date()]
+            writeIndex(index)
         }
 
         /// Removes backups older than the retention period.
         public func prune(now: Date = Date()) {
             guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
-            for file in files {
+            for file in files where file.lastPathComponent != "index.plist" {
                 let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? now
                 if now.timeIntervalSince(modified) > retention { try? FileManager.default.removeItem(at: file) }
             }
+            lock.lock(); defer { lock.unlock() }
+            let index = readIndex().filter { _, entry in
+                guard let name = entry["file"] as? String else { return false }
+                return FileManager.default.fileExists(atPath: directory.appending(path: name).path)
+            }
+            writeIndex(index)
         }
     }
 }

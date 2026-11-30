@@ -2,6 +2,17 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-29 · Phase 7: changed by another app, Compare, Revert to Original Version
+
+- **Non-modal change bar:** when the file changes on disk while there are unsaved edits, a titlebar accessory bar appears under the toolbar (the native place for window notices) instead of a sheet. It reads "This file was changed by another app." and offers Compare…, Use Other Version and Keep My Version. Nothing is merged.
+  - **While unresolved:** autosave pauses (`hasUnresolvedExternalChange`), and an explicit Save still refuses to overwrite the changed file (`SafeSave` expected-original check).
+  - **Keep My Version:** takes the disk version as the new baseline, so the next save replaces it.
+  - **Use Other Version:** loads the disk version and discards the unsaved edits.
+- **Compare…:** a side-by-side table, your unsaved version against the version on disk, one row per line. Changed, added and removed lines are highlighted, with filler rows keeping both sides aligned, and the view starts at the first difference. The window has the same two buttons.
+  - **Diff:** `LineDiff` (Myers' algorithm after trimming the common prefix and suffix) compares lines including their endings, so ending-only changes show. Past 1,000 differing lines it falls back to a full replacement, to bound memory.
+- **File ▸ Revert To ▸ Original Version (Before Editing)…:** restores the bytes backed up before the first save of an editing session, as one undoable edit, after a confirmation that shows the backup's date. `SafeSave.Backups` now keeps an index (path → latest backup), so this works after a relaunch for 7 days.
+- **Testing:** Xcode sandboxes the UI test runner (it can read anything but write only its own container, and the app can't reach that container). The tests therefore edit a copy in the app's container, and a UI-testing-only command (⌃⌥⌘X) rewrites the file through a separate `NSFileCoordinator`, the way other apps' coordinated saves arrive. Uncoordinated writers (git, many editors) reach the same `presentedItemDidChange` path through file-system events; that path needs a manual check.
+
 ## 2026-11-29 · Owner decision: read external and network drives (feedback)
 
 Feedback from a trusted tester: "needs to add external drives". On a simulated external volume (a mounted disk image), relative images next to a Markdown file showed placeholders in thumbnails, and likewise in Quick Look and the viewer, because the read-only exception covered only the home folder.

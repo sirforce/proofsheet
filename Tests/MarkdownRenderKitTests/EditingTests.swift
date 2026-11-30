@@ -275,9 +275,14 @@ import Testing
         try SafeSave.write(Data("two\n".utf8), to: file, backup: backups)
         let backup = try #require(backups.backup(for: file))
         #expect(try Data(contentsOf: backup) == Data("original\n".utf8), "keeps the bytes from before the first save")
-        #expect(try FileManager.default.contentsOfDirectory(atPath: backups.directory.path).count == 1)
+        let backupFiles = { try FileManager.default.contentsOfDirectory(atPath: backups.directory.path).filter { $0 != "index.plist" } }
+        #expect(try backupFiles().count == 1)
+        // A later session (new Backups object) still finds it through the index.
+        let later = SafeSave.Backups(directory: backups.directory)
+        #expect(later.backup(for: file) == backup)
         backups.prune(now: Date().addingTimeInterval(8 * 24 * 3600))
-        #expect(try FileManager.default.contentsOfDirectory(atPath: backups.directory.path).isEmpty)
+        #expect(try backupFiles().isEmpty)
+        #expect(later.backup(for: file) == nil)
     }
 
     // MARK: Line endings and document info
