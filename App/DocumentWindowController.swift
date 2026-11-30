@@ -19,6 +19,11 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     private var previewTask: Task<Void, Never>?
     private var infoPanel: DocumentInfoPanelController?
     private var changeBar: ExternalChangeBar?
+    /// "Updated with changes made by another app" (Edit mode), with the text it replaced.
+    private var reloadBar: ExternalChangeBar?
+    private var textBeforeReload: String?
+    /// Set while this window itself loads the disk version (Use Other Version).
+    private var adoptingDiskVersion = false
     private var pendingDiskData: Data?
     private var compareWindow: CompareWindowController?
     private var infoTask: Task<Void, Never>?
@@ -95,6 +100,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
             self.editor.scrollToLine(line)
         }
         editor.onTextChange = { [weak self] in
+            self?.typingDismissesReloadNotice()
             self?.schedulePreview()
             self?.scheduleInfoUpdate()
         }
@@ -442,6 +448,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         let finish = { [weak self] in
             guard let self else { return }
             splitViewController.removeSplitViewItem(item)
+            hideReloadNotice()
             editorItem = nil
             contentItem.isCollapsed = false
             document.editorText = nil
@@ -532,10 +539,21 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         infoPanel.model.info = DocumentInfoSnapshot.make(for: document)
     }
 
-    /// The file changed on disk and there were no unsaved edits.
+    /// The file changed on disk and there were no unsaved edits. Reading: reload silently.
+    /// Editing: take the new version as an undoable edit and say so, so text typed since the
+    /// last save that the other app didn't have is one ⌘Z away (not silently gone).
     private func documentReloaded() {
         if isEditing, let document = markdownDocument, document.isEditing, let text = document.sourceText {
-            editor.replaceTextKeepingPosition(text)
+            let previous = editor.text
+            if adoptingDiskVersion {
+                editor.replaceTextKeepingPosition(text)
+            } else if Array(previous.utf16) != Array(text.utf16) {
+                reloadingUndoably = true
+                editor.replaceTextUndoably(text, actionName: String(localized: "Changes from Another App"))
+                reloadingUndoably = false
+                document.updateChangeCount(.changeCleared) // matches the file on disk
+                showReloadNotice(previous: previous)
+            }
         }
         render(preservingScroll: true)
         updateInfoPanel()
@@ -548,7 +566,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         pendingDiskData = diskData
         document.hasUnresolvedExternalChange = true
         if changeBar == nil {
-            let bar = ExternalChangeBar()
+            let bar = ExternalChangeBar(style: .conflict)
             bar.onKeepMine = { [weak self] in self?.keepMyVersion() }
             bar.onUseOther = { [weak self] in self?.useOtherVersion() }
             bar.onCompare = { [weak self] in self?.compareVersions() }
@@ -556,6 +574,54 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
             changeBar = bar
         }
         compareWindow?.close()
+    }
+
+    private var reloadingUndoably = false
+
+    private func showReloadNotice(previous: String) {
+        guard let window else { return }
+        textBeforeReload = previous
+        if reloadBar == nil {
+            let bar = ExternalChangeBar(style: .reloaded)
+            bar.onUndo = { [weak self] in self?.undoReload() }
+            bar.onDismiss = { [weak self] in self?.hideReloadNotice() }
+            bar.onCompare = { [weak self] in self?.compareWithTextBeforeReload() }
+            window.addTitlebarAccessoryViewController(bar)
+            reloadBar = bar
+        }
+    }
+
+    private func hideReloadNotice() {
+        if let reloadBar, let index = window?.titlebarAccessoryViewControllers.firstIndex(of: reloadBar) {
+            window?.removeTitlebarAccessoryViewController(at: index)
+        }
+        reloadBar = nil
+        textBeforeReload = nil
+    }
+
+    /// Typing means the user has moved on; the notice goes away.
+    private func typingDismissesReloadNotice() {
+        if reloadBar != nil, !reloadingUndoably { hideReloadNotice() }
+    }
+
+    /// Brings back the text the editor had before the reload (an undoable edit itself).
+    private func undoReload() {
+        guard let previous = textBeforeReload else { hideReloadNotice(); return }
+        hideReloadNotice()
+        guard Array(editor.text.utf16) != Array(previous.utf16) else { return }
+        let textView = editor.textView
+        textView.replace(NSRange(location: 0, length: (textView.string as NSString).length), with: previous,
+                         select: NSRange(location: min(textView.selectedRange().location, (previous as NSString).length), length: 0),
+                         actionName: String(localized: "Undo Changes from Another App"))
+    }
+
+    private func compareWithTextBeforeReload() {
+        guard let document = markdownDocument, let previous = textBeforeReload else { return }
+        let compare = CompareWindowController(fileName: document.displayName ?? "", mine: previous, theirs: editor.text)
+        compare.onKeepMine = { [weak self] in self?.undoReload() }
+        compare.onUseOther = { [weak self] in self?.hideReloadNotice() }
+        compareWindow = compare
+        compare.showWindow(nil)
     }
 
     private func resolveExternalChange() {
@@ -579,7 +645,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     private func useOtherVersion() {
         guard let document = markdownDocument, let disk = pendingDiskData else { return }
         resolveExternalChange()
+        adoptingDiskVersion = true
         document.adoptDiskVersion(disk)
+        adoptingDiskVersion = false
         if let text = document.sourceText { editor.replaceTextKeepingPosition(text) }
         document.updateChangeCount(.changeCleared)
         render(preservingScroll: true)

@@ -353,6 +353,20 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
 
     var text: String { textView.string }
 
+    /// Replaces the whole text with the version from disk as one undoable edit, keeping the
+    /// cursor and scroll position (so ⌘Z brings back what was there).
+    func replaceTextUndoably(_ text: String, actionName: String) {
+        let caret = textView.selectedRange().location
+        let visible = textView.enclosingScrollView?.contentView.bounds.origin ?? .zero
+        let length = (text as NSString).length
+        textView.replace(NSRange(location: 0, length: (textView.string as NSString).length), with: text,
+                         select: NSRange(location: min(caret, length), length: 0), actionName: actionName)
+        textView.lineEnding = EditableText.dominantLineEnding(in: text)
+        textView.indentation = EditorAssist.indentation(of: text)
+        ignoreScrollUntil = Date().addingTimeInterval(0.3)
+        textView.enclosingScrollView?.contentView.scroll(to: visible)
+    }
+
     func textDidChange(_ notification: Notification) {
         lineStarts = nil
         highlighter.textDidChange()

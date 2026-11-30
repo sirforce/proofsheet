@@ -2,6 +2,17 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-29 · Owner decision: reloads in Edit mode are announced and undoable
+
+The owner, testing with VS Code, found that a change made by another app replaced the editor's text without any message when there were no unsaved edits. That is spec §18.5 ("reload silently"), but with autosave it can silently drop text typed since the last save that the other app didn't have.
+
+In Edit mode only, the reload is now an undoable edit; the document still counts as unchanged, since it matches the file on disk. A bar reads "Updated with changes made by another app." with **Compare…**, **Undo** and **OK**:
+- **Undo** puts the previous text back as an edit, which the next save writes.
+- **Compare…** shows the previous text against the new version.
+- **Dismissing:** OK, typing, or leaving Edit mode removes the bar.
+
+Reading mode keeps the silent live reload. This deviates from the spec's wording in favor of its intent (no silent loss). Tested by `ExternalChangeUITests.testReloadWithoutUnsavedEditsIsAnnouncedAndUndoable`.
+
 ## 2026-11-29 · Phase 7: linked scrolling and hiding panes
 
 - **Linked scrolling** (spec §18.4: "scroll positions linked through cmark-gfm data-sourcepos"):

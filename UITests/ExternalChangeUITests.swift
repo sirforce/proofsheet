@@ -97,6 +97,27 @@ final class ExternalChangeUITests: XCTestCase {
         XCTAssertFalse(window.buttons["KeepMyVersion"].exists, "choosing in Compare resolves the change")
     }
 
+    /// No unsaved edits: the editor takes the other version, says so, and Undo brings back the
+    /// text it had (which the next save writes).
+    @MainActor
+    func testReloadWithoutUnsavedEditsIsAnnouncedAndUndoable() throws {
+        let (window, editor) = openAndEdit()
+        editor.typeKey(.downArrow, modifierFlags: .command)
+        editor.typeText("Mine")
+        let mine = "# Notes\n\nFirst line\nMine"
+        XCTAssertEqual(savedBytes { app.typeKey("s", modifierFlags: .command) }, Data(mine.utf8))
+        app.typeKey("x", modifierFlags: [.command, .option, .control]) // another app saves the file
+        XCTAssertTrue(window.buttons["UndoReload"].waitForExistence(timeout: 8), "notice appears")
+        XCTAssertEqual(editor.value as? String, "# Notes\n\nChanged elsewhere\n")
+        window.buttons["UndoReload"].click()
+        XCTAssertFalse(window.buttons["UndoReload"].waitForExistence(timeout: 1), "notice goes away")
+        XCTAssertEqual(editor.value as? String, mine)
+        // One more character, so this save differs from the earlier one (the hook reports changes).
+        editor.typeKey(.downArrow, modifierFlags: .command)
+        editor.typeText("!")
+        XCTAssertEqual(savedBytes { app.typeKey("s", modifierFlags: .command) }, Data((mine + "!").utf8), "saving keeps my version")
+    }
+
     @MainActor
     func testRevertToOriginalVersionRestoresTheBytesFromBeforeEditing() throws {
         let (window, editor) = openAndEdit()

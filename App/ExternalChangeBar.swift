@@ -5,16 +5,37 @@ import AppKit
 /// user keeps their version, takes the other one, or compares them first.
 @MainActor
 final class ExternalChangeBar: NSTitlebarAccessoryViewController {
+    enum Style {
+        /// Unsaved edits and a change on disk: the user chooses (spec §18.5).
+        case conflict
+        /// No unsaved edits: the editor took the other version; this says so and offers Undo.
+        case reloaded
+    }
+
+    let style: Style
     var onKeepMine: (() -> Void)?
     var onUseOther: (() -> Void)?
     var onCompare: (() -> Void)?
+    var onUndo: (() -> Void)?
+    var onDismiss: (() -> Void)?
+
+    init(style: Style) {
+        self.style = style
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     override func loadView() {
-        let icon = NSImageView(image: NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil) ?? NSImage())
-        icon.contentTintColor = .systemOrange
-        let label = NSTextField(labelWithString: String(localized: "This file was changed by another app."))
+        let conflict = style == .conflict
+        let icon = NSImageView(image: NSImage(systemSymbolName: conflict ? "exclamationmark.triangle.fill" : "arrow.triangle.2.circlepath",
+                                              accessibilityDescription: nil) ?? NSImage())
+        icon.contentTintColor = conflict ? .systemOrange : .secondaryLabelColor
+        let label = NSTextField(labelWithString: conflict ? String(localized: "This file was changed by another app.")
+                                                          : String(localized: "Updated with changes made by another app."))
         label.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
-        let detail = NSTextField(labelWithString: String(localized: "You have unsaved changes. Nothing is merged automatically."))
+        let detail = NSTextField(labelWithString: conflict ? String(localized: "You have unsaved changes. Nothing is merged automatically.")
+                                                           : String(localized: "Undo brings back the text you had."))
         detail.textColor = .secondaryLabelColor
         detail.lineBreakMode = .byTruncatingTail
         detail.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -26,10 +47,15 @@ final class ExternalChangeBar: NSTitlebarAccessoryViewController {
             return button
         }
         let compare = button(String(localized: "Compare…"), #selector(compare(_:)), "CompareVersions")
-        let other = button(String(localized: "Use Other Version"), #selector(useOther(_:)), "UseOtherVersion")
-        let mine = button(String(localized: "Keep My Version"), #selector(keepMine(_:)), "KeepMyVersion")
-        mine.keyEquivalent = ""
-        let stack = NSStackView(views: [icon, label, detail, NSView(), compare, other, mine])
+        let buttons: [NSView]
+        if conflict {
+            buttons = [compare, button(String(localized: "Use Other Version"), #selector(useOther(_:)), "UseOtherVersion"),
+                       button(String(localized: "Keep My Version"), #selector(keepMine(_:)), "KeepMyVersion")]
+        } else {
+            buttons = [compare, button(String(localized: "Undo"), #selector(undo(_:)), "UndoReload"),
+                       button(String(localized: "OK"), #selector(dismissNotice(_:)), "DismissReloadNotice")]
+        }
+        let stack = NSStackView(views: [icon, label, detail, NSView()] + buttons)
         stack.orientation = .horizontal
         stack.spacing = 8
         stack.edgeInsets = NSEdgeInsets(top: 6, left: 12, bottom: 6, right: 12)
@@ -45,7 +71,7 @@ final class ExternalChangeBar: NSTitlebarAccessoryViewController {
             stack.leadingAnchor.constraint(equalTo: background.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: background.trailingAnchor),
         ])
-        background.setAccessibilityIdentifier("ExternalChangeBar")
+        background.setAccessibilityIdentifier(conflict ? "ExternalChangeBar" : "ReloadNoticeBar")
         background.setAccessibilityElement(true)
         background.setAccessibilityRole(.group)
         background.setAccessibilityLabel(label.stringValue)
@@ -56,4 +82,6 @@ final class ExternalChangeBar: NSTitlebarAccessoryViewController {
     @objc private func keepMine(_ sender: Any?) { onKeepMine?() }
     @objc private func useOther(_ sender: Any?) { onUseOther?() }
     @objc private func compare(_ sender: Any?) { onCompare?() }
+    @objc private func undo(_ sender: Any?) { onUndo?() }
+    @objc private func dismissNotice(_ sender: Any?) { onDismiss?() }
 }
