@@ -844,8 +844,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
 }
 
 enum DocumentTypes {
-    static let markdownExtensions: Set<String> = ["md", "markdown", "mdown", "mkd", "mkdn", "mdwn", "mdtext", "mdtxt"]
-    static func isMarkdown(_ url: URL) -> Bool { markdownExtensions.contains(url.pathExtension.lowercased()) }
+    static func isMarkdown(_ url: URL) -> Bool { MarkdownFiles.isMarkdown(url) }
 }
 
 
