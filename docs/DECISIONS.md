@@ -2,6 +2,17 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-29 · Phase 7: Paste as Markdown and regex Find and Replace
+
+- **Edit ▸ Paste as Markdown (⌃⌘V):**
+  - **HTML** (what browsers copy) has its head, styles, scripts and comments removed, then is parsed and cleaned by the renderer's own GitHub sanitizer (spec §18.6) and converted. Headings, emphasis, strikethrough, code spans and fenced blocks keep their language; links, images, nested and numbered lists and task boxes are kept; so are quotes, rules and GFM tables with alignment, with Markdown characters in text escaped.
+  - **What the sanitizer would otherwise drop:** `class` (the code language) and `<input>` (task boxes). Both are preserved before sanitizing.
+  - **RTF without HTML** (TextEdit, Notes) is converted from attributed text: bold, italic, strikethrough, links, monospace and list paragraphs.
+  - **Insertion:** at the cursor only, as one undoable edit, using the file's line ending.
+- **Find and Replace with Regular Expressions… (⌥⇧⌘F):** the standard find bar (⌘F, ⌥⌘F) already offers case and whole-word ("Full Word") options but no regular expressions. A panel adds them: Regular Expression, Match Case and Whole Words, `$1` templates, Previous, Next, Replace and Replace All, plus a live match count and invalid-pattern messages.
+  - **Replace All** applies every edit inside one undo group, so a single ⌘Z restores the original exactly (UI-tested).
+  - **Logic:** `TextSearch` in MarkdownRenderKit (NSRegularExpression, UTF-16 ranges).
+
 ## 2026-11-29 · Owner decision: reloads in Edit mode are announced and undoable
 
 The owner, testing with VS Code, found that a change made by another app replaced the editor's text without any message when there were no unsaved edits. That is spec §18.5 ("reload silently"), but with autosave it can silently drop text typed since the last save that the other app didn't have.

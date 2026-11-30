@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 /// Edit mode in the real app (spec §18.7): what is typed is exactly what is saved.
@@ -38,7 +39,7 @@ final class EditorUITests: XCTestCase {
     /// Saves again and returns the newly saved bytes (waits for a different saved value).
     @MainActor
     func saveAgain() -> Data? {
-        let state = app.windows.firstMatch.descendants(matching: .any)["ViewerState"]
+        let state = app.descendants(matching: .any).matching(identifier: "ViewerState").firstMatch // any window (panels may be in front)
         let previous = (state.value as? String ?? "").split(separator: " ").first { $0.hasPrefix("saved=") }
         app.typeKey("s", modifierFlags: .command)
         let deadline = Date().addingTimeInterval(5)
@@ -54,7 +55,7 @@ final class EditorUITests: XCTestCase {
     @MainActor
     func save() -> Data? {
         app.typeKey("s", modifierFlags: .command)
-        let state = app.windows.firstMatch.descendants(matching: .any)["ViewerState"]
+        let state = app.descendants(matching: .any).matching(identifier: "ViewerState").firstMatch // any window (panels may be in front)
         let deadline = Date().addingTimeInterval(5)
         while Date() < deadline {
             let value = state.value as? String ?? ""
@@ -234,6 +235,46 @@ final class EditorUITests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         }
         return false
+    }
+
+    /// Paste as Markdown: copied web content becomes Markdown at the cursor (replaces the clipboard).
+    @MainActor
+    func testPasteAsMarkdownConvertsCopiedHTML() throws {
+        let (_, editor) = try openForEditing(Data("Start\n".utf8))
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString("<h2>Title</h2><p>Some <b>bold</b> and <a href=\"https://example.com\">a link</a>.</p><ul><li>one</li><li>two</li></ul>", forType: .html)
+        pasteboard.setString("Title Some bold and a link. one two", forType: .string)
+        editor.typeKey(.downArrow, modifierFlags: .command)
+        app.typeKey("v", modifierFlags: [.command, .control]) // Edit ▸ Paste as Markdown
+        XCTAssertEqual(save().map { String(decoding: $0, as: UTF8.self) },
+                       "Start\n## Title\n\nSome **bold** and [a link](https://example.com).\n\n- one\n- two")
+        pasteboard.clearContents()
+    }
+
+    /// Regular-expression Replace All with a $1 template is one undoable edit.
+    @MainActor
+    func testRegexReplaceAllIsOneUndo() throws {
+        let original = "a1 b22 c333\n"
+        _ = try openForEditing(Data(original.utf8))
+        // The panel becomes the first window, so find the editor across all windows.
+        let editor = app.textViews["MarkdownEditor"].firstMatch
+        app.typeKey("f", modifierFlags: [.command, .option, .shift])
+        let panel = app.windows["Find and Replace"]
+        XCTAssertTrue(panel.waitForExistence(timeout: 5))
+        panel.checkBoxes["Regular Expression"].click()
+        let find = panel.textFields["RegexFindField"]
+        find.click()
+        find.typeText("(\\d+)")
+        let replace = panel.textFields["RegexReplaceField"]
+        replace.click()
+        replace.typeText("<$1>")
+        XCTAssertTrue(panel.staticTexts["3 matches"].waitForExistence(timeout: 3))
+        panel.buttons["Replace All"].click()
+        XCTAssertEqual(save().map { String(decoding: $0, as: UTF8.self) }, "a<1> b<22> c<333>\n")
+        editor.click()
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertEqual(saveAgain().map { String(decoding: $0, as: UTF8.self) }, original, "one undo restores everything")
     }
 
     @MainActor

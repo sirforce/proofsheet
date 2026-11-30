@@ -18,6 +18,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     private var previewScrollTask: Task<Void, Never>?
     private var previewTask: Task<Void, Never>?
     private var infoPanel: DocumentInfoPanelController?
+    private var findPanel: FindReplacePanelController?
     private var changeBar: ExternalChangeBar?
     /// "Updated with changes made by another app" (Edit mode), with the text it replaced.
     private var reloadBar: ExternalChangeBar?
@@ -503,6 +504,24 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
+    // MARK: Find and Replace with regular expressions (spec §18.4)
+
+    @objc func showRegexFindReplace(_ sender: Any?) {
+        if findPanel == nil {
+            findPanel = FindReplacePanelController()
+            if let panel = findPanel?.window, let window {
+                panel.setFrameTopLeftPoint(NSPoint(x: window.frame.midX - 260, y: window.frame.maxY - 80))
+            }
+        }
+        findPanel?.model.textView = editor.textView
+        let selection = editor.textView.selectedRange()
+        if selection.length > 0, selection.length < 200 {
+            findPanel?.model.find = (editor.text as NSString).substring(with: selection)
+        }
+        findPanel?.model.refresh()
+        findPanel?.showWindow(sender)
+    }
+
     // MARK: Show Invisibles and Document Info (spec §18.4)
 
     @objc func toggleInvisibles(_ sender: Any?) {
@@ -719,6 +738,8 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
             return isEditing
         case #selector(showDocumentInfo(_:)):
             return markdownDocument != nil
+        case #selector(showRegexFindReplace(_:)):
+            return isEditing
         case #selector(revertToOriginalVersion(_:)):
             return isEditing && markdownDocument?.isEditing == true && originalBackup != nil
         case #selector(zoomIn(_:)): return content.zoom < 3.999
@@ -769,6 +790,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        findPanel?.close()
         compareWindow?.close()
         infoPanel?.close()
         content.tearDown()

@@ -120,6 +120,9 @@ final class EditorTextView: NSTextView {
              #selector(formatLink(_:)), #selector(formatHeading(_:)), #selector(formatBulletedList(_:)), #selector(formatNumberedList(_:)),
              #selector(formatTaskList(_:)), #selector(formatQuote(_:)), #selector(formatCodeBlock(_:)):
             return isEditable
+        case #selector(pasteAsMarkdown(_:)):
+            let types = NSPasteboard.general.types ?? []
+            return isEditable && (types.contains(.html) || types.contains(.rtf) || types.contains(.rtfd) || types.contains(.string))
         case #selector(convertLineEndings(_:)):
             // A check mark when every line ending is this one; a dash when the file is mixed.
             let counts = EditableText.lineEndingCounts(in: string)
@@ -131,6 +134,44 @@ final class EditorTextView: NSTextView {
         default:
             return super.validateMenuItem(item)
         }
+    }
+
+    /// Applies several replacements as one undoable edit (Replace All). Edits are in document
+    /// order; they are applied from last to first so earlier ranges stay valid.
+    func applyAll(_ edits: [TextSearch.Edit], actionName: String) {
+        guard isEditable, !edits.isEmpty, let undoManager else { return }
+        breakUndoCoalescing()
+        undoManager.beginUndoGrouping()
+        for edit in edits.reversed() {
+            guard shouldChangeText(in: edit.range, replacementString: edit.replacement) else { continue }
+            textStorage?.replaceCharacters(in: edit.range, with: edit.replacement)
+            didChangeText()
+        }
+        undoManager.endUndoGrouping()
+        undoManager.setActionName(actionName)
+        setSelectedRange(NSRange(location: edits[0].range.location, length: 0))
+        scrollRangeToVisible(selectedRange())
+    }
+
+    // MARK: Paste as Markdown (spec §18.4): rich text converted locally, inserted at the cursor
+
+    @objc func pasteAsMarkdown(_ sender: Any?) {
+        guard isEditable else { NSSound.beep(); return }
+        let pasteboard = NSPasteboard.general
+        var markdown: String?
+        if let html = pasteboard.string(forType: .html) {
+            markdown = PasteAsMarkdown.markdown(fromHTML: html)
+        } else if let data = pasteboard.data(forType: .rtf) ?? pasteboard.data(forType: .rtfd),
+                  let rich = NSAttributedString(rtf: data, documentAttributes: nil) ?? NSAttributedString(rtfd: data, documentAttributes: nil) {
+            markdown = AttributedMarkdown.markdown(from: rich)
+        } else {
+            markdown = pasteboard.string(forType: .string)
+        }
+        guard var text = markdown, !text.isEmpty else { NSSound.beep(); return }
+        if lineEnding != .lf { text = text.replacingOccurrences(of: "\n", with: lineEnding.rawValue) }
+        let selection = selectedRange()
+        replace(selection, with: text, select: NSRange(location: selection.location + (text as NSString).length, length: 0),
+                actionName: String(localized: "Paste as Markdown"))
     }
 
     // MARK: Paste: plain text only (spec §18.4)
