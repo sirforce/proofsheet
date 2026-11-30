@@ -195,7 +195,9 @@ class HostWindowController: NSWindowController, NSWindowDelegate {
     }()
 
     func windowWillReturnFieldEditor(_ sender: NSWindow, to client: Any?) -> Any? {
-        (client as? NSSearchField)?.identifier?.rawValue == "SearchField" ? searchFieldEditor : nil
+        // The toolbar search field and the find bar's field (spec §20.3).
+        guard let field = client as? NSSearchField else { return nil }
+        return field.identifier?.rawValue == "SearchField" || field.accessibilityIdentifier() == "FindBarField" ? searchFieldEditor : nil
     }
 
     func windowWillClose(_ notification: Notification) {

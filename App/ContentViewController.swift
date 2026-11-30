@@ -64,7 +64,8 @@ final class ContentViewController: NSViewController {
     ///   - sourceMap: each top-level block's source line (linked scrolling, showing a source line).
     ///   - syncLine: Edit mode only: show this source line at the top (follows the editor).
     func show(page html: String, documentURL: URL?, allowRemoteImages: Bool, source: String, preservingScroll: Bool,
-              sourceMap: [Int]? = nil, sourceLineCount: Int = 0, syncLine: Double? = nil) async {
+              sourceMap: [Int]? = nil, sourceDetails: [[RenderedDocument.SourceDetail]] = [], sourceLineCount: Int = 0,
+              syncLine: Double? = nil) async {
         sourceText = source
         let anchor = preservingScroll ? await renderer?.scrollAnchor() : nil
         // Remote image policy is part of the web view configuration; recreate if it changed.
@@ -78,7 +79,7 @@ final class ContentViewController: NSViewController {
         _ = await renderer.waitForContent(timeout: .seconds(5))
         renderer.webView.isHidden = isShowingSource
         if let sourceMap {
-            await renderer.setSourceMap(sourceMap, lineCount: sourceLineCount)
+            await renderer.setSourceMap(sourceMap, lineCount: sourceLineCount, details: sourceDetails)
             if let syncLine { await renderer.scrollToSourceLine(syncLine) } else if let anchor { await renderer.restoreScrollAnchor(anchor) }
         } else if let anchor {
             await renderer.restoreScrollAnchor(anchor)
@@ -218,23 +219,21 @@ final class ContentViewController: NSViewController {
         await renderer?.scrollToHeading(anchor)
     }
 
-    func find(_ query: String, direction: WebRenderer.FindDirection) async {
-        guard let renderer else { return }
+    /// Searches the page; the find bar shows the result (spec §20.3).
+    @discardableResult
+    func find(_ query: String, direction: WebRenderer.FindDirection, options: WebRenderer.FindOptions = .init()) async -> WebRenderer.FindResult {
+        guard let renderer else { return .init(count: 0, index: 0) }
+        findIndicator.isHidden = true
         if query.isEmpty {
             await renderer.clearFind()
-            findIndicator.isHidden = true
             lastFind = nil
             updateTestingState()
-            return
+            return .init(count: 0, index: 0)
         }
-        let result = await renderer.find(query, direction: direction)
+        let result = await renderer.find(query, direction: direction, options: options)
         lastFind = result
-        findIndicator.text = result.count == 0
-            ? String(localized: "Not found")
-            : String(localized: "\(result.index) of \(result.count)")
-        findIndicator.isHidden = false
         updateTestingState()
-        if result.count == 0 { NSSound.beep() }
+        return result
     }
 
     // MARK: Status overlay (Safari-style link URL)
@@ -270,6 +269,15 @@ final class ContentViewController: NSViewController {
     var lastSave: String? { didSet { updateTestingState() } }
     /// Files a paste or drop wrote ("path:bytes,…"), for UI tests.
     var lastInsert: String? { didSet { updateTestingState() } }
+    /// The editor's cursor in the preview (spec §20.2); nil removes the marker.
+    func markSourceLine(_ line: Int?) async {
+        let marked = await renderer?.markSourceLine(line)
+        if AppDelegate.isUITesting { lastMarker = marked }
+    }
+
+    /// The marked block's source line (UI tests).
+    var lastMarker: Int? { didSet { updateTestingState() } }
+
     /// Folded sections in the editor (UI tests).
     var lastFolds = 0 { didSet { updateTestingState() } }
     /// Performance (UI tests): keystroke p95/max in ms, and the last preview refresh in ms.
@@ -291,7 +299,7 @@ final class ContentViewController: NSViewController {
     private func updateTestingState() {
         guard ProcessInfo.processInfo.arguments.contains("-ProofsheetUITesting") else { return }
         let find = lastFind.map { "\($0.index)/\($0.count)" } ?? "-"
-        testingStateView.setAccessibilityValue("zoom=\(Int((zoom * 100).rounded())) section=\(lastSection ?? "-") find=\(find) source=\(isShowingSource) appearance=\(view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? "dark" : "light") export=\(lastExport ?? "-") print=\(lastPrint ?? "-") saved=\(lastSave ?? "-") insert=\(lastInsert ?? "-") folds=\(lastFolds) keys=\(keystrokeStats ?? "-") preview=\(lastPreviewMilliseconds.map(String.init) ?? "-") shortcutClashes=\(NSApp.mainMenu.map { MainMenu.duplicateShortcuts(in: $0).joined(separator: ",").replacingOccurrences(of: " ", with: "_") }.flatMap { $0.isEmpty ? nil : $0 } ?? "none")")
+        testingStateView.setAccessibilityValue("zoom=\(Int((zoom * 100).rounded())) section=\(lastSection ?? "-") find=\(find) source=\(isShowingSource) appearance=\(view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? "dark" : "light") export=\(lastExport ?? "-") print=\(lastPrint ?? "-") saved=\(lastSave ?? "-") insert=\(lastInsert ?? "-") folds=\(lastFolds) marker=\(lastMarker.map(String.init) ?? "-") keys=\(keystrokeStats ?? "-") preview=\(lastPreviewMilliseconds.map(String.init) ?? "-") shortcutClashes=\(NSApp.mainMenu.map { MainMenu.duplicateShortcuts(in: $0).joined(separator: ",").replacingOccurrences(of: " ", with: "_") }.flatMap { $0.isEmpty ? nil : $0 } ?? "none")")
     }
 }
 

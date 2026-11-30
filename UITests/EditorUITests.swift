@@ -402,6 +402,25 @@ final class EditorUITests: XCTestCase {
         XCTAssertEqual(restored.value as? String, "# Doc\nRecovered")
     }
 
+    // MARK: Cursor marker (spec §20.2)
+
+    /// The preview marks the block holding the editor's cursor and follows it.
+    @MainActor
+    func testPreviewMarksTheCursorsBlock() throws {
+        let (_, editor) = try openForEditing(Data("# Title\n\n- one\n- two\n\nEnd\n".utf8))
+        editor.typeKey(.upArrow, modifierFlags: .command)
+        XCTAssertEqual(viewerState("marker") { $0 == "1" }, "1")
+        editor.typeKey(.downArrow, modifierFlags: [])
+        editor.typeKey(.downArrow, modifierFlags: [])
+        editor.typeKey(.downArrow, modifierFlags: [])                  // on "- two"
+        XCTAssertEqual(viewerState("marker") { $0 == "4" }, "4", "the list item, not the whole list")
+        editor.typeKey(.downArrow, modifierFlags: .command)
+        XCTAssertEqual(viewerState("marker") { $0 == "6" }, "6")
+        app.menuBars.menuBarItems["View"].click()
+        app.menuBars.menuItems["Show Cursor in Preview"].click()
+        XCTAssertEqual(viewerState("marker") { $0 == "-" }, "-", "turned off")
+    }
+
     // MARK: Sections (spec §19.5)
 
     /// ⌃⌘↑ moves the section under the cursor above its sibling; the file still ends without
@@ -515,29 +534,64 @@ final class EditorUITests: XCTestCase {
         XCTAssertEqual(save().map { String(decoding: $0, as: UTF8.self) }, typed)
     }
 
-    /// Regular-expression Replace All with a $1 template is one undoable edit.
+    /// Regular-expression Replace All with a $1 template is one undoable edit (find bar, spec §20.3).
     @MainActor
     func testRegexReplaceAllIsOneUndo() throws {
         let original = "a1 b22 c333\n"
-        _ = try openForEditing(Data(original.utf8))
-        // The panel becomes the first window, so find the editor across all windows.
-        let editor = app.textViews["MarkdownEditor"].firstMatch
-        app.typeKey("f", modifierFlags: [.command, .option, .shift])
-        let panel = app.windows["Find and Replace"]
-        XCTAssertTrue(panel.waitForExistence(timeout: 5))
-        panel.checkBoxes["Regular Expression"].click()
-        let find = panel.textFields["RegexFindField"]
-        find.click()
+        let (_, editor) = try openForEditing(Data(original.utf8))
+        app.typeKey("f", modifierFlags: [.command, .option, .shift]) // Find and Replace with Regular Expressions
+        let find = app.searchFields["FindBarField"].firstMatch
+        XCTAssertTrue(find.waitForExistence(timeout: 5))
         find.typeText("(\\d+)")
-        let replace = panel.textFields["RegexReplaceField"]
+        let count = app.staticTexts["FindBarCount"].firstMatch
+        let deadline = Date().addingTimeInterval(5)
+        while Date() < deadline, !((count.value as? String ?? "").hasSuffix("of 3")) { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+        XCTAssertTrue((count.value as? String ?? "").hasSuffix("of 3"), "\(count.value as? String ?? "")")
+        let replace = app.textFields["FindBarReplaceField"].firstMatch
         replace.click()
         replace.typeText("<$1>")
-        XCTAssertTrue(panel.staticTexts["3 matches"].waitForExistence(timeout: 3))
-        panel.buttons["Replace All"].click()
+        app.buttons["FindBarReplaceAll"].firstMatch.click()
+        XCTAssertEqual(editor.value as? String, "a<1> b<22> c<333>\n")
         XCTAssertEqual(save().map { String(decoding: $0, as: UTF8.self) }, "a<1> b<22> c<333>\n")
         editor.click()
         app.typeKey("z", modifierFlags: .command)
         XCTAssertEqual(saveAgain().map { String(decoding: $0, as: UTF8.self) }, original, "one undo restores everything")
+    }
+
+    /// The find bar in the editor: count, next and previous, Match Case, Replace, invalid patterns.
+    @MainActor
+    func testFindBarInTheEditor() throws {
+        let (_, editor) = try openForEditing(Data("Two two TWO\nend two\n".utf8))
+        app.typeKey("f", modifierFlags: .command)
+        let find = app.searchFields["FindBarField"].firstMatch
+        XCTAssertTrue(find.waitForExistence(timeout: 5))
+        find.typeText("two")
+        let count = app.staticTexts["FindBarCount"].firstMatch
+        func waitCount(_ expected: String) -> String {
+            let deadline = Date().addingTimeInterval(5)
+            while Date() < deadline, count.value as? String != expected { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+            return count.value as? String ?? ""
+        }
+        XCTAssertEqual(waitCount("1 of 4"), "1 of 4")
+        app.typeKey("g", modifierFlags: .command)
+        XCTAssertEqual(waitCount("2 of 4"), "2 of 4", "⌘G with the field focused")
+        app.typeKey("g", modifierFlags: [.command, .shift])
+        XCTAssertEqual(waitCount("1 of 4"), "1 of 4")
+        app.descendants(matching: .any)["FindBarMatchCase"].firstMatch.click() // an on/off button: a toggle
+        XCTAssertEqual(waitCount("1 of 2"), "1 of 2", "Match Case")
+        app.descendants(matching: .any)["FindBarRegex"].firstMatch.click()
+        find.typeKey("a", modifierFlags: .command)
+        find.typeText("(")
+        XCTAssertEqual(waitCount("Invalid pattern"), "Invalid pattern")
+        find.typeKey("a", modifierFlags: .command)
+        find.typeText("end")
+        XCTAssertEqual(waitCount("1 of 1"), "1 of 1")
+        app.descendants(matching: .any)["FindBarDisclosure"].firstMatch.click() // a disclosure triangle
+        let replace = app.textFields["FindBarReplaceField"].firstMatch
+        XCTAssertTrue(replace.waitForExistence(timeout: 2))
+        replace.typeText("END")
+        app.buttons["FindBarReplace"].firstMatch.click()
+        XCTAssertEqual(editor.value as? String, "Two two TWO\nEND two\n")
     }
 
     /// Click to type (owner request): clicking text in the preview puts the cursor there.

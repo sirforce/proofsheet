@@ -90,6 +90,8 @@ public struct ProofsheetSettings: Sendable, Equatable {
     public var editorLint = "folders"
     /// Save while typing (spec §20.1). Off: explicit ⌘S, Save / Don't Save / Cancel, recovery copies.
     public var editorAutosave = false
+    /// View ▸ Show Cursor in Preview (spec §20.2).
+    public var showCursorInPreview = true
 
     public init() {}
 
@@ -127,6 +129,7 @@ public struct ProofsheetSettings: Sendable, Equatable {
         static let readingSpeed = "readingWordsPerMinute"
         static let lint = "editorLint"
         static let autosave = "editorAutosave"
+        static let cursorInPreview = "showCursorInPreview"
     }
 
     public static func load(from defaults: UserDefaults = SharedSettings.defaults()) -> ProofsheetSettings {
@@ -164,6 +167,7 @@ public struct ProofsheetSettings: Sendable, Equatable {
         if defaults.object(forKey: Key.readingSpeed) != nil { settings.readingWordsPerMinute = min(1000, max(50, defaults.integer(forKey: Key.readingSpeed))) }
         if let lint = defaults.string(forKey: Key.lint), ["off", "folders", "always"].contains(lint) { settings.editorLint = lint }
         settings.editorAutosave = defaults.bool(forKey: Key.autosave)
+        if defaults.object(forKey: Key.cursorInPreview) != nil { settings.showCursorInPreview = defaults.bool(forKey: Key.cursorInPreview) }
         return settings
     }
 
@@ -201,6 +205,7 @@ public struct ProofsheetSettings: Sendable, Equatable {
         defaults.set(readingWordsPerMinute, forKey: Key.readingSpeed)
         defaults.set(editorLint, forKey: Key.lint)
         defaults.set(editorAutosave, forKey: Key.autosave)
+        defaults.set(showCursorInPreview, forKey: Key.cursorInPreview)
     }
 
     /// Posted (on the main thread) when settings change through `save`.

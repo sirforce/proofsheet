@@ -97,4 +97,42 @@ import Testing
         let inList = try #require(await renderer.sourceClick(forWord: "two"))
         #expect(inList.line == 6, "\(inList)")
     }
+
+    // MARK: Cursor marker (spec §20.2)
+
+    static let markerSource = "# Title\n\n- one\n- two\n  - nested\n\n| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n\n> first\n>\n> second\n\nEnd\n"
+
+    @Test func detailsLocateListItemsRowsAndQuotedParagraphs() {
+        let rendered = MarkdownRenderer().render(Self.markerSource)
+        #expect(rendered.blockLines == [1, 3, 7, 12, 16], "\(rendered.blockLines)")
+        let list = rendered.blockDetails[1].filter { $0.tag == "li" }.map(\.line)
+        #expect(list == [3, 4, 5], "\(list)")
+        let rows = rendered.blockDetails[2].filter { $0.tag == "tr" }.map(\.line)
+        #expect(rows.contains(9) && rows.contains(10), "\(rows)")
+        let quoted = rendered.blockDetails[3].filter { $0.tag == "p" }.map(\.line)
+        #expect(quoted == [12, 14], "\(quoted)")
+        // The HTML is the same with or without the map (it's recorded beside it).
+        #expect(!rendered.html.contains("sourcepos"))
+    }
+
+    @Test func pageMarksTheInnermostBlockAtTheCursor() async throws {
+        let size = CGSize(width: 800, height: 600)
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let renderer = WebRenderer(configuration: .init(), frame: CGRect(origin: .zero, size: size))
+        window.contentView = renderer.webView
+        defer { renderer.tearDown(); window.close() }
+        let rendered = MarkdownRenderer().render(Self.markerSource)
+        renderer.load(page: PageTemplate.page(for: rendered, title: "t"), documentURL: nil)
+        _ = await renderer.waitForRenderComplete(timeout: .seconds(10))
+        #expect(await renderer.setSourceMap(rendered.blockLines, lineCount: 17, details: rendered.blockDetails))
+        #expect(await renderer.markSourceLine(1) == 1)
+        #expect(await renderer.markSourceLine(5) == 5, "the nested item, not the list")
+        #expect(await renderer.markSourceLine(10) == 10, "the table row")
+        #expect(await renderer.markSourceLine(14) == 14, "the second quoted paragraph")
+        #expect(await renderer.markSourceLine(13) == 12, "a blank quote line: the paragraph before")
+        #expect(await renderer.markSourceLine(nil) == nil)
+        let gone = try await renderer.webView.callAsyncJavaScript("return document.getElementById('ps-cursor-marker') === null", arguments: [:], contentWorld: .page)
+        #expect(gone as? Bool == true)
+    }
 }

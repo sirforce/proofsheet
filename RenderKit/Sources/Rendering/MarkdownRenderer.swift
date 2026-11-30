@@ -14,6 +14,14 @@ public struct RenderedDocument: Sendable, Equatable {
     /// File view: the 1-based source line of each top-level block of `html`, in order (-1 when
     /// unknown). Edit mode uses it to link source and preview scrolling.
     public var blockLines: [Int] = []
+    /// Finer positions inside each top-level block (spec §20.2).
+    public var blockDetails: [[SourceDetail]] = []
+
+    public struct SourceDetail: Sendable, Equatable {
+        public var tag: String
+        public var ordinal: Int
+        public var line: Int
+    }
 
     /// Which optional web assets the page needs (loaded lazily).
     public struct Features: Sendable, Equatable {
@@ -101,11 +109,13 @@ public struct MarkdownRenderer: Sendable {
 
         let title = root.elements(named: "h1").first.map { $0.textContent.trimmingCharacters(in: .whitespacesAndNewlines) }
         var blockLines: [Int] = []
+        var blockDetails: [[RenderedDocument.SourceDetail]] = []
         if options.profile == .fileView {
             if let frontMatter, options.showFrontMatter {
                 root.insert(frontMatter.tableNode(), at: 0)
             }
             blockLines = GitHubFilters.blockLines(root)
+            blockDetails = GitHubFilters.blockDetails(root)
         }
 
         var document = RenderedDocument(
@@ -115,6 +125,7 @@ public struct MarkdownRenderer: Sendable {
             features: features
         )
         document.blockLines = blockLines
+        document.blockDetails = blockDetails
         return document
     }
 

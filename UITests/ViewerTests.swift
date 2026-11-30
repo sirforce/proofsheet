@@ -90,17 +90,20 @@ final class ViewerTests: XCTestCase {
     func testFindCountsAndSteps() {
         let window = launch("navigation.md")
         XCTAssertTrue(waitForState(window, containing: "zoom=100"))
-        app.typeKey("f", modifierFlags: .command)
-        let search = window.searchFields["SearchField"]
+        app.typeKey("f", modifierFlags: .command)                // the find bar (spec §20.3)
+        let search = window.searchFields["FindBarField"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
-        search.typeText("zebra\r")
-        XCTAssertTrue(waitForState(window, containing: "find=") && !state(window).contains("find=-"), state(window))
+        search.typeText("zebra")
+        XCTAssertTrue(waitForState(window, containing: "/3"), state(window))
         let first = state(window)
         XCTAssertTrue(first.contains("/3"), first)
         app.typeKey("g", modifierFlags: .command) // Find Next while the search field has focus
         let deadline = Date().addingTimeInterval(3)
         while state(window) == first && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
         XCTAssertNotEqual(state(window), first)
+        XCTAssertTrue((window.staticTexts["FindBarCount"].value as? String ?? "").hasSuffix("of 3"))
+        search.typeKey(.escape, modifierFlags: [])
+        XCTAssertFalse(window.searchFields["FindBarField"].waitForExistence(timeout: 1), "Esc closes the bar")
         attachScreenshot("find")
     }
 

@@ -48,6 +48,23 @@ enum GitHubFilters {
         }
     }
 
+    /// Inside each top-level element: the Nth `li`, `tr`, `p`, `pre`, heading or `blockquote`
+    /// and its source line (spec §20.2, the cursor marker). Counted per tag within the block, so
+    /// it stays valid after the page adds highlighting or math markup (which adds none of these).
+    static func blockDetails(_ root: HTMLNode) -> [[RenderedDocument.SourceDetail]] {
+        let tags: Set<String> = ["li", "tr", "p", "pre", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "dt", "dd"]
+        return root.children.filter(\.isElement).map { block in
+            var counts: [String: Int] = [:]
+            var details: [RenderedDocument.SourceDetail] = []
+            for node in block.descendants() where node.isElement && tags.contains(node.name) {
+                let ordinal = counts[node.name, default: 0]
+                counts[node.name] = ordinal + 1
+                if let line = node.sourceLine { details.append(.init(tag: node.name, ordinal: ordinal, line: line)) }
+            }
+            return details
+        }
+    }
+
     /// The source line of each top-level element, in order (-1 when unknown, e.g. raw HTML).
     static func blockLines(_ root: HTMLNode) -> [Int] {
         root.children.filter(\.isElement).map { block in

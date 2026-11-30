@@ -19,7 +19,10 @@ final class DocumentViewController: NSSplitViewController {
     private var previewScrollTask: Task<Void, Never>?
     private var previewTask: Task<Void, Never>?
     private var infoPanel: DocumentInfoPanelController?
-    private var findPanel: FindReplacePanelController?
+    /// The find bar (spec §20.3) and the editor's current matches.
+    private var findBar: FindBar?
+    private var editorMatches: [NSRange] = []
+    private var editorMatchIndex = -1
     private var changeBar: ExternalChangeBar?
     /// "Updated with changes made by another app" (Edit mode), with the text it replaced.
     private var reloadBar: ExternalChangeBar?
@@ -79,6 +82,7 @@ final class DocumentViewController: NSSplitViewController {
         editor.properties.onAdd = { [weak self] key, value in self?.editFrontMatter { $0.add(key: key, value: value) } }
         editor.properties.onReveal = { [weak self] line in self?.reveal(line: line) }
         editor.textView.linkCompletions = { [weak self] context in self?.linkCompletions(for: context) ?? [] }
+        editor.textView.findHandler = { [weak self] sender in self?.performTextFinderAction(sender) }
         editor.onFoldsChange = { [weak self] in
             guard let self, AppDelegate.isUITesting else { return }
             content.lastFolds = editor.folder.folds.count
@@ -125,6 +129,7 @@ final class DocumentViewController: NSSplitViewController {
         }
         editor.onTextChange = { [weak self] in
             self?.scheduleSaveOrRecovery()
+            self?.scheduleFindRefresh()
             self?.typingDismissesReloadNotice()
             self?.schedulePropertiesUpdate()
             self?.scheduleLinkCheck()
@@ -181,9 +186,10 @@ final class DocumentViewController: NSSplitViewController {
                 content.headings = rendered.headings
                 await content.show(page: html, documentURL: url, allowRemoteImages: settings.loadRemoteImagesInViewer,
                                    source: source, preservingScroll: preservingScroll,
-                                   sourceMap: rendered.blockLines, sourceLineCount: lineCount, syncLine: syncLine)
+                                   sourceMap: rendered.blockLines, sourceDetails: rendered.blockDetails, sourceLineCount: lineCount, syncLine: syncLine)
                 hasRendered = true
                 scheduleWordCount()
+                if editing { markCursorInPreview() } // a new page: put the marker back
                 if let line = pendingRevealLine {
                     pendingRevealLine = nil
                     await content.scrollPreview(toSourceLine: Double(line))
@@ -229,6 +235,22 @@ final class DocumentViewController: NSSplitViewController {
         return LinkCompletion.candidates(for: context, documentPath: scope.path, anchors: content.headings.map(\.anchor),
                                          files: cached?.files ?? [], images: cached?.images ?? [],
                                          anchorsOfFile: { LinkCompletion.anchors(ofFileAt: root.appending(path: $0)) })
+    }
+
+    // MARK: Cursor marker in the preview (spec §20.2)
+
+    /// Marks the block holding the editor's cursor (or removes the marker outside Edit mode).
+    func markCursorInPreview() {
+        let line = isEditing && ProofsheetSettings.load().showCursorInPreview
+            ? editor.line(at: editor.textView.selectedRange().location) : nil
+        Task { await content.markSourceLine(line) }
+    }
+
+    @objc func toggleCursorInPreview(_ sender: Any?) {
+        var settings = ProofsheetSettings.load()
+        settings.showCursorInPreview.toggle()
+        settings.save()
+        NotificationCenter.default.post(name: ProofsheetSettings.didChangeNotification, object: nil)
     }
 
     // MARK: Word count (spec §19.7)
@@ -380,11 +402,12 @@ final class DocumentViewController: NSSplitViewController {
         guard isEditing else { return }
         outlineTask?.cancel()
         outlineTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(120))
+            try? await Task.sleep(for: .milliseconds(80))
             guard let self, !Task.isCancelled else { return }
             let line = editor.line(at: editor.textView.selectedRange().location)
             let heading = content.headings.last { ($0.sourceLine ?? .max) <= line && $0.level <= 4 }
             tableOfContents.highlight(heading?.anchor)
+            markCursorInPreview()
         }
     }
 
@@ -668,27 +691,179 @@ final class DocumentViewController: NSSplitViewController {
     @objc override func performTextFinderAction(_ sender: Any?) {
         let tag = (sender as? NSValidatedUserInterfaceItem)?.tag ?? NSTextFinder.Action.showFindInterface.rawValue
         switch NSTextFinder.Action(rawValue: tag) {
-        case .showFindInterface?:
-            toolbarController?.focusSearch()
-        case .nextMatch?:
-            find(direction: .next)
-        case .previousMatch?:
-            find(direction: .previous)
+        case .showFindInterface?: showFindBar(replace: false)
+        case .showReplaceInterface?: showFindBar(replace: true)
+        case .nextMatch?: findStep(.next)
+        case .previousMatch?: findStep(.previous)
         case .setSearchString?:
-            Task {
-                let selection = await content.renderer?.selectedText() ?? ""
+            Task { @MainActor in
+                let selection = isEditing && editor.textView.selectedRange().length > 0
+                    ? (editor.text as NSString).substring(with: editor.textView.selectedRange())
+                    : await content.renderer?.selectedText() ?? ""
                 guard !selection.isEmpty else { return }
-                toolbarController?.searchString = selection
-                find(direction: .next, newQuery: selection)
+                showFindBar(replace: false, query: selection)
             }
-        default:
-            toolbarController?.focusSearch()
+        default: showFindBar(replace: false)
         }
     }
 
+    /// The toolbar's search field (if added back in Customize Toolbar) searches the page.
     func find(direction: WebRenderer.FindDirection, newQuery: String? = nil) {
         let query = newQuery ?? toolbarController?.searchString ?? ""
-        Task { await content.find(query, direction: direction) }
+        Task { _ = await content.find(query, direction: direction) }
+    }
+
+    // MARK: Find bar (spec §20.3)
+
+    var isFindBarShown: Bool { findBar != nil }
+
+    func showFindBar(replace: Bool, query: String? = nil, regex: Bool? = nil) {
+        if findBar == nil {
+            let bar = FindBar()
+            bar.onSearch = { [weak self] query, options in self?.runFind(query, options: options, direction: nil) }
+            bar.onNext = { [weak self] in self?.findStep(.next) }
+            bar.onPrevious = { [weak self] in self?.findStep(.previous) }
+            bar.onReplace = { [weak self] replacement in self?.replaceCurrentMatch(with: replacement) }
+            bar.onReplaceAll = { [weak self] replacement in self?.replaceAllMatches(with: replacement) }
+            bar.onClose = { [weak self] in self?.closeFindBar() }
+            findBar = bar
+            window?.addTitlebarAccessoryViewController(bar)
+        }
+        guard let bar = findBar else { return }
+        bar.allowsReplace = isEditing && editor.textView.isEditable
+        if let regex { var options = bar.options; options.regex = regex; bar.setOptions(options) }
+        if replace { bar.setReplaceShown(true) }
+        var initial = query
+        if initial == nil, isEditing, (1..<200).contains(editor.textView.selectedRange().length) {
+            initial = (editor.text as NSString).substring(with: editor.textView.selectedRange())
+        }
+        if let initial { bar.field.stringValue = initial }
+        bar.focus()
+        if !bar.field.stringValue.isEmpty { runFind(bar.field.stringValue, options: bar.options, direction: nil) }
+    }
+
+    func closeFindBar() {
+        guard let bar = findBar, let index = window?.titlebarAccessoryViewControllers.firstIndex(of: bar) else { findBar = nil; return }
+        window?.removeTitlebarAccessoryViewController(at: index)
+        findBar = nil
+        editor.clearFindMatches()
+        editorMatches = []
+        Task { await content.renderer?.clearFind() }
+        window?.makeFirstResponder(isEditing ? editor.textView : content.renderer?.webView)
+    }
+
+    private func textSearch(_ query: String, _ options: FindBar.Options, replacement: String = "") -> TextSearch {
+        TextSearch(pattern: query, replacement: replacement, isRegularExpression: options.regex,
+                   matchesCase: options.caseSensitive, wholeWords: options.wholeWord)
+    }
+
+    /// Searches the editor in Edit mode, the page otherwise. `direction` nil: a new search, from the cursor.
+    private func runFind(_ query: String, options: FindBar.Options, direction: WebRenderer.FindDirection?) {
+        guard let bar = findBar else { return }
+        if isEditing {
+            guard !query.isEmpty else {
+                editorMatches = []
+                editor.clearFindMatches()
+                bar.showResult(index: 0, count: 0, error: nil)
+                return
+            }
+            do {
+                editorMatches = try textSearch(query, options).matches(in: editor.text)
+            } catch {
+                editorMatches = []
+                editor.clearFindMatches()
+                bar.showResult(index: 0, count: 0, error: (error as? TextSearch.InvalidPattern)?.message ?? error.localizedDescription)
+                return
+            }
+            guard !editorMatches.isEmpty else {
+                editor.clearFindMatches()
+                bar.showResult(index: 0, count: 0, error: nil)
+                return
+            }
+            let caret = editor.textView.selectedRange()
+            switch direction {
+            case nil:
+                editorMatchIndex = editorMatches.firstIndex { $0.location >= caret.location } ?? 0
+            case .next?:
+                editorMatchIndex = editorMatches.firstIndex { $0.location > caret.location || ($0.location == caret.location && caret.length == 0) } ?? 0
+            case .previous?:
+                editorMatchIndex = editorMatches.lastIndex { $0.location < caret.location } ?? editorMatches.count - 1
+            }
+            let range = editorMatches[editorMatchIndex]
+            editor.showFindMatches(editorMatches, current: editorMatchIndex)
+            editor.textView.setSelectedRange(range)
+            editor.textView.scrollRangeToVisible(range)
+            if direction != nil { editor.textView.showFindIndicator(for: range) }
+            bar.showResult(index: editorMatchIndex + 1, count: editorMatches.count, error: nil)
+        } else {
+            Task { @MainActor in
+                let result = await content.find(query, direction: direction ?? .next,
+                                                options: .init(caseSensitive: options.caseSensitive, wholeWord: options.wholeWord, regex: options.regex))
+                bar.showResult(index: result.index, count: result.count, error: result.error)
+            }
+        }
+    }
+
+    func findStep(_ direction: WebRenderer.FindDirection) {
+        guard let bar = findBar else { showFindBar(replace: false); return }
+        guard !bar.field.stringValue.isEmpty else { NSSound.beep(); return }
+        runFind(bar.field.stringValue, options: bar.options, direction: direction)
+    }
+
+    /// Replace: the current match (if it's what's selected), then on to the next. One Undo.
+    private func replaceCurrentMatch(with replacement: String) {
+        guard let bar = findBar, isEditing, editor.textView.isEditable else { NSSound.beep(); return }
+        let selection = editor.textView.selectedRange()
+        guard editorMatches.contains(selection) else { findStep(.next); return }
+        let search = textSearch(bar.field.stringValue, bar.options, replacement: replacement)
+        guard let text = try? search.replacement(for: selection, in: editor.text) else { NSSound.beep(); return }
+        editor.textView.replace(selection, with: text, select: NSRange(location: selection.location + (text as NSString).length, length: 0),
+                                actionName: String(localized: "Replace"))
+        runFind(bar.field.stringValue, options: bar.options, direction: nil)
+    }
+
+    /// Replace All: every match, as one Undo.
+    private func replaceAllMatches(with replacement: String) {
+        guard let bar = findBar, isEditing, editor.textView.isEditable else { NSSound.beep(); return }
+        guard let edits = try? textSearch(bar.field.stringValue, bar.options, replacement: replacement).replaceAll(in: editor.text), !edits.isEmpty else {
+            NSSound.beep()
+            return
+        }
+        editor.textView.applyAll(edits, actionName: String(localized: "Replace All"))
+        editorMatches = []
+        editor.clearFindMatches()
+        bar.showResult(index: 0, count: 0, error: nil)
+        runFind(bar.field.stringValue, options: bar.options, direction: nil) // matches left, if the replacement matches too
+    }
+
+    /// Edit mode on or off with the bar open: search the other pane, offer Replace or not.
+    private func retargetFindBar() {
+        guard let bar = findBar else { return }
+        bar.allowsReplace = isEditing && editor.textView.isEditable
+        editor.clearFindMatches()
+        Task { await content.renderer?.clearFind() }
+        if !bar.field.stringValue.isEmpty { runFind(bar.field.stringValue, options: bar.options, direction: nil) }
+    }
+
+    private var findRefreshTask: Task<Void, Never>?
+    private func scheduleFindRefresh() {
+        guard findBar != nil else { return }
+        findRefreshTask?.cancel()
+        findRefreshTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            self?.refreshFindAfterEdit()
+        }
+    }
+
+    /// The editor's matches follow edits while the bar is open.
+    private func refreshFindAfterEdit() {
+        guard let bar = findBar, isEditing, !bar.field.stringValue.isEmpty else { return }
+        guard let matches = try? textSearch(bar.field.stringValue, bar.options).matches(in: editor.text) else { return }
+        editorMatches = matches
+        editorMatchIndex = min(max(0, editorMatchIndex), max(0, matches.count - 1))
+        editor.showFindMatches(matches, current: matches.isEmpty ? -1 : editorMatchIndex)
+        bar.showResult(index: matches.isEmpty ? 0 : editorMatchIndex + 1, count: matches.count, error: nil)
     }
 
     // MARK: Links (spec §7)
@@ -887,6 +1062,7 @@ final class DocumentViewController: NSSplitViewController {
         scheduleLinkCheck()
         tableOfContents.canReorder = true
         updateHeader()
+        retargetFindBar()
         if let scope = linkScope() { refreshCompletionFiles(root: scope.root) }
         render(preservingScroll: true) // gives the preview the source-line map for linked scrolling
     }
@@ -944,6 +1120,7 @@ final class DocumentViewController: NSSplitViewController {
             document.editorText = nil
             document.endEditing()
             tableOfContents.canReorder = false
+            retargetFindBar()
             toolbarController?.updateEditItem()
             render(preservingScroll: true)
             updateInfoPanel()
@@ -996,20 +1173,9 @@ final class DocumentViewController: NSSplitViewController {
 
     // MARK: Find and Replace with regular expressions (spec §18.4)
 
+    /// Edit ▸ Find ▸ Find and Replace with Regular Expressions: the find bar with Replace and .* on.
     @objc func showRegexFindReplace(_ sender: Any?) {
-        if findPanel == nil {
-            findPanel = FindReplacePanelController()
-            if let panel = findPanel?.window, let window {
-                panel.setFrameTopLeftPoint(NSPoint(x: window.frame.midX - 260, y: window.frame.maxY - 80))
-            }
-        }
-        findPanel?.model.textView = editor.textView
-        let selection = editor.textView.selectedRange()
-        if selection.length > 0, selection.length < 200 {
-            findPanel?.model.find = (editor.text as NSString).substring(with: selection)
-        }
-        findPanel?.model.refresh()
-        findPanel?.showWindow(sender)
+        showFindBar(replace: true, regex: true)
     }
 
     // MARK: Show Invisibles and Document Info (spec §18.4)
@@ -1255,6 +1421,9 @@ final class DocumentViewController: NSSplitViewController {
             return markdownDocument != nil
         case #selector(showRegexFindReplace(_:)):
             return isEditing
+        case #selector(toggleCursorInPreview(_:)):
+            item.state = ProofsheetSettings.load().showCursorInPreview ? .on : .off
+            return isEditing
         case #selector(toggleWordCount(_:)):
             item.state = ProofsheetSettings.load().showWordCount ? .on : .off
             return true
@@ -1284,7 +1453,7 @@ final class DocumentViewController: NSSplitViewController {
 
     /// Titlebar bars (external changes) belong to the document; they follow it in and out of
     /// a folder window.
-    private var titlebarBars: [ExternalChangeBar] { [changeBar, reloadBar, recoveredBar].compactMap { $0 } }
+    private var titlebarBars: [NSTitlebarAccessoryViewController] { [changeBar, reloadBar, recoveredBar, findBar].compactMap { $0 } }
 
     func didBecomeActive() {
         guard let window else { return }
@@ -1304,7 +1473,7 @@ final class DocumentViewController: NSSplitViewController {
     /// The window is closing (or the folder window no longer shows this document).
     func tearDown() {
         willResignActive()
-        findPanel?.close()
+
         compareWindow?.close()
         infoPanel?.close()
         content.tearDown()

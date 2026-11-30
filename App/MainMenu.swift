@@ -187,6 +187,7 @@ enum MainMenu {
         view.addItem(item(String(localized: "Show Invisibles"), #selector(DocumentViewController.toggleInvisibles(_:)), "i", [.command, .option]))
         view.addItem(item(String(localized: "Show Properties"), #selector(DocumentViewController.toggleProperties(_:)), "p", [.command, .option]))
         view.addItem(withTitle: String(localized: "Show Word Count"), action: #selector(DocumentViewController.toggleWordCount(_:)), keyEquivalent: "")
+        view.addItem(withTitle: String(localized: "Show Cursor in Preview"), action: #selector(DocumentViewController.toggleCursorInPreview(_:)), keyEquivalent: "")
         view.addItem(item(String(localized: "Hide Editor"), #selector(DocumentViewController.toggleEditorPane(_:)), "1", [.command, .control]))
         view.addItem(item(String(localized: "Hide Preview"), #selector(DocumentViewController.togglePreviewPane(_:)), "2", [.command, .control]))
         view.addItem(.separator())

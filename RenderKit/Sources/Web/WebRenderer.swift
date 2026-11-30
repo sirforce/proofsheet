@@ -142,17 +142,39 @@ public final class WebRenderer: NSObject {
         public let count: Int
         /// 1-based index of the current match (0 when there is none).
         public let index: Int
+        /// An invalid regular expression's message.
+        public var error: String? = nil
+
+        public init(count: Int, index: Int, error: String? = nil) {
+            self.count = count
+            self.index = index
+            self.error = error
+        }
+    }
+
+    /// Find options (spec §20.3).
+    public struct FindOptions: Sendable, Equatable {
+        public var caseSensitive = false
+        public var wholeWord = false
+        public var regex = false
+        public init(caseSensitive: Bool = false, wholeWord: Bool = false, regex: Bool = false) {
+            self.caseSensitive = caseSensitive
+            self.wholeWord = wholeWord
+            self.regex = regex
+        }
     }
 
     public enum FindDirection: String, Sendable { case next, previous }
 
     /// Finds `query` (case-insensitive), highlighting every match; repeated calls step through matches.
-    public func find(_ query: String, direction: FindDirection = .next) async -> FindResult {
+    public func find(_ query: String, direction: FindDirection = .next, options: FindOptions = .init()) async -> FindResult {
         let result = try? await webView.callAsyncJavaScript(
-            "return window.Proofsheet?.find(query, direction) ?? { count: 0, index: 0 }",
-            arguments: ["query": query, "direction": direction.rawValue], contentWorld: .page)
+            "return window.Proofsheet?.find(query, direction, options) ?? { count: 0, index: 0 }",
+            arguments: ["query": query, "direction": direction.rawValue,
+                        "options": ["caseSensitive": options.caseSensitive, "wholeWord": options.wholeWord, "regex": options.regex]],
+            contentWorld: .page)
         let dict = result as? [String: Any]
-        return FindResult(count: dict?["count"] as? Int ?? 0, index: dict?["index"] as? Int ?? 0)
+        return FindResult(count: dict?["count"] as? Int ?? 0, index: dict?["index"] as? Int ?? 0, error: dict?["error"] as? String)
     }
 
     public func clearFind() async {
@@ -181,9 +203,19 @@ public final class WebRenderer: NSObject {
     /// Edit mode: gives the page each top-level block's source line. Returns false if the map
     /// doesn't match the rendered blocks (then linked scrolling stays off for this page).
     @discardableResult
-    public func setSourceMap(_ lines: [Int], lineCount: Int) async -> Bool {
-        (try? await webView.callAsyncJavaScript("return window.Proofsheet?.setSourceMap(lines, count) ?? false",
-                                                arguments: ["lines": lines, "count": lineCount], contentWorld: .page)) as? Bool ?? false
+    public func setSourceMap(_ lines: [Int], lineCount: Int, details: [[RenderedDocument.SourceDetail]] = []) async -> Bool {
+        let detailArgs = details.map { $0.map { ["tag": $0.tag, "ordinal": $0.ordinal, "line": $0.line] as [String: Any] } }
+        return (try? await webView.callAsyncJavaScript("return window.Proofsheet?.setSourceMap(lines, count, details) ?? false",
+                                                       arguments: ["lines": lines, "count": lineCount, "details": detailArgs], contentWorld: .page)) as? Bool ?? false
+    }
+
+    /// Marks the block holding this source line (the editor's cursor, spec §20.2); nil removes
+    /// the marker. Returns the marked element's source line.
+    @discardableResult
+    public func markSourceLine(_ line: Int?) async -> Int? {
+        let result = try? await webView.callAsyncJavaScript("return window.Proofsheet?.markSourceLine(line) ?? null",
+                                                            arguments: ["line": line.map { $0 as Any } ?? NSNull()], contentWorld: .page)
+        return (result as? NSNumber)?.intValue
     }
 
     /// Scrolls so this source line (1-based, may be fractional) is at the top.

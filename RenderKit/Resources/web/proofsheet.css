@@ -186,3 +186,16 @@ math-renderer mjx-container svg { overflow: visible; }
   /* Blockquotes and footnotes stay GitHub's muted grey. */
   .markdown-body, .markdown-body :is(h1, h2, h3, h4, h5, h6, p, li, td, th, strong, em, dt, dd):not(blockquote *, .footnotes *) { color: #000; }
 }
+
+/* The editor's cursor in the preview (spec §20.2): a faint accent tint and a margin bar. */
+#ps-cursor-marker {
+  position: absolute; pointer-events: none; z-index: 0; border-radius: 6px;
+  background: color-mix(in srgb, AccentColor 8%, transparent);
+  transition: top 0.12s ease-out, height 0.12s ease-out;
+}
+#ps-cursor-marker::before {
+  content: ""; position: absolute; left: 0; top: 2px; bottom: 2px; width: 3px; border-radius: 2px; background: AccentColor;
+}
+@media (prefers-contrast: more) { #ps-cursor-marker { background: color-mix(in srgb, AccentColor 16%, transparent); } }
+@media (prefers-reduced-motion: reduce) { #ps-cursor-marker { transition: none; } }
+@media print { #ps-cursor-marker { display: none !important; } }

@@ -66,7 +66,8 @@ final class ToolbarController: NSObject, NSToolbarDelegate, NSSearchFieldDelegat
     // MARK: Delegate
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [ID.toggleSidebar, .sidebarTrackingSeparator, ID.zoom, ID.actualSize, .flexibleSpace, ID.edit, ID.appearance, ID.share, ID.print, ID.search]
+        // Find is the find bar (⌘F, spec §20.3); the search field stays in Customize Toolbar.
+        [ID.toggleSidebar, .sidebarTrackingSeparator, ID.zoom, ID.actualSize, .flexibleSpace, ID.edit, ID.appearance, ID.share, ID.print]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {

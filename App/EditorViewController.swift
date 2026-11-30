@@ -79,8 +79,9 @@ final class EditorTextView: NSTextView, @MainActor NSAccessibilityCustomRotorIte
         isGrammarCheckingEnabled = false
         isContinuousSpellCheckingEnabled = true // underline only; corrections are the user's choice
         displaysLinkToolTips = false
-        usesFindBar = true
-        isIncrementalSearchingEnabled = true
+        // Find is Proofsheet's find bar (spec §20.3); find commands go to the document.
+        usesFindBar = false
+        isIncrementalSearchingEnabled = false
         writingToolsBehavior = .limited
         allowedWritingToolsResultOptions = [.plainText]
         textContainerInset = NSSize(width: 12, height: 14)
@@ -257,6 +258,12 @@ final class EditorTextView: NSTextView, @MainActor NSAccessibilityCustomRotorIte
 
     weak var folder: SectionFolder?
 
+    /// Find commands (⌘F, ⌘G, ⌘E…) go to the document's find bar.
+    var findHandler: ((Any?) -> Void)?
+    override func performTextFinderAction(_ sender: Any?) {
+        if let findHandler { findHandler(sender) } else { super.performTextFinderAction(sender) }
+    }
+
     /// ⌥⌘← / ⌥⌘→: fold or unfold the section under the cursor (display only).
     @objc func foldSection(_ sender: Any?) {
         if folder?.fold(containing: selectedRange().location) != true { NSSound.beep() }
@@ -419,6 +426,8 @@ final class EditorTextView: NSTextView, @MainActor NSAccessibilityCustomRotorIte
     }
 
     override func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        // The find bar handles Find (NSTextView disables it when its own bar is off).
+        if item.action == #selector(performTextFinderAction(_:)), findHandler != nil { return true }
         switch item.action {
         case #selector(formatBold(_:)), #selector(formatItalic(_:)), #selector(formatStrikethrough(_:)), #selector(formatInlineCode(_:)),
              #selector(formatLink(_:)), #selector(formatHeading(_:)), #selector(formatBulletedList(_:)), #selector(formatNumberedList(_:)),
@@ -734,6 +743,28 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
         textView.setSelectedRange(NSRange(location: 0, length: 0))
         textView.scrollRangeToVisible(NSRange(location: 0, length: 0))
         highlighter.textDidChange()
+    }
+
+    // MARK: Find matches (spec §20.3)
+
+    /// Highlights every match (display only); the current one is stronger.
+    func showFindMatches(_ matches: [NSRange], current: Int) {
+        clearFindMatches()
+        guard let layout = textView.textLayoutManager, let content = layout.textContentManager else { return }
+        let length = (textView.string as NSString).length
+        for (index, range) in matches.prefix(5000).enumerated() where NSMaxRange(range) <= length {
+            guard let textRange = content.textRange(for: range) else { continue }
+            let color = NSColor.findHighlightColor.withAlphaComponent(index == current ? 0.9 : 0.35)
+            layout.addRenderingAttribute(.backgroundColor, value: color, for: textRange)
+        }
+        hasFindMatches = true
+    }
+
+    private var hasFindMatches = false
+    func clearFindMatches() {
+        guard hasFindMatches, let layout = textView.textLayoutManager, let content = layout.textContentManager else { return }
+        layout.removeRenderingAttribute(.backgroundColor, for: content.documentRange)
+        hasFindMatches = false
     }
 
     // MARK: Link problems (spec §19.2)

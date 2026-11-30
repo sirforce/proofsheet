@@ -2,6 +2,15 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-30 · Phase 9b: cursor marker, find bar, Search pane
+
+- **The cursor marker is an overlay**, not a class on the block: `#ps-cursor-marker` is placed over the innermost block (list item, table row, paragraph in a quote, …) whose source line is at or before the cursor, using a per-block detail map (`blockDetails`: tag, ordinal, line) next to `blockLines`. Re-rendering never mutates the document's own elements, and print hides it.
+- **NSTextView disables Find when its own bar is off.** With `usesFindBar = false`, `NSTextView` validates `performTextFinderAction:` menu items as disabled, so ⌘F in the editor did nothing. `EditorTextView.validateMenuItem` enables them when the find bar handles them.
+- **A titlebar accessory keeps its frame height.** `NSTitlebarAccessoryViewController` (`.bottom`) doesn't grow when an Auto Layout row inside it is unhidden: the Replace row was 2 pt tall. The bar sets its own height from `fittingSize` when Replace shows or hides.
+- **Crash found in testing:** the find bar activated a width constraint between the find and replace fields before they shared a superview, and AppKit raised an exception the first time the window drew the bar (`-[NSLayoutConstraint setActive:]` from `FindBar.loadView`). It's now activated after both are in the bar. Both find UI tests crashed before the fix, and pass after it.
+- **Search pane filters** use `PathFilter`: comma-separated globs; a trailing `/` means everything under that folder; a pattern with `/` matches the whole relative path (anchored, `**` across folders); a pattern without one matches any path component. Include and exclude apply to the search, its inline previews and Replace All…
+- **Inline previews** come from the same `FolderReplace.plan` that Replace All… uses, keyed by source location, so what the list shows is what gets written. Replace This Match writes one change through the same path (safe save, log entry with Revert; Undo for open files). The old Starts With mode left the UI; `FolderQuery` still supports it.
+
 ## 2026-11-30 · Phase 9b: closing the editor, optional autosave, recovery copies
 
 - **Autosave is AppKit's own switch.** `MarkdownDocument.autosavesInPlace` follows the setting (off by default), so with it off AppKit's classic save model applies everywhere: ⌘S, the window's edited state, Save / Don't Save / Cancel when closing a window or quitting. The value is cached and refreshed on settings changes: AppKit asks it several times per edit, and reading the settings store each time showed up in keystroke timing.

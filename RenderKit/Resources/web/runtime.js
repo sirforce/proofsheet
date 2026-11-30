@@ -375,6 +375,47 @@ function documentBlocks() {
     })
 }
 
+// The editor's cursor in the preview (spec §20.2): a tinted block with an accent bar, drawn on
+// its own layer so it's never part of the document (and hidden in print).
+let sourceDetails = []
+let markedLine = null
+
+function markSourceLine(line) {
+  markedLine = line
+  let marker = document.getElementById('ps-cursor-marker')
+  const blocks = documentBlocks()
+  const index = line == null || blocks.length !== sourceMap.length ? -1 : blockIndexForLine(line)
+  if (index < 0) { marker?.remove(); return null }
+  // Details are in document order: the last one starting at or before the line is the
+  // innermost element holding it (a list item, table row, paragraph in a quote…).
+  let element = blocks[index]
+  let elementLine = sourceMap[index]
+  for (const detail of sourceDetails[index] ?? []) {
+    if (detail.line > line || detail.line < elementLine) continue
+    const candidate = blocks[index].querySelectorAll(detail.tag)[detail.ordinal]
+    if (candidate) { element = candidate; elementLine = detail.line }
+  }
+  if (!marker) {
+    marker = document.createElement('div')
+    marker.id = 'ps-cursor-marker'
+    marker.setAttribute('aria-hidden', 'true')
+    document.body.appendChild(marker)
+  }
+  const article = document.getElementById('proofsheet-document').getBoundingClientRect()
+  const rect = element.getBoundingClientRect()
+  marker.style.top = `${rect.top + window.scrollY - 3}px`
+  marker.style.height = `${rect.height + 6}px`
+  marker.style.left = `${article.left + window.scrollX - 14}px`
+  marker.style.width = `${article.width + 22}px`
+  // Only scroll when the marked block is off screen.
+  if (rect.bottom < 0 || rect.top > window.innerHeight) {
+    programmaticScrollUntil = performance.now() + 250
+    element.scrollIntoView({ block: 'nearest' })
+  }
+  return elementLine
+}
+window.addEventListener('resize', () => { if (markedLine != null) markSourceLine(markedLine) })
+
 /** Index of the block holding `line` (the last block starting at or before it), or -1. */
 function blockIndexForLine(line) {
   let found = -1
@@ -588,11 +629,13 @@ function revealCurrent() {
 }
 
 window.Proofsheet = {
-  setSourceMap(lines, lineCount) {
+  setSourceMap(lines, lineCount, details) {
     sourceMap = lines
     sourceLineCount = lineCount
+    sourceDetails = details ?? []
     return documentBlocks().length === lines.length
   },
+  markSourceLine(line) { return markSourceLine(line) },
   scrollToSourceLine(line) { return scrollToSourceLine(line) },
   /** For tests: what a click on the first occurrence of `word` (at `offset` into it) reports. */
   sourceClickForWord(word, offset = 0) {
@@ -611,18 +654,28 @@ window.Proofsheet = {
   sourceLineAtTop() { return sourceLineAtTop() },
   ready: main(),
 
-  /** Searches (case-insensitively) and returns { count, index } (index is 1-based, 0 = none). */
-  find(query, direction = 'next', caseSensitive = false) {
-    if (query !== find.query) {
-      find.query = query
+  /** Searches the rendered text and returns { count, index, error } (index is 1-based, 0 = none).
+   * Options: caseSensitive, wholeWord, regex (spec §20.3). Repeated calls with the same query and
+   * options step through the matches. */
+  find(query, direction = 'next', options = {}) {
+    const key = JSON.stringify([query, options.caseSensitive, options.wholeWord, options.regex])
+    let error = null
+    if (key !== find.key) {
+      find.key = key
       find.ranges = []
       find.index = -1
       if (query) {
-        const { segments, text } = textSegments()
-        const haystack = caseSensitive ? text : text.toLocaleLowerCase()
-        const needle = caseSensitive ? query : query.toLocaleLowerCase()
-        for (let i = haystack.indexOf(needle); i !== -1 && find.ranges.length < 10000; i = haystack.indexOf(needle, i + needle.length)) {
-          find.ranges.push(rangeFor(segments, i, i + needle.length))
+        let pattern = options.regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        if (options.wholeWord) pattern = `\\b(?:${pattern})\\b`
+        let expression = null
+        try { expression = new RegExp(pattern, options.caseSensitive ? 'gu' : 'giu') } catch (e) { error = String(e.message ?? e) }
+        if (expression) {
+          const { segments, text } = textSegments()
+          for (const match of text.matchAll(expression)) {
+            if (!match[0].length) continue
+            find.ranges.push(rangeFor(segments, match.index, match.index + match[0].length))
+            if (find.ranges.length >= 10000) break
+          }
         }
         // Start at the first match at or below the top of the viewport.
         const first = find.ranges.findIndex((r) => r.getBoundingClientRect().bottom >= 0)
@@ -634,10 +687,11 @@ window.Proofsheet = {
     }
     paintFind()
     revealCurrent()
-    return { count: find.ranges.length, index: find.index + 1 }
+    return { count: find.ranges.length, index: find.index + 1, error }
   },
 
   clearFind() {
+    find.key = ''
     find.query = ''
     find.ranges = []
     find.index = -1
