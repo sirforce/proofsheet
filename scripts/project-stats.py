@@ -169,6 +169,7 @@ Generated {stats['generated']} by `scripts/project-stats.py` (first-party code o
 | Mermaid diagram types verified | 22 |
 | Save crash test (process killed mid-save) | 150 kills per run, 0 partial files |
 | Library soak (10 min) | ~111,000 verified saves, ~886,000 edits, 0 corrupted |
+| Overnight UI soak (8 h, real app) | 101,518 actions, 4,054 saves verified byte for byte, 0 failures; 480 bytes leaked (TextKit) |
 | Keystroke to screen, 1 MB file with coloring | p95 14.3 ms (budget 16 ms, Debug build) |
 | Languages recognized for highlighting | {len(linguist['lookup']):,} names/aliases → {len(linguist['shiki'])} grammars |
 | Emoji shortcodes | {len(emoji):,} Unicode + {len(custom_emoji)} GitHub-only |

@@ -28,6 +28,14 @@ Native-feel review against TextEdit and Xcode (spec §18.7) and the accessibilit
 | Linked scrolling; click to type; either pane can be hidden | ✅ `testPreviewFollowsTheEditor`, `testClickingThePreviewPlacesTheCursor`, `testEitherPaneCanBeHidden` |
 | Nothing behaves like a web page: the editor is native text; the preview is read-only and opens links | ✅ |
 
+## Stability (overnight soak, `scripts/soak-ui.sh 8`)
+
+| Check | Result |
+| --- | --- |
+| 8 hours of scripted typing, Format commands, undo, paste and saves in the real app | ✅ 101,518 actions, 4,054 saves each verified byte for byte, 0 failures (`SoakUITests`) |
+| `leaks` every 20 minutes (23 samples) | ✅ 0 for the first 80 minutes; 30 leaks, 480 bytes in total by the end, all TextKit-internal `NSCountableTextLocation` (16 bytes each) |
+| Memory (physical footprint) | 93 MB at 20 minutes → 233 MB at 7 h 40; growth slows after about 4 hours (likely the session's undo history) |
+
 ## Performance (Apple M2 Max, Debug build, measured in the app)
 
 | Metric | Budget | Measured |

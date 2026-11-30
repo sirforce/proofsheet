@@ -19,7 +19,7 @@
 - **External and network drives:** images and links next to Markdown files on any mounted volume now load in Quick Look, thumbnails and the viewer.
 - **Export as PDF** to any location you choose, including other drives.
 
-**Quality:** crash tests (a saving process killed at random points: always the complete old or new file), race tests against git-style writers, a 10-minute soak with every save verified, keystroke latency p95 14 ms on a 1 MB file.
+**Quality:** crash tests (a saving process killed at random points: always the complete old or new file), race tests against git-style writers, a 10-minute library soak with every save verified, an 8-hour overnight soak of the real app (101,518 actions, 4,054 verified saves, 0 failures), keystroke latency p95 14 ms on a 1 MB file.
 
 ## 1.0.0 — 2026-11-29
 
