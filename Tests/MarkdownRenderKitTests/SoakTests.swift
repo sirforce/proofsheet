@@ -73,7 +73,8 @@ struct SoakTests {
                 edits += 1
                 // Skip states with a split surrogate pair (the editor never produces them).
                 let text = storage as String
-                guard Array(text.utf16) == Array((storage as String).utf16), String(text.utf16) != nil else { continue }
+                // A split surrogate pair can't be encoded; the editor never produces one.
+                guard text.utf16.count == storage.length, Array(text.utf16) == Array((storage as String).utf16) else { continue }
                 if Int.random(in: 0..<8, using: &generator) == 0 {
                     let bytes = EditableText(text: text, encoding: opened.encoding).encoded()
                     try SafeSave.write(bytes, to: file, expectedOriginal: onDisk, backup: backups)

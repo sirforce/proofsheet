@@ -54,8 +54,9 @@ enum MainMenu {
 
         // Edit
         let edit = submenu(String(localized: "Edit"), in: main)
-        edit.addItem(withTitle: String(localized: "Undo"), action: Selector(("undo:")), keyEquivalent: "z")
-        edit.addItem(item(String(localized: "Redo"), Selector(("redo:")), "z", [.command, .shift]))
+        // NSWindow and NSTextView implement undo:/redo: (no public protocol to name with #selector).
+        edit.addItem(withTitle: String(localized: "Undo"), action: NSSelectorFromString("undo:"), keyEquivalent: "z")
+        edit.addItem(item(String(localized: "Redo"), NSSelectorFromString("redo:"), "z", [.command, .shift]))
         edit.addItem(.separator())
         edit.addItem(withTitle: String(localized: "Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         edit.addItem(withTitle: String(localized: "Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")

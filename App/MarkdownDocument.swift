@@ -41,12 +41,16 @@ final class MarkdownDocument: NSDocument {
     /// Opens the current bytes for editing, or explains why they must stay read-only.
     func beginEditing() -> Result<EditableText, EditableText.ReadOnlyReason> {
         let result = EditableText.open(data)
-        if case .success(let editable) = result { editingEncoding = editable.encoding }
+        if case .success(let editable) = result {
+            editingEncoding = editable.encoding
+            writableType = fileType ?? "net.daringfireball.markdown"
+        }
         return result
     }
 
     func endEditing() {
         editingEncoding = nil
+        writableType = nil
     }
 
     /// The bytes the document currently represents (the editor's text while editing).
@@ -65,18 +69,22 @@ final class MarkdownDocument: NSDocument {
         return currentData
     }
 
-    override func writeSafely(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType) throws {
-        // Saving over the document itself: byte-exact safe save (temp file + replace, metadata
-        // kept, verified). Duplicates and exports to other locations use the standard path.
-        guard isEditing, url.standardizedFileURL == fileURL?.standardizedFileURL,
-              saveOperation == .saveOperation || saveOperation == .autosaveInPlaceOperation else {
-            return try super.writeSafely(to: url, ofType: typeName, for: saveOperation)
+    /// AppKit declares this nonisolated; with asynchronous writing off (`canAsynchronouslyWrite`)
+    /// it is always called on the main thread, so it runs on the main actor.
+    nonisolated override func writeSafely(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType) throws {
+        try MainActor.assumeIsolated {
+            // Saving over the document itself: byte-exact safe save (temp file + replace, metadata
+            // kept, verified). Duplicates and exports to other locations use the standard path.
+            guard isEditing, url.standardizedFileURL == fileURL?.standardizedFileURL,
+                  saveOperation == .saveOperation || saveOperation == .autosaveInPlaceOperation else {
+                return try super.writeSafely(to: url, ofType: typeName, for: saveOperation)
+            }
+            let bytes = try data(ofType: typeName)
+            try SafeSave.write(bytes, to: url, expectedOriginal: data, backup: Self.backups)
+            data = bytes
+            sourceText = TextDecoding.decode(bytes)
+            onSaved?()
         }
-        let bytes = try data(ofType: typeName)
-        try SafeSave.write(bytes, to: url, expectedOriginal: data, backup: Self.backups)
-        data = bytes
-        sourceText = TextDecoding.decode(bytes)
-        onSaved?()
     }
 
     nonisolated override func read(from data: Data, ofType typeName: String) throws {
@@ -94,8 +102,11 @@ final class MarkdownDocument: NSDocument {
 
     // MARK: Writing only in Edit mode (spec §18.6: only an explicit command enables writing)
 
-    override func writableTypes(for saveOperation: NSDocument.SaveOperationType) -> [String] {
-        isEditing ? [fileType ?? "net.daringfireball.markdown"] : []
+    /// The type Edit mode may write (set on the main actor; AppKit may ask from any thread).
+    nonisolated(unsafe) private var writableType: String?
+
+    nonisolated override func writableTypes(for saveOperation: NSDocument.SaveOperationType) -> [String] {
+        writableType.map { [$0] } ?? []
     }
     override func canAsynchronouslyWrite(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType) -> Bool { false }
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
@@ -136,9 +147,10 @@ final class MarkdownDocument: NSDocument {
     /// Set while the user hasn't chosen a version yet; autosave waits until they do.
     var hasUnresolvedExternalChange = false
 
-    override func autosave(withImplicitCancellability autosavingIsImplicitlyCancellable: Bool, completionHandler: @escaping @Sendable ((any Error)?) -> Void) {
-        if hasUnresolvedExternalChange { completionHandler(nil); return }
-        super.autosave(withImplicitCancellability: autosavingIsImplicitlyCancellable, completionHandler: completionHandler)
+    /// AppKit autosaves only documents with unautosaved changes; while the user is choosing a
+    /// version, there is nothing to autosave yet.
+    override var hasUnautosavedChanges: Bool {
+        hasUnresolvedExternalChange ? false : super.hasUnautosavedChanges
     }
 
     private func reloadFromDisk() {

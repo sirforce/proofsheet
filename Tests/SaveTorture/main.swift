@@ -16,6 +16,6 @@ print("ready")
 fflush(stdout)
 var iteration = 0
 while true {
-    try? SafeSave.write(iteration.isMultiple(of: 2) ? versionA : versionB, to: url)
+    _ = try? SafeSave.write(iteration.isMultiple(of: 2) ? versionA : versionB, to: url)
     iteration += 1
 }
