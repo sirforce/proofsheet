@@ -41,8 +41,9 @@ extension ProofsheetSettings {
     }
 
     /// "Document Appearance" submenu with Auto / Light / Dark, checkmark on the current choice.
+    /// A nil target sends the choice up the responder chain.
     @MainActor
-    public static func appearanceMenu(target: AnyObject, action: Selector) -> NSMenu {
+    public static func appearanceMenu(target: AnyObject?, action: Selector) -> NSMenu {
         let menu = NSMenu(title: String(localized: "Appearance"))
         let current = ProofsheetSettings.load().appearance
         for option in Appearance.allCases {

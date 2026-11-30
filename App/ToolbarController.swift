@@ -6,15 +6,16 @@ import MarkdownRenderKit
 @MainActor
 final class ToolbarController: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     let toolbar: NSToolbar
-    private weak var windowController: DocumentWindowController?
+    private weak var host: HostWindowController?
+    private var document: DocumentViewController? { host?.activeDocument }
     private var searchItem: NSSearchToolbarItem?
     private var appearanceItem: NSMenuToolbarItem?
     private var editItem: NSToolbarItem?
 
     /// Shows the Edit button as on while the window is in Edit mode.
     func updateEditItem() {
-        guard let editItem, let windowController else { return }
-        let editing = windowController.isEditing
+        guard let editItem else { return }
+        let editing = document?.isEditing ?? false
         editItem.image = NSImage(systemSymbolName: editing ? "pencil.circle.fill" : "pencil.circle",
                                  accessibilityDescription: editing ? String(localized: "Stop Editing") : String(localized: "Edit"))
         editItem.toolTip = editing ? String(localized: "Stop editing (⇧⌘E)") : String(localized: "Edit the Markdown source (⇧⌘E)")
@@ -27,9 +28,8 @@ final class ToolbarController: NSObject, NSToolbarDelegate, NSSearchFieldDelegat
     private func refresh(_ item: NSMenuToolbarItem) {
         let current = ProofsheetSettings.load().appearance
         item.image = NSImage(systemSymbolName: current.symbolName, accessibilityDescription: String(localized: "Appearance: \(current.title)"))
-        if let windowController {
-            item.menu = ProofsheetSettings.appearanceMenu(target: windowController, action: #selector(DocumentWindowController.chooseAppearance(_:)))
-        }
+        // Targets the first responder: whichever document the window shows.
+        item.menu = ProofsheetSettings.appearanceMenu(target: nil, action: #selector(DocumentViewController.chooseAppearance(_:)))
     }
 
     private enum ID {
@@ -44,8 +44,8 @@ final class ToolbarController: NSObject, NSToolbarDelegate, NSSearchFieldDelegat
         static let edit = NSToolbarItem.Identifier("edit")
     }
 
-    init(windowController: DocumentWindowController) {
-        self.windowController = windowController
+    init(host: HostWindowController) {
+        self.host = host
         toolbar = NSToolbar(identifier: "ProofsheetDocumentToolbar")
         super.init()
         toolbar.delegate = self
@@ -76,7 +76,7 @@ final class ToolbarController: NSObject, NSToolbarDelegate, NSSearchFieldDelegat
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         switch id {
         case ID.toggleSidebar:
-            return button(id, label: String(localized: "Sidebar"), symbol: "sidebar.left", action: #selector(DocumentWindowController.toggleTableOfContents(_:)),
+            return button(id, label: String(localized: "Sidebar"), symbol: "sidebar.left", action: #selector(HostWindowController.toggleTableOfContents(_:)),
                           tip: String(localized: "Show or hide the table of contents"))
         case ID.zoom:
             let group = NSToolbarItemGroup(itemIdentifier: id, images: [
@@ -89,7 +89,7 @@ final class ToolbarController: NSObject, NSToolbarDelegate, NSSearchFieldDelegat
             group.toolTip = String(localized: "Zoom out or in")
             return group
         case ID.actualSize:
-            return button(id, label: String(localized: "Actual Size"), symbol: "1.magnifyingglass", action: #selector(DocumentWindowController.actualSize(_:)),
+            return button(id, label: String(localized: "Actual Size"), symbol: "1.magnifyingglass", action: #selector(DocumentViewController.actualSize(_:)),
                           tip: String(localized: "Show the document at its actual size"))
         case ID.appearance:
             let item = NSMenuToolbarItem(itemIdentifier: id)
@@ -106,7 +106,7 @@ final class ToolbarController: NSObject, NSToolbarDelegate, NSSearchFieldDelegat
             item.delegate = self
             return item
         case ID.edit:
-            let item = button(id, label: String(localized: "Edit"), symbol: "pencil.circle", action: #selector(DocumentWindowController.toggleEditMode(_:)),
+            let item = button(id, label: String(localized: "Edit"), symbol: "pencil.circle", action: #selector(DocumentViewController.toggleEditMode(_:)),
                               tip: String(localized: "Edit the Markdown source (⇧⌘E)"))
             editItem = item
             updateEditItem()
@@ -115,7 +115,7 @@ final class ToolbarController: NSObject, NSToolbarDelegate, NSSearchFieldDelegat
             return button(id, label: String(localized: "Print"), symbol: "printer", action: #selector(NSDocument.printDocument(_:)),
                           tip: String(localized: "Print the document"))
         case ID.editor:
-            return button(id, label: String(localized: "Open in Editor"), symbol: "square.and.pencil", action: #selector(DocumentWindowController.openInEditor(_:)),
+            return button(id, label: String(localized: "Open in Editor"), symbol: "square.and.pencil", action: #selector(DocumentViewController.openInEditor(_:)),
                           tip: String(localized: "Open the file in your Markdown editor"))
         case ID.search:
             let item = NSSearchToolbarItem(itemIdentifier: id)
@@ -149,11 +149,11 @@ final class ToolbarController: NSObject, NSToolbarDelegate, NSSearchFieldDelegat
     }
 
     @objc private func zoomSegment(_ sender: NSToolbarItemGroup) {
-        if sender.selectedIndex == 0 { windowController?.zoomOut(sender) } else { windowController?.zoomIn(sender) }
+        if sender.selectedIndex == 0 { document?.zoomOut(sender) } else { document?.zoomIn(sender) }
     }
 
     @objc private func searchChanged(_ sender: NSSearchField) {
-        windowController?.find(direction: .next, newQuery: sender.stringValue)
+        document?.find(direction: .next, newQuery: sender.stringValue)
     }
 
     // Return = next match, Shift-Return = previous, Escape = clear.
@@ -161,12 +161,12 @@ final class ToolbarController: NSObject, NSToolbarDelegate, NSSearchFieldDelegat
         switch selector {
         case #selector(NSResponder.insertNewline(_:)):
             let previous = NSApp.currentEvent?.modifierFlags.contains(.shift) == true
-            windowController?.find(direction: previous ? .previous : .next, newQuery: (control as? NSSearchField)?.stringValue)
+            document?.find(direction: previous ? .previous : .next, newQuery: (control as? NSSearchField)?.stringValue)
             return true
         case #selector(NSResponder.cancelOperation(_:)):
             searchString = ""
-            windowController?.find(direction: .next, newQuery: "")
-            windowController?.window?.makeFirstResponder(windowController?.content.renderer?.webView)
+            document?.find(direction: .next, newQuery: "")
+            host?.window?.makeFirstResponder(document?.content.renderer?.webView)
             return true
         default:
             return false
@@ -176,7 +176,7 @@ final class ToolbarController: NSObject, NSToolbarDelegate, NSSearchFieldDelegat
 
 extension ToolbarController: NSSharingServicePickerToolbarItemDelegate {
     func items(for pickerToolbarItem: NSSharingServicePickerToolbarItem) -> [Any] {
-        guard let url = windowController?.markdownDocument?.fileURL else { return [] }
+        guard let url = document?.markdownDocument?.fileURL else { return [] }
         return [url]
     }
 }

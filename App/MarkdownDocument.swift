@@ -96,6 +96,34 @@ final class MarkdownDocument: NSDocument {
         }
     }
 
+    /// The viewer showing this document (in its own window or a folder window).
+    weak var viewController: DocumentViewController?
+    /// The folder window holding this document, when it was opened from one (spec §19.1).
+    weak var folderHost: FolderWindowController?
+
+    /// Posted when the edited state may have changed (the Files sidebar's dots).
+    static let editedStateDidChange = Notification.Name("MarkdownDocumentEditedStateDidChange")
+
+    override func updateChangeCount(_ change: NSDocument.ChangeType) {
+        super.updateChangeCount(change)
+        NotificationCenter.default.post(name: Self.editedStateDidChange, object: self)
+    }
+
+    override func updateChangeCount(withToken changeCountToken: Any, for saveOperation: NSDocument.SaveOperationType) {
+        super.updateChangeCount(withToken: changeCountToken, for: saveOperation)
+        NotificationCenter.default.post(name: Self.editedStateDidChange, object: self)
+    }
+
+    /// Opening a file that a folder window holds in the background shows it there.
+    override func showWindows() {
+        if windowControllers.isEmpty, let folderHost, let url = fileURL {
+            folderHost.showWindow(nil)
+            folderHost.showFile(url)
+            return
+        }
+        super.showWindows()
+    }
+
     override func makeWindowControllers() {
         addWindowController(DocumentWindowController(document: self))
     }
@@ -125,7 +153,7 @@ final class MarkdownDocument: NSDocument {
 
     /// Print goes through the window controller's print job (offscreen, print-sized web view).
     override func printDocument(_ sender: Any?) {
-        (windowControllers.first as? DocumentWindowController)?.printWholeDocument(sender)
+        viewController?.printWholeDocument(sender)
     }
 
     /// Page Setup: remember paper and orientation per document.

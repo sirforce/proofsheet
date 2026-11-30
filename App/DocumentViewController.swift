@@ -1,0 +1,821 @@
+import AppKit
+import MarkdownRenderKit
+import os
+
+/// One document's viewer (spec §7, §18): rendered document, and in Edit mode the source
+/// beside it, plus everything that belongs to the document — zoom, find, appearance, live
+/// reload, links, print and PDF, external changes. A window (`HostWindowController`) shows
+/// one at a time: a single-file window has exactly one; a folder window switches between them.
+final class DocumentViewController: NSSplitViewController {
+    let logger = MarkdownRenderKit.logger(category: "viewer")
+    /// The document's table of contents, shown in the window's sidebar.
+    let tableOfContents = SidebarViewController()
+    let content = ContentViewController()
+    let editor = EditorViewController()
+    private var editorItem: NSSplitViewItem?
+    private var contentItem: NSSplitViewItem!
+    /// Linked scrolling: the latest line to show in the preview (coalesced while scrolling).
+    private var pendingPreviewLine: Double?
+    private var previewScrollTask: Task<Void, Never>?
+    private var previewTask: Task<Void, Never>?
+    private var infoPanel: DocumentInfoPanelController?
+    private var findPanel: FindReplacePanelController?
+    private var changeBar: ExternalChangeBar?
+    /// "Updated with changes made by another app" (Edit mode), with the text it replaced.
+    private var reloadBar: ExternalChangeBar?
+    private var textBeforeReload: String?
+    /// Set while this window itself loads the disk version (Use Other Version).
+    private var adoptingDiskVersion = false
+    private var pendingDiskData: Data?
+    private var compareWindow: CompareWindowController?
+    private var infoTask: Task<Void, Never>?
+    private var sharedDefaultsObservation: NSKeyValueObservation?
+
+    private(set) weak var markdownDocument: MarkdownDocument?
+    /// The window currently showing this document.
+    weak var host: HostWindowController?
+    var toolbarController: ToolbarController? { host?.toolbarController }
+    private var window: NSWindow? { view.window }
+
+    static let zoomLevels: [Double] = [0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0]
+
+    init(document: MarkdownDocument) {
+        markdownDocument = document
+        super.init(nibName: nil, bundle: nil)
+        document.viewController = self
+        configure(document: document)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    private func configure(document: MarkdownDocument) {
+        let settings = ProofsheetSettings.load()
+        contentItem = NSSplitViewItem(viewController: content)
+        contentItem.minimumThickness = 320
+        addSplitViewItem(contentItem)
+
+        tableOfContents.onSelectHeading = { [weak self] anchor in self?.scrollToHeading(anchor) }
+        tableOfContents.onPrintSection = { [weak self] anchor in self?.printSection(anchor) }
+        content.onSectionChange = { [weak self] anchor in self?.tableOfContents.highlight(anchor) }
+        content.onLinkActivated = { [weak self] url, modifiers in self?.open(link: url, modifiers: modifiers) }
+        content.editorMenuItems = { [weak self] in
+            guard let self else { return [] }
+            let appearance = NSMenuItem(title: String(localized: "Appearance"), action: nil, keyEquivalent: "")
+            appearance.submenu = ProofsheetSettings.appearanceMenu(target: self, action: #selector(chooseAppearance(_:)))
+            return [openInEditorMenuItem(), appearance]
+        }
+
+        content.zoom = settings.defaultZoom
+        document.onReload = { [weak self] in self?.documentReloaded() }
+        document.onExternalChangeWithUnsavedEdits = { [weak self] data in self?.externalChangeWithUnsavedEdits(data) }
+        editor.onScroll = { [weak self] line in self?.followEditor(to: line) }
+        content.onSourceLine = { [weak self] line in
+            guard let self, self.isEditing, self.editorItem?.isCollapsed == false else { return }
+            self.editor.scrollToLine(line)
+        }
+        editor.textView.onKeystrokeMeasured = { [weak self] in
+            guard let self else { return }
+            let times = self.editor.textView.keystrokeTimes.sorted()
+            guard !times.isEmpty else { return }
+            let p95 = times[min(times.count - 1, Int(Double(times.count) * 0.95))]
+            self.content.keystrokeStats = String(format: "%.1f/%.1f/%d", p95, times.last ?? 0, times.count)
+        }
+        content.onSourceClick = { [weak self] click in
+            guard let self, self.isEditing, self.editorItem?.isCollapsed == false, self.markdownDocument?.isEditing == true else { return }
+            self.editor.placeCursor(for: click)
+        }
+        editor.onTextChange = { [weak self] in
+            self?.typingDismissesReloadNotice()
+            self?.schedulePreview()
+            self?.scheduleInfoUpdate()
+        }
+        document.onSaved = { [weak self] in
+            self?.updateInfoPanel()
+            guard AppDelegate.isUITesting, let url = self?.markdownDocument?.fileURL, let bytes = try? Data(contentsOf: url) else { return }
+            self?.content.lastSave = bytes.base64EncodedString()
+        }
+        loadViewIfNeeded()
+        applyAppearance()
+        render(preservingScroll: false)
+
+        NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged), name: ProofsheetSettings.didChangeNotification, object: nil)
+        // Changes made in Quick Look (another process) arrive through the shared defaults.
+        sharedDefaultsObservation = SharedSettings.defaults().observe(\.appearance, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor in self?.applyAppearance() }
+        }
+    }
+
+    // MARK: Rendering
+
+    func render(preservingScroll: Bool) {
+        guard let document = markdownDocument else { return }
+        let settings = ProofsheetSettings.load()
+        let data = document.currentData
+        let source = document.currentText ?? ""
+        let url = document.fileURL
+        // Edit mode: link the preview to the editor's position.
+        let editing = isEditing
+        let syncLine = editing && preservingScroll ? editor.topVisibleLine() : nil
+        let lineCount = editing ? editor.lineCount : 0
+        let title = url?.deletingPathExtension().lastPathComponent ?? "Untitled"
+        let renderOptions = RenderOptions(profile: .fileView, showFrontMatter: settings.showFrontMatter)
+        let pageOptions = PageTemplate.Options(allowRemoteImages: settings.loadRemoteImagesInViewer,
+                                               renderMermaid: settings.renderMermaid, renderMath: settings.renderMath)
+        let renderStart = ContinuousClock.now
+        Task { @MainActor in
+            let prepared = await Task.detached(priority: .userInitiated) {
+                DocumentLoader.prepare(data: data, title: title, renderOptions: renderOptions, pageOptions: pageOptions, limits: .unlimited)
+            }.value
+            logger.debug("Prepared document for display")
+            switch prepared {
+            case .page(let html, let rendered, _):
+                lastPage = (html, rendered.features, rendered.title)
+                tableOfContents.headings = rendered.headings.filter { $0.level <= 4 }
+                content.headings = rendered.headings
+                await content.show(page: html, documentURL: url, allowRemoteImages: settings.loadRemoteImagesInViewer,
+                                   source: source, preservingScroll: preservingScroll,
+                                   sourceMap: editing ? rendered.blockLines : nil, sourceLineCount: lineCount, syncLine: syncLine)
+                if AppDelegate.isUITesting {
+                    let elapsed = ContinuousClock.now - renderStart
+                    content.lastPreviewMilliseconds = Int(elapsed.components.seconds * 1000) + Int(elapsed.components.attoseconds / 1_000_000_000_000_000)
+                }
+            case .plainText(let text):
+                tableOfContents.headings = []
+                content.showSource(text)
+            case .unreadable(let reason):
+                tableOfContents.headings = []
+                content.showMessage(reason)
+            }
+        }
+    }
+
+    @objc private func settingsChanged() {
+        applyAppearance()
+        if isEditing { editor.apply(ProofsheetSettings.load()) }
+        render(preservingScroll: true)
+    }
+
+    // MARK: Appearance (View ▸ Appearance; per window)
+
+    /// One Appearance setting (Auto/Light/Dark) shared by every window and Quick Look. Like
+    /// Books' page themes and Mail's message backgrounds, it applies to the document area;
+    /// window chrome (toolbar, sidebar) follows the system.
+    private func applyAppearance() {
+        let appearance = ProofsheetSettings.load().appearance.nsAppearance
+        content.view.appearance = appearance
+        // The source is part of the document too, so it follows the same choice.
+        editor.view.appearance = appearance
+        toolbarController?.updateAppearanceItem()
+        content.appearanceDidChange()
+    }
+
+    @objc func setAppearanceSystem(_ sender: Any?) { ProofsheetSettings.setAppearance(.system) }
+    @objc func setAppearanceLight(_ sender: Any?) { ProofsheetSettings.setAppearance(.light) }
+    @objc func setAppearanceDark(_ sender: Any?) { ProofsheetSettings.setAppearance(.dark) }
+
+    /// Menu items carrying the choice as representedObject (toolbar menu, context menu).
+    @objc func chooseAppearance(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let value = ProofsheetSettings.Appearance(rawValue: raw) else { return }
+        ProofsheetSettings.setAppearance(value)
+    }
+
+    // MARK: Zoom (page zoom, 50–400%)
+
+    @objc func zoomIn(_ sender: Any?) {
+        content.zoom = Self.zoomLevels.first(where: { $0 > content.zoom + 0.001 }) ?? 4.0
+        host?.invalidateRestorableState()
+    }
+
+    @objc func zoomOut(_ sender: Any?) {
+        content.zoom = Self.zoomLevels.last(where: { $0 < content.zoom - 0.001 }) ?? 0.5
+        host?.invalidateRestorableState()
+    }
+
+    @objc func actualSize(_ sender: Any?) {
+        content.zoom = 1.0
+        host?.invalidateRestorableState()
+    }
+
+    @objc func zoomToFitWidth(_ sender: Any?) {
+        content.zoomToFitWidth()
+        host?.invalidateRestorableState()
+    }
+
+    // MARK: Sidebar and source
+
+    @objc func toggleSource(_ sender: Any?) {
+        content.toggleSource()
+    }
+
+    private func scrollToHeading(_ anchor: String) {
+        Task { await content.scrollToHeading(anchor) }
+    }
+
+    // MARK: Find (toolbar search field; ⌘F, ⌘G, ⇧⌘G, ⌘E)
+
+    @objc override func performTextFinderAction(_ sender: Any?) {
+        let tag = (sender as? NSValidatedUserInterfaceItem)?.tag ?? NSTextFinder.Action.showFindInterface.rawValue
+        switch NSTextFinder.Action(rawValue: tag) {
+        case .showFindInterface?:
+            toolbarController?.focusSearch()
+        case .nextMatch?:
+            find(direction: .next)
+        case .previousMatch?:
+            find(direction: .previous)
+        case .setSearchString?:
+            Task {
+                let selection = await content.renderer?.selectedText() ?? ""
+                guard !selection.isEmpty else { return }
+                toolbarController?.searchString = selection
+                find(direction: .next, newQuery: selection)
+            }
+        default:
+            toolbarController?.focusSearch()
+        }
+    }
+
+    func find(direction: WebRenderer.FindDirection, newQuery: String? = nil) {
+        let query = newQuery ?? toolbarController?.searchString ?? ""
+        Task { await content.find(query, direction: direction) }
+    }
+
+    // MARK: Links (spec §7)
+
+    func open(link url: URL, modifiers: NSEvent.ModifierFlags) {
+        if url.scheme == PageTemplate.scheme, url.host == PageTemplate.documentHost {
+            let fileURL = URL(fileURLWithPath: url.path(percentEncoded: false))
+            let fragment = url.fragment
+            if DocumentTypes.isMarkdown(fileURL) {
+                // A folder window shows files inside its folder itself.
+                if host?.showMarkdownFile(fileURL, fragment: fragment) == true { return }
+                NSDocumentController.shared.openDocument(withContentsOf: fileURL, display: true) { document, _, error in
+                    if let error { NSApp.presentError(error); return }
+                    if let fragment, let controller = (document as? MarkdownDocument)?.viewController {
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(300))
+                            await controller.content.scrollToHeading(fragment)
+                        }
+                    }
+                }
+            } else {
+                NSWorkspace.shared.open(fileURL)
+            }
+            return
+        }
+        guard let scheme = url.scheme?.lowercased(), ["http", "https", "mailto"].contains(scheme) else {
+            logger.info("Ignored link with unsupported scheme")
+            return
+        }
+        NSWorkspace.shared.open(url)
+    }
+
+    // MARK: Open in Editor (spec §7)
+
+    func openInEditorMenuItem() -> NSMenuItem {
+        let item = NSMenuItem(title: EditorLauncher.menuTitle(for: markdownDocument?.fileURL), action: #selector(openInEditor(_:)), keyEquivalent: "")
+        item.target = self
+        return item
+    }
+
+    @objc func openInEditor(_ sender: Any?) {
+        guard let url = markdownDocument?.fileURL else { return }
+        Task {
+            let anchor = await content.renderer?.currentSection()
+            let line = anchor.flatMap { id in content.headings.first(where: { $0.anchor == id })?.sourceLine }
+            EditorLauncher.open(url, line: line, presentingWindow: window)
+        }
+    }
+
+    // MARK: Print and PDF (spec §8)
+
+    private var lastPage: (html: String, features: RenderedDocument.Features, title: String?)?
+    private var activePrintJob: PrintJob?
+
+    private var printTitle: String { markdownDocument?.fileURL?.lastPathComponent ?? (window?.title ?? "Untitled") }
+
+    @objc func printWholeDocument(_ sender: Any?) {
+        Task { await runPrint(section: nil) }
+    }
+
+    @objc func printSection(_ anchor: String) {
+        Task { await runPrint(section: anchor) }
+    }
+
+    private func runPrint(section anchor: String?) async {
+        guard activePrintJob == nil, let window, let lastPage else { NSSound.beep(); return }
+        let url = markdownDocument?.fileURL
+        let (info, options) = PrintSettingsStore.settings(for: url, base: markdownDocument?.printInfo ?? .shared)
+        let allowRemote = ProofsheetSettings.load().loadRemoteImagesInViewer
+
+        var printContent = PrintContent.page(lastPage.html)
+        var selection: String?
+        if let anchor {
+            guard let html = try? await content.renderer?.webView.callAsyncJavaScript(
+                "return window.Proofsheet?.sectionHTML(id)", arguments: ["id": anchor], contentWorld: .page) as? String else { return }
+            printContent = .fragment(html, features: lastPage.features)
+        } else {
+            selection = try? await content.renderer?.webView.callAsyncJavaScript(
+                "return window.Proofsheet?.selectionHTML()", arguments: [:], contentWorld: .page) as? String
+        }
+
+        if AppDelegate.isUITesting {
+            // Safety: UI tests must never reach a real printer, even if Print gets pressed.
+            info.jobDisposition = .save
+            info.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] =
+                FileManager.default.temporaryDirectory.appending(path: "ui-print-\(UUID().uuidString).pdf")
+        }
+        let job = PrintJob(content: printContent, title: printTitle, documentURL: url, printInfo: info, options: options, allowRemoteImages: allowRemote)
+        job.respectsPrintableArea = true
+        activePrintJob = job
+        defer { activePrintJob = nil }
+        guard await job.prepare() else { NSSound.beep(); return }
+        content.lastPrint = "\(anchor == nil ? "document" : "section"):\(job.measuredPageCount ?? 0)"
+
+        let operation = job.makeOperation()
+        operation.showsPrintPanel = true
+        operation.showsProgressPanel = true
+        let panel = operation.printPanel
+        panel.options = [.showsCopies, .showsPageRange, .showsPaperSize, .showsOrientation,
+                         .showsScaling, .showsPreview, .showsPageSetupAccessory]
+        var latestOptions = options
+        let hasSelection = selection?.isEmpty == false
+        let accessory = PrintAccessoryController(job: job, offersSelection: hasSelection) { latestOptions = $0 }
+        // "Print: Selected Text" swaps the printed content (spec §8 selection printing).
+        let fullContent = printContent
+        let selectionHTML = selection ?? ""
+        accessory.onContentChange = { [weak accessory] selected in
+            Task { @MainActor in
+                await job.replaceContent(selected ? .fragment(selectionHTML, features: lastPage.features) : fullContent)
+                accessory?.layoutVersion += 1
+            }
+        }
+        panel.addAccessoryController(accessory)
+
+        if await PrintJob.run(operation, for: window) {
+            PrintSettingsStore.save(job.printInfo, options: latestOptions, for: url)
+        }
+    }
+
+    @objc func exportAsPDF(_ sender: Any?) {
+        guard let window, let lastPage else { return }
+        let url = markdownDocument?.fileURL
+        if AppDelegate.isUITesting {
+            // The sandboxed save panel runs in a system service UI tests can't drive; export to
+            // the app's temporary folder and report the result through the testing hook.
+            let destination = FileManager.default.temporaryDirectory.appending(path: "ui-export-\(UUID().uuidString).pdf")
+            Task { await exportPDF(lastPage: lastPage, to: destination) }
+            return
+        }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.pdf]
+        panel.nameFieldStringValue = (url?.deletingPathExtension().lastPathComponent ?? "Untitled") + ".pdf"
+        if let directory = url?.deletingLastPathComponent() { panel.directoryURL = directory }
+        panel.isExtensionHidden = false
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let destination = panel.url, let self else { return }
+            Task { @MainActor in await self.exportPDF(lastPage: lastPage, to: destination) }
+        }
+    }
+
+    private func exportPDF(lastPage: (html: String, features: RenderedDocument.Features, title: String?), to destination: URL) async {
+        let url = markdownDocument?.fileURL
+        let (info, options) = PrintSettingsStore.settings(for: url, base: markdownDocument?.printInfo ?? .shared)
+        let job = PrintJob(content: .page(lastPage.html), title: printTitle, documentURL: url, printInfo: info,
+                           options: options, allowRemoteImages: ProofsheetSettings.load().loadRemoteImagesInViewer)
+        guard await job.prepare() else { NSSound.beep(); return }
+        do {
+            let title = lastPage.title ?? url?.deletingPathExtension().lastPathComponent ?? "Untitled"
+            let result = try await PDFExporter.export(job, to: destination, documentTitle: title)
+            logger.info("Exported PDF: \(result.pageCount, privacy: .public) pages, \(result.outlineEntries, privacy: .public) bookmarks")
+            content.lastExport = "pages:\(result.pageCount),outline:\(result.outlineEntries)"
+        } catch {
+            presentError(error)
+        }
+    }
+
+    // MARK: Validation
+
+    // MARK: Edit mode (spec §18.4)
+
+    var isEditing: Bool { editorItem != nil }
+
+    /// View ▸ Edit (⇧⌘E): source on the left, live preview on the right. Writing to the file is
+    /// enabled only here, and only when the file can be saved byte for byte.
+    @objc func toggleEditMode(_ sender: Any?) {
+        if isEditing { leaveEditMode() } else { enterEditMode() }
+    }
+
+    private func enterEditMode() {
+        guard let document = markdownDocument, editorItem == nil else { return }
+        switch document.beginEditing() {
+        case .success(let editable):
+            editor.load(text: editable.text, readOnlyReason: nil)
+            document.editorText = { [weak self] in self?.editor.text ?? "" }
+        case .failure(let reason):
+            editor.load(text: document.sourceText ?? "", readOnlyReason: reason.explanation)
+        }
+        if content.isShowingSource { content.toggleSource() }
+        editor.apply(ProofsheetSettings.load())
+        let item = NSSplitViewItem(viewController: editor)
+        item.minimumThickness = 280
+        item.holdingPriority = .defaultLow
+        insertSplitViewItem(item, at: 0)
+        editorItem = item
+        if let window, window.frame.width < 1200 {
+            var frame = window.frame
+            frame.size.width = min(1200, window.screen?.visibleFrame.width ?? 1200)
+            window.setFrame(frame, display: true, animate: true)
+        }
+        // Source and preview start at equal widths.
+        splitView.layoutSubtreeIfNeeded()
+        splitView.setPosition(splitView.bounds.width / 2, ofDividerAt: 0)
+        window?.makeFirstResponder(editor.textView)
+        toolbarController?.updateEditItem()
+        updateInfoPanel()
+        render(preservingScroll: true) // gives the preview the source-line map for linked scrolling
+    }
+
+    private func leaveEditMode() {
+        guard let document = markdownDocument, let item = editorItem else { return }
+        let finish = { [weak self] in
+            guard let self else { return }
+            removeSplitViewItem(item)
+            hideReloadNotice()
+            editorItem = nil
+            contentItem.isCollapsed = false
+            document.editorText = nil
+            document.endEditing()
+            toolbarController?.updateEditItem()
+            render(preservingScroll: true)
+            updateInfoPanel()
+        }
+        // Unsaved edits are saved first (autosave in place, as everywhere in macOS).
+        guard document.isDocumentEdited else { finish(); return }
+        document.save(withDelegate: nil, didSave: nil, contextInfo: nil)
+        DispatchQueue.main.async { if !document.isDocumentEdited { finish() } }
+    }
+
+    /// The editor scrolled: move the preview to the same source line (coalesced per frame).
+    private func followEditor(to line: Double) {
+        guard contentItem.isCollapsed == false else { return }
+        pendingPreviewLine = line
+        guard previewScrollTask == nil else { return }
+        previewScrollTask = Task { @MainActor [weak self] in
+            while let self, let line = self.pendingPreviewLine {
+                self.pendingPreviewLine = nil
+                await self.content.scrollPreview(toSourceLine: line)
+            }
+            self?.previewScrollTask = nil
+        }
+    }
+
+    // MARK: Hiding panes (spec §18.4: each pane can be hidden)
+
+    @objc func toggleEditorPane(_ sender: Any?) {
+        guard let editorItem else { return }
+        if !editorItem.isCollapsed, contentItem.isCollapsed { contentItem.animator().isCollapsed = false }
+        editorItem.animator().isCollapsed.toggle()
+        if !editorItem.isCollapsed { window?.makeFirstResponder(editor.textView) }
+    }
+
+    @objc func togglePreviewPane(_ sender: Any?) {
+        guard let editorItem else { return }
+        if !contentItem.isCollapsed, editorItem.isCollapsed { editorItem.animator().isCollapsed = false }
+        contentItem.animator().isCollapsed.toggle()
+        if !contentItem.isCollapsed { render(preservingScroll: true) }
+    }
+
+    /// Live preview: re-render after a ~150 ms pause in typing.
+    private func schedulePreview() {
+        previewTask?.cancel()
+        previewTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            self?.render(preservingScroll: true)
+        }
+    }
+
+    // MARK: Find and Replace with regular expressions (spec §18.4)
+
+    @objc func showRegexFindReplace(_ sender: Any?) {
+        if findPanel == nil {
+            findPanel = FindReplacePanelController()
+            if let panel = findPanel?.window, let window {
+                panel.setFrameTopLeftPoint(NSPoint(x: window.frame.midX - 260, y: window.frame.maxY - 80))
+            }
+        }
+        findPanel?.model.textView = editor.textView
+        let selection = editor.textView.selectedRange()
+        if selection.length > 0, selection.length < 200 {
+            findPanel?.model.find = (editor.text as NSString).substring(with: selection)
+        }
+        findPanel?.model.refresh()
+        findPanel?.showWindow(sender)
+    }
+
+    // MARK: Show Invisibles and Document Info (spec §18.4)
+
+    @objc func toggleInvisibles(_ sender: Any?) {
+        var settings = ProofsheetSettings.load()
+        settings.editorShowInvisibles.toggle()
+        settings.save()
+        NotificationCenter.default.post(name: ProofsheetSettings.didChangeNotification, object: nil)
+    }
+
+    @objc func showDocumentInfo(_ sender: Any?) {
+        if infoPanel == nil {
+            infoPanel = DocumentInfoPanelController(title: String(localized: "Info: \(markdownDocument?.displayName ?? "")"))
+            if let panel = infoPanel?.window, let window {
+                panel.setFrameTopLeftPoint(NSPoint(x: window.frame.maxX + 8, y: window.frame.maxY))
+            }
+        }
+        updateInfoPanel()
+        infoPanel?.showWindow(sender)
+    }
+
+    private func scheduleInfoUpdate() {
+        guard infoPanel?.window?.isVisible == true else { return }
+        infoTask?.cancel()
+        infoTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            self?.updateInfoPanel()
+        }
+    }
+
+    func updateInfoPanel() {
+        guard let infoPanel, let document = markdownDocument else { return }
+        infoPanel.window?.title = String(localized: "Info: \(document.displayName ?? "")")
+        infoPanel.model.info = DocumentInfoSnapshot.make(for: document)
+    }
+
+    /// The file changed on disk and there were no unsaved edits. Reading: reload silently.
+    /// Editing: take the new version as an undoable edit and say so, so text typed since the
+    /// last save that the other app didn't have is one ⌘Z away (not silently gone).
+    private func documentReloaded() {
+        if isEditing, let document = markdownDocument, document.isEditing, let text = document.sourceText {
+            let previous = editor.text
+            if adoptingDiskVersion {
+                editor.replaceTextKeepingPosition(text)
+            } else if Array(previous.utf16) != Array(text.utf16) {
+                reloadingUndoably = true
+                editor.replaceTextUndoably(text, actionName: String(localized: "Changes from Another App"))
+                reloadingUndoably = false
+                document.updateChangeCount(.changeCleared) // matches the file on disk
+                showReloadNotice(previous: previous)
+            }
+        }
+        render(preservingScroll: true)
+        updateInfoPanel()
+    }
+
+    /// The file changed on disk while there are unsaved edits: never merge; a non-modal bar
+    /// lets the user keep their version, use the other one, or compare them (spec §18.5).
+    private func externalChangeWithUnsavedEdits(_ diskData: Data) {
+        guard let document = markdownDocument else { return }
+        pendingDiskData = diskData
+        document.hasUnresolvedExternalChange = true
+        if changeBar == nil {
+            let bar = ExternalChangeBar(style: .conflict)
+            bar.onKeepMine = { [weak self] in self?.keepMyVersion() }
+            bar.onUseOther = { [weak self] in self?.useOtherVersion() }
+            bar.onCompare = { [weak self] in self?.compareVersions() }
+            // A document in the background of a folder window shows its bar when selected.
+            window?.addTitlebarAccessoryViewController(bar)
+            changeBar = bar
+        }
+        compareWindow?.close()
+    }
+
+    private var reloadingUndoably = false
+
+    private func showReloadNotice(previous: String) {
+        textBeforeReload = previous
+        if reloadBar == nil {
+            let bar = ExternalChangeBar(style: .reloaded)
+            bar.onUndo = { [weak self] in self?.undoReload() }
+            bar.onDismiss = { [weak self] in self?.hideReloadNotice() }
+            bar.onCompare = { [weak self] in self?.compareWithTextBeforeReload() }
+            window?.addTitlebarAccessoryViewController(bar)
+            reloadBar = bar
+        }
+    }
+
+    private func hideReloadNotice() {
+        if let reloadBar, let index = window?.titlebarAccessoryViewControllers.firstIndex(of: reloadBar) {
+            window?.removeTitlebarAccessoryViewController(at: index)
+        }
+        reloadBar = nil
+        textBeforeReload = nil
+    }
+
+    /// Typing means the user has moved on; the notice goes away.
+    private func typingDismissesReloadNotice() {
+        if reloadBar != nil, !reloadingUndoably { hideReloadNotice() }
+    }
+
+    /// Brings back the text the editor had before the reload (an undoable edit itself).
+    private func undoReload() {
+        guard let previous = textBeforeReload else { hideReloadNotice(); return }
+        hideReloadNotice()
+        guard Array(editor.text.utf16) != Array(previous.utf16) else { return }
+        let textView = editor.textView
+        textView.replace(NSRange(location: 0, length: (textView.string as NSString).length), with: previous,
+                         select: NSRange(location: min(textView.selectedRange().location, (previous as NSString).length), length: 0),
+                         actionName: String(localized: "Undo Changes from Another App"))
+    }
+
+    private func compareWithTextBeforeReload() {
+        guard let document = markdownDocument, let previous = textBeforeReload else { return }
+        let compare = CompareWindowController(fileName: document.displayName ?? "", mine: previous, theirs: editor.text)
+        compare.onKeepMine = { [weak self] in self?.undoReload() }
+        compare.onUseOther = { [weak self] in self?.hideReloadNotice() }
+        compareWindow = compare
+        compare.showWindow(nil)
+    }
+
+    private func resolveExternalChange() {
+        if let changeBar, let index = window?.titlebarAccessoryViewControllers.firstIndex(of: changeBar) {
+            window?.removeTitlebarAccessoryViewController(at: index)
+        }
+        changeBar = nil
+        pendingDiskData = nil
+        markdownDocument?.hasUnresolvedExternalChange = false
+    }
+
+    /// Keep My Version: the next save replaces the file on disk with the window's text.
+    private func keepMyVersion() {
+        guard let document = markdownDocument, let disk = pendingDiskData else { return }
+        document.keepMyVersion(over: disk)
+        resolveExternalChange()
+        updateInfoPanel()
+    }
+
+    /// Use Other Version: the window takes the version on disk; unsaved edits are discarded.
+    private func useOtherVersion() {
+        guard let document = markdownDocument, let disk = pendingDiskData else { return }
+        resolveExternalChange()
+        adoptingDiskVersion = true
+        document.adoptDiskVersion(disk)
+        adoptingDiskVersion = false
+        if let text = document.sourceText { editor.replaceTextKeepingPosition(text) }
+        document.updateChangeCount(.changeCleared)
+        render(preservingScroll: true)
+        updateInfoPanel()
+    }
+
+    private func compareVersions() {
+        guard let document = markdownDocument, let disk = pendingDiskData else { return }
+        let theirs = (try? EditableText.open(disk).get().text) ?? TextDecoding.decode(disk) ?? ""
+        let compare = CompareWindowController(fileName: document.displayName ?? "", mine: editor.text, theirs: theirs)
+        compare.onKeepMine = { [weak self] in self?.keepMyVersion() }
+        compare.onUseOther = { [weak self] in self?.useOtherVersion() }
+        compareWindow = compare
+        compare.showWindow(nil)
+    }
+
+    /// UI-testing only: another writer replaces the file through its own file coordinator,
+    /// exactly how other apps' coordinated saves reach the document. (The sandboxed UI test
+    /// runner can't write files the app has open.)
+    @objc func simulateExternalChange(_ sender: Any?) {
+        guard AppDelegate.isUITesting, let url = markdownDocument?.fileURL else { return }
+        let content = Data("# Notes\n\nChanged elsewhere\n".utf8)
+        DispatchQueue.global().async {
+            var error: NSError?
+            NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: .forReplacing, error: &error) { url in
+                try? content.write(to: url)
+            }
+        }
+    }
+
+    /// UI-testing only: replaces the file the way `git checkout` and many editors do — write a
+    /// temporary file, then rename it over the document — with no file coordination, so the
+    /// change reaches the document only through file-system events.
+    @objc func simulateUncoordinatedReplace(_ sender: Any?) {
+        guard AppDelegate.isUITesting, let url = markdownDocument?.fileURL else { return }
+        let content = Data("# Notes\n\nChanged by git\n".utf8)
+        DispatchQueue.global().async {
+            let temporary = url.deletingLastPathComponent().appending(path: ".git-tmp-\(UUID().uuidString)")
+            try? content.write(to: temporary)
+            _ = rename(temporary.path, url.path)
+        }
+    }
+
+    // MARK: Revert to Original Version (spec §18.5)
+
+    /// The backup taken before the first save of an editing session (kept 7 days).
+    private var originalBackup: URL? {
+        guard let url = markdownDocument?.fileURL else { return nil }
+        return MarkdownDocument.backups.backup(for: url)
+    }
+
+    @objc func revertToOriginalVersion(_ sender: Any?) {
+        guard let window, let backup = originalBackup, let bytes = try? Data(contentsOf: backup) else { NSSound.beep(); return }
+        guard case .success(let original) = EditableText.open(bytes) else { NSSound.beep(); return }
+        let date = (try? backup.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date()
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Revert to the version from before you started editing?")
+        alert.informativeText = String(localized: "The text is replaced with the file as it was on \(date.formatted(date: .abbreviated, time: .shortened)). You can undo this.")
+        alert.addButton(withTitle: String(localized: "Revert"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn, let self else { return }
+            let textView = self.editor.textView
+            textView.replace(NSRange(location: 0, length: (textView.string as NSString).length), with: original.text,
+                             select: NSRange(location: 0, length: 0), actionName: String(localized: "Revert to Original Version"))
+        }
+    }
+
+    @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(toggleEditMode(_:)):
+            item.state = editorItem == nil ? .off : .on
+            return markdownDocument?.fileURL != nil
+        case #selector(toggleEditorPane(_:)):
+            item.title = editorItem?.isCollapsed == true ? String(localized: "Show Editor") : String(localized: "Hide Editor")
+            return isEditing
+        case #selector(togglePreviewPane(_:)):
+            item.title = contentItem.isCollapsed ? String(localized: "Show Preview") : String(localized: "Hide Preview")
+            return isEditing
+        case #selector(toggleInvisibles(_:)):
+            item.state = ProofsheetSettings.load().editorShowInvisibles ? .on : .off
+            return isEditing
+        case #selector(showDocumentInfo(_:)):
+            return markdownDocument != nil
+        case #selector(showRegexFindReplace(_:)):
+            return isEditing
+        case #selector(revertToOriginalVersion(_:)):
+            return isEditing && markdownDocument?.isEditing == true && originalBackup != nil
+        case #selector(zoomIn(_:)): return content.zoom < 3.999
+        case #selector(zoomOut(_:)): return content.zoom > 0.501
+        case #selector(actualSize(_:)): return abs(content.zoom - 1) > 0.001
+        case #selector(toggleSource(_:)):
+            item.title = content.isShowingSource ? String(localized: "Show Rendered Document") : String(localized: "Show Source")
+            return true
+        case #selector(setAppearanceSystem(_:)): item.state = ProofsheetSettings.load().appearance == .system ? .on : .off; return true
+        case #selector(setAppearanceLight(_:)): item.state = ProofsheetSettings.load().appearance == .light ? .on : .off; return true
+        case #selector(setAppearanceDark(_:)): item.state = ProofsheetSettings.load().appearance == .dark ? .on : .off; return true
+        case #selector(exportAsPDF(_:)), #selector(printWholeDocument(_:)): return lastPage != nil && activePrintJob == nil
+        case #selector(openInEditor(_:)):
+            item.title = EditorLauncher.menuTitle(for: markdownDocument?.fileURL)
+            return markdownDocument?.fileURL != nil
+        default: return true
+        }
+    }
+
+    // MARK: Showing in a window
+
+    /// Titlebar bars (external changes) belong to the document; they follow it in and out of
+    /// a folder window.
+    private var titlebarBars: [ExternalChangeBar] { [changeBar, reloadBar].compactMap { $0 } }
+
+    func didBecomeActive() {
+        guard let window else { return }
+        for bar in titlebarBars where !window.titlebarAccessoryViewControllers.contains(bar) {
+            window.addTitlebarAccessoryViewController(bar)
+        }
+        toolbarController?.updateEditItem()
+    }
+
+    func willResignActive() {
+        guard let window else { return }
+        for bar in titlebarBars {
+            if let index = window.titlebarAccessoryViewControllers.firstIndex(of: bar) { window.removeTitlebarAccessoryViewController(at: index) }
+        }
+    }
+
+    /// The window is closing (or the folder window no longer shows this document).
+    func tearDown() {
+        willResignActive()
+        findPanel?.close()
+        compareWindow?.close()
+        infoPanel?.close()
+        content.tearDown()
+        NotificationCenter.default.removeObserver(self)
+        if markdownDocument?.viewController === self { markdownDocument?.viewController = nil }
+    }
+}
+
+enum DocumentTypes {
+    static func isMarkdown(_ url: URL) -> Bool { MarkdownFiles.isMarkdown(url) }
+}
+
+
+/// Field editor for the toolbar search field: find commands go to the document.
+final class FindForwardingFieldEditor: NSTextView {
+    var findHandler: ((Any?) -> Void)?
+
+    override func performTextFinderAction(_ sender: Any?) {
+        let tag = (sender as? NSValidatedUserInterfaceItem)?.tag
+        if tag == NSTextFinder.Action.showFindInterface.rawValue {
+            selectAll(nil)
+            return
+        }
+        findHandler?(sender)
+    }
+
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        item.action == #selector(performTextFinderAction(_:)) ? true : super.validateUserInterfaceItem(item)
+    }
+}

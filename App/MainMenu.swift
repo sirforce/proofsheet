@@ -40,14 +40,14 @@ enum MainMenu {
         file.addItem(withTitle: String(localized: "Move To…"), action: #selector(NSDocument.move(_:)), keyEquivalent: "")
         let revert = NSMenu(title: String(localized: "Revert To"))
         revert.addItem(withTitle: String(localized: "Last Saved Version"), action: #selector(NSDocument.revertToSaved(_:)), keyEquivalent: "")
-        revert.addItem(withTitle: String(localized: "Original Version (Before Editing)…"), action: #selector(DocumentWindowController.revertToOriginalVersion(_:)), keyEquivalent: "")
+        revert.addItem(withTitle: String(localized: "Original Version (Before Editing)…"), action: #selector(DocumentViewController.revertToOriginalVersion(_:)), keyEquivalent: "")
         revert.addItem(withTitle: String(localized: "Browse All Versions…"), action: #selector(NSDocument.browseVersions(_:)), keyEquivalent: "")
         file.addItem(withTitle: String(localized: "Revert To"), action: nil, keyEquivalent: "").submenu = revert
         file.addItem(.separator())
-        file.addItem(item(String(localized: "Open in Editor"), #selector(DocumentWindowController.openInEditor(_:)), "e", [.command, .option]))
-        file.addItem(item(String(localized: "Show Document Info"), #selector(DocumentWindowController.showDocumentInfo(_:)), "i", [.command, .shift]))
+        file.addItem(item(String(localized: "Open in Editor"), #selector(DocumentViewController.openInEditor(_:)), "e", [.command, .option]))
+        file.addItem(item(String(localized: "Show Document Info"), #selector(DocumentViewController.showDocumentInfo(_:)), "i", [.command, .shift]))
         file.addItem(.separator())
-        file.addItem(withTitle: String(localized: "Export as PDF…"), action: #selector(DocumentWindowController.exportAsPDF(_:)), keyEquivalent: "")
+        file.addItem(withTitle: String(localized: "Export as PDF…"), action: #selector(DocumentViewController.exportAsPDF(_:)), keyEquivalent: "")
         file.addItem(.separator())
         file.addItem(item(String(localized: "Page Setup…"), #selector(NSDocument.runPageLayout(_:)), "p", [.command, .shift]))
         file.addItem(withTitle: String(localized: "Print…"), action: #selector(NSDocument.printDocument(_:)), keyEquivalent: "p")
@@ -69,7 +69,7 @@ enum MainMenu {
         let find = NSMenu(title: String(localized: "Find"))
         find.addItem(finderItem(String(localized: "Find…"), .showFindInterface, "f"))
         find.addItem(finderItem(String(localized: "Find and Replace…"), .showReplaceInterface, "f", [.command, .option]))
-        find.addItem(item(String(localized: "Find and Replace with Regular Expressions…"), #selector(DocumentWindowController.showRegexFindReplace(_:)), "f", [.command, .option, .shift]))
+        find.addItem(item(String(localized: "Find and Replace with Regular Expressions…"), #selector(DocumentViewController.showRegexFindReplace(_:)), "f", [.command, .option, .shift]))
         find.addItem(finderItem(String(localized: "Find Next"), .nextMatch, "g"))
         find.addItem(finderItem(String(localized: "Find Previous"), .previousMatch, "g", [.command, .shift]))
         find.addItem(finderItem(String(localized: "Use Selection for Find"), .setSearchString, "e"))
@@ -128,36 +128,37 @@ enum MainMenu {
 
         // View
         let view = submenu(String(localized: "View"), in: main)
-        view.addItem(item(String(localized: "Show Sidebar"), #selector(DocumentWindowController.toggleTableOfContents(_:)), "s", [.command, .control]))
+        view.addItem(item(String(localized: "Show Sidebar"), #selector(HostWindowController.toggleTableOfContents(_:)), "s", [.command, .control]))
+        view.addItem(withTitle: String(localized: "Show Ignored Files"), action: #selector(FolderWindowController.toggleIgnoredFiles(_:)), keyEquivalent: "")
         view.addItem(.separator())
-        view.addItem(withTitle: String(localized: "Actual Size"), action: #selector(DocumentWindowController.actualSize(_:)), keyEquivalent: "0")
-        view.addItem(withTitle: String(localized: "Zoom In"), action: #selector(DocumentWindowController.zoomIn(_:)), keyEquivalent: "+")
-        let zoomInAlt = item(String(localized: "Zoom In"), #selector(DocumentWindowController.zoomIn(_:)), "=", [.command])
+        view.addItem(withTitle: String(localized: "Actual Size"), action: #selector(DocumentViewController.actualSize(_:)), keyEquivalent: "0")
+        view.addItem(withTitle: String(localized: "Zoom In"), action: #selector(DocumentViewController.zoomIn(_:)), keyEquivalent: "+")
+        let zoomInAlt = item(String(localized: "Zoom In"), #selector(DocumentViewController.zoomIn(_:)), "=", [.command])
         zoomInAlt.isAlternate = false
         zoomInAlt.isHidden = true
         zoomInAlt.allowsKeyEquivalentWhenHidden = true
         view.addItem(zoomInAlt)
-        view.addItem(withTitle: String(localized: "Zoom Out"), action: #selector(DocumentWindowController.zoomOut(_:)), keyEquivalent: "-")
-        view.addItem(withTitle: String(localized: "Zoom to Fit Width"), action: #selector(DocumentWindowController.zoomToFitWidth(_:)), keyEquivalent: "9")
+        view.addItem(withTitle: String(localized: "Zoom Out"), action: #selector(DocumentViewController.zoomOut(_:)), keyEquivalent: "-")
+        view.addItem(withTitle: String(localized: "Zoom to Fit Width"), action: #selector(DocumentViewController.zoomToFitWidth(_:)), keyEquivalent: "9")
         view.addItem(.separator())
         let appearance = NSMenu(title: String(localized: "Appearance"))
-        appearance.addItem(withTitle: String(localized: "System"), action: #selector(DocumentWindowController.setAppearanceSystem(_:)), keyEquivalent: "")
-        appearance.addItem(withTitle: String(localized: "Light"), action: #selector(DocumentWindowController.setAppearanceLight(_:)), keyEquivalent: "")
-        appearance.addItem(withTitle: String(localized: "Dark"), action: #selector(DocumentWindowController.setAppearanceDark(_:)), keyEquivalent: "")
+        appearance.addItem(withTitle: String(localized: "System"), action: #selector(DocumentViewController.setAppearanceSystem(_:)), keyEquivalent: "")
+        appearance.addItem(withTitle: String(localized: "Light"), action: #selector(DocumentViewController.setAppearanceLight(_:)), keyEquivalent: "")
+        appearance.addItem(withTitle: String(localized: "Dark"), action: #selector(DocumentViewController.setAppearanceDark(_:)), keyEquivalent: "")
         view.addItem(withTitle: String(localized: "Appearance"), action: nil, keyEquivalent: "").submenu = appearance
-        view.addItem(item(String(localized: "Show Source"), #selector(DocumentWindowController.toggleSource(_:)), "u", [.command, .option]))
-        view.addItem(item(String(localized: "Edit"), #selector(DocumentWindowController.toggleEditMode(_:)), "e", [.command, .shift]))
-        view.addItem(item(String(localized: "Show Invisibles"), #selector(DocumentWindowController.toggleInvisibles(_:)), "i", [.command, .option]))
-        view.addItem(item(String(localized: "Hide Editor"), #selector(DocumentWindowController.toggleEditorPane(_:)), "1", [.command, .control]))
-        view.addItem(item(String(localized: "Hide Preview"), #selector(DocumentWindowController.togglePreviewPane(_:)), "2", [.command, .control]))
+        view.addItem(item(String(localized: "Show Source"), #selector(DocumentViewController.toggleSource(_:)), "u", [.command, .option]))
+        view.addItem(item(String(localized: "Edit"), #selector(DocumentViewController.toggleEditMode(_:)), "e", [.command, .shift]))
+        view.addItem(item(String(localized: "Show Invisibles"), #selector(DocumentViewController.toggleInvisibles(_:)), "i", [.command, .option]))
+        view.addItem(item(String(localized: "Hide Editor"), #selector(DocumentViewController.toggleEditorPane(_:)), "1", [.command, .control]))
+        view.addItem(item(String(localized: "Hide Preview"), #selector(DocumentViewController.togglePreviewPane(_:)), "2", [.command, .control]))
         view.addItem(.separator())
         view.addItem(item(String(localized: "Enter Full Screen"), #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]))
 
         if AppDelegate.isUITesting {
             // UI tests only: stand in for another app changing the open file.
             view.addItem(.separator())
-            view.addItem(item("Simulate External Change", #selector(DocumentWindowController.simulateExternalChange(_:)), "x", [.command, .option, .control]))
-            view.addItem(item("Simulate git checkout", #selector(DocumentWindowController.simulateUncoordinatedReplace(_:)), "g", [.command, .option, .control]))
+            view.addItem(item("Simulate External Change", #selector(DocumentViewController.simulateExternalChange(_:)), "x", [.command, .option, .control]))
+            view.addItem(item("Simulate git checkout", #selector(DocumentViewController.simulateUncoordinatedReplace(_:)), "g", [.command, .option, .control]))
 
         }
 

@@ -2,6 +2,15 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-30 · Phase 8: folder windows
+
+- **Window structure:** everything that belongs to one document (rendering, Edit mode, zoom, find, external-change bars, print) moved from `DocumentWindowController` into `DocumentViewController`. A window (`HostWindowController`) shows one at a time and forwards document commands to it through `supplementalTarget(forAction:sender:)`. Single-file windows behave as before: all 38 existing UI tests pass unchanged.
+- **One document, one window controller:** the folder window attaches itself to the selected file's `NSDocument` (`addWindowController`), so title, edited dot, Save and Versions work as in any document window. Files it showed earlier stay open, without a window controller, keeping their state and unsaved edits; they're autosaved and closed when the folder window closes. If a file is already open in its own window, the folder window doesn't show a second copy: it says so and offers Show Window.
+- **Live tree uses file-system events, not `NSFilePresenter`** (spec §19.1 named the presenter). A presenter on a folder hears only coordinated writes. git, Terminal and most command-line tools don't coordinate, so their changes would never appear. `FSEventStream` sees every change; events inside `.git/` are ignored, and the rescan runs off the main thread (2,000 files in about 40 ms).
+- **Folder windows are not restored at relaunch.** A folder window isn't owned by a document, and AppKit's document-window restoration would reopen the selected file in a window of its own. Folders reopen from File ▸ Open Recent, backed by an app-scope security-scoped bookmark per folder.
+- **`.gitignore`:** the matcher agrees with `git ls-files --others --ignored --exclude-standard` on a generated folder covering negation, anchors, `**`, folder-only rules, classes and nested files (`FolderTests`).
+- **Keystroke latency check after the restructure:** one full-suite run measured p95 16.7 ms; three isolated runs measured 14.0, 14.6 and 14.7 ms (1.1: 13.0–14.3 ms). Watched in later runs.
+
 ## 2026-11-30 · Phase 7 release gate: results
 
 - **Changes from tools that don't coordinate:** a UI-testing command replaces the open file the way `git checkout` does (temporary file plus `rename`, no file coordination). With unsaved edits, the choice bar appears and the edits are untouched; without, the reload is announced and undoable (`ReleaseGateUITests`).

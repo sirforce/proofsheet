@@ -30,6 +30,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 try? FileManager.default.copyItem(at: images, to: directory.appending(path: "images"))
             }
             NSDocumentController.shared.openDocument(withContentsOf: copy, display: true) { _, _, _ in }
+        } else if Self.isUITesting, let index = arguments.firstIndex(of: "-ProofsheetOpenFolder"), index + 1 < arguments.count {
+            // Folder UI tests (read-only): the home folder is readable through the sandbox exception.
+            FolderWindowController.open(URL(fileURLWithPath: arguments[index + 1], isDirectory: true))
+        } else if Self.isUITesting, let index = arguments.firstIndex(of: "-ProofsheetEditFolderCopy"), index + 1 < arguments.count {
+            // Folder UI tests that edit: a copy of the folder inside the app's container.
+            let source = URL(fileURLWithPath: arguments[index + 1], isDirectory: true)
+            let copy = FileManager.default.temporaryDirectory.appending(path: "ui-folder-\(UUID().uuidString)", directoryHint: .isDirectory)
+                .appending(path: source.lastPathComponent, directoryHint: .isDirectory)
+            try? FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? FileManager.default.copyItem(at: source, to: copy)
+            FolderWindowController.open(copy)
         } else if !arguments.contains("-ProofsheetUITesting") {
             showWelcomeIfNeeded()
         }

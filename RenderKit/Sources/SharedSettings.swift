@@ -69,6 +69,9 @@ public struct ProofsheetSettings: Sendable, Equatable {
     public var editorContinueLists = true
     public var editorSyntaxColoring = true
     public var editorShowInvisibles = false
+    // Folders (1.2, spec §19.1, §19.16)
+    public var showFilesSidebarForFolders = true
+    public var showIgnoredFiles = false
 
     public init() {}
 
@@ -94,6 +97,8 @@ public struct ProofsheetSettings: Sendable, Equatable {
         static let editorLists = "editorContinueLists"
         static let editorColoring = "editorSyntaxColoring"
         static let editorInvisibles = "editorShowInvisibles"
+        static let filesSidebar = "showFilesSidebarForFolders"
+        static let ignoredFiles = "showIgnoredFiles"
     }
 
     public static func load(from defaults: UserDefaults = SharedSettings.defaults()) -> ProofsheetSettings {
@@ -119,6 +124,8 @@ public struct ProofsheetSettings: Sendable, Equatable {
         if defaults.object(forKey: Key.editorLists) != nil { settings.editorContinueLists = defaults.bool(forKey: Key.editorLists) }
         if defaults.object(forKey: Key.editorColoring) != nil { settings.editorSyntaxColoring = defaults.bool(forKey: Key.editorColoring) }
         settings.editorShowInvisibles = defaults.bool(forKey: Key.editorInvisibles)
+        if defaults.object(forKey: Key.filesSidebar) != nil { settings.showFilesSidebarForFolders = defaults.bool(forKey: Key.filesSidebar) }
+        settings.showIgnoredFiles = defaults.bool(forKey: Key.ignoredFiles)
         return settings
     }
 
@@ -144,6 +151,8 @@ public struct ProofsheetSettings: Sendable, Equatable {
         defaults.set(editorContinueLists, forKey: Key.editorLists)
         defaults.set(editorSyntaxColoring, forKey: Key.editorColoring)
         defaults.set(editorShowInvisibles, forKey: Key.editorInvisibles)
+        defaults.set(showFilesSidebarForFolders, forKey: Key.filesSidebar)
+        defaults.set(showIgnoredFiles, forKey: Key.ignoredFiles)
     }
 
     /// Posted (on the main thread) when settings change through `save`.

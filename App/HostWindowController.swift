@@ -1,0 +1,145 @@
+import AppKit
+import MarkdownRenderKit
+
+/// A viewer window (spec §7, §19.1): a sidebar beside one document at a time, with the
+/// unified toolbar. `DocumentWindowController` shows a single file; `FolderWindowController`
+/// switches between the files of a folder. Document commands from menus and the toolbar go
+/// to the document the window shows (`supplementalTarget`).
+class HostWindowController: NSWindowController, NSWindowDelegate {
+    let splitViewController = NSSplitViewController()
+    let sidebarHost = ContainerViewController()
+    let documentArea = ContainerViewController()
+    private(set) var sidebarItem: NSSplitViewItem!
+    private(set) var toolbarController: ToolbarController?
+    private(set) var activeDocument: DocumentViewController?
+
+    static func makeWindow() -> NSWindow {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 1000),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered, defer: true)
+        window.tabbingMode = .automatic // follows System Settings ▸ "Prefer tabs" (Preview behavior)
+        window.titlebarSeparatorStyle = .automatic
+        window.toolbarStyle = .unified
+        window.minSize = NSSize(width: 420, height: 320)
+        window.isRestorable = !AppDelegate.isUITesting
+        return window
+    }
+
+    /// Builds the sidebar | document layout and the toolbar.
+    func setUpLayout(sidebarCollapsed: Bool, size: NSSize = NSSize(width: 900, height: 1000)) {
+        sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebarHost)
+        sidebarItem.canCollapse = true
+        sidebarItem.minimumThickness = 180
+        sidebarItem.maximumThickness = 360
+        sidebarItem.isCollapsed = sidebarCollapsed
+        let documentItem = NSSplitViewItem(viewController: documentArea)
+        documentItem.minimumThickness = 320
+        splitViewController.addSplitViewItem(sidebarItem)
+        splitViewController.addSplitViewItem(documentItem)
+        window?.contentViewController = splitViewController
+        window?.setContentSize(size)
+        window?.delegate = self
+
+        toolbarController = ToolbarController(host: self)
+        window?.toolbar = toolbarController?.toolbar
+
+        // UI tests (screenshots): a fixed window size, as one argument "-ProofsheetWindowSize=WxH".
+        // (A separate value argument would be opened by AppKit as a document: "1600x1000 could not be opened".)
+        if AppDelegate.isUITesting,
+           let argument = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-ProofsheetWindowSize=") }) {
+            let parts = argument.dropFirst("-ProofsheetWindowSize=".count).split(separator: "x").compactMap { Double($0) }
+            if parts.count == 2 { window?.setContentSize(NSSize(width: parts[0], height: parts[1])); window?.center() }
+        }
+    }
+
+    /// Shows a document (or nothing). The previous one keeps its state for when it comes back.
+    func show(_ document: DocumentViewController?, placeholder: NSViewController? = nil) {
+        guard document !== activeDocument || document == nil else { return }
+        activeDocument?.willResignActive()
+        activeDocument = document
+        document?.host = self
+        documentArea.show(document ?? placeholder)
+        document?.didBecomeActive()
+        toolbarController?.updateEditItem()
+        activeDocumentDidChange()
+    }
+
+    /// Subclasses update the sidebar and title.
+    func activeDocumentDidChange() {}
+
+    /// A link to a Markdown file was clicked. Folder windows show files inside their folder
+    /// themselves; returns false to open the file in its own window.
+    func showMarkdownFile(_ url: URL, fragment: String?) -> Bool { false }
+
+    // MARK: Routing document commands
+
+    override func supplementalTarget(forAction action: Selector, sender: Any?) -> Any? {
+        if let activeDocument, activeDocument.responds(to: action) { return activeDocument }
+        return super.supplementalTarget(forAction: action, sender: sender)
+    }
+
+    @objc func toggleTableOfContents(_ sender: Any?) {
+        splitViewController.toggleSidebar(sender)
+        invalidateRestorableState()
+    }
+
+    @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(toggleTableOfContents(_:)) {
+            item.title = sidebarItem.isCollapsed ? String(localized: "Show Sidebar") : String(localized: "Hide Sidebar")
+        }
+        return true
+    }
+
+    // MARK: State restoration (zoom, sidebar)
+
+    override func encodeRestorableState(with coder: NSCoder) {
+        super.encodeRestorableState(with: coder)
+        if let activeDocument { coder.encode(activeDocument.content.zoom, forKey: "zoom") }
+        coder.encode(sidebarItem.isCollapsed, forKey: "sidebarCollapsed")
+    }
+
+    override func restoreState(with coder: NSCoder) {
+        super.restoreState(with: coder)
+        if coder.containsValue(forKey: "zoom") { activeDocument?.content.zoom = coder.decodeDouble(forKey: "zoom") }
+        if coder.containsValue(forKey: "sidebarCollapsed") { sidebarItem.isCollapsed = coder.decodeBool(forKey: "sidebarCollapsed") }
+    }
+
+    // MARK: Search field
+
+    /// The search field gets a field editor that forwards ⌘G/⇧⌘G/⌘E to the document
+    /// instead of swallowing them (Safari/Preview behavior).
+    private lazy var searchFieldEditor: FindForwardingFieldEditor = {
+        let editor = FindForwardingFieldEditor()
+        editor.isFieldEditor = true
+        editor.findHandler = { [weak self] sender in self?.activeDocument?.performTextFinderAction(sender) }
+        return editor
+    }()
+
+    func windowWillReturnFieldEditor(_ sender: NSWindow, to client: Any?) -> Any? {
+        (client as? NSSearchField)?.identifier?.rawValue == "SearchField" ? searchFieldEditor : nil
+    }
+
+    func windowWillClose(_ notification: Notification) {}
+}
+
+/// Shows one child view controller filling its view (sidebar content, the current document).
+final class ContainerViewController: NSViewController {
+    private(set) var current: NSViewController?
+
+    override func loadView() { view = NSView() }
+
+    func show(_ child: NSViewController?) {
+        guard child !== current else { return }
+        if let current {
+            current.view.removeFromSuperview()
+            current.removeFromParent()
+        }
+        current = child
+        guard let child else { return }
+        addChild(child)
+        child.view.frame = view.bounds
+        child.view.autoresizingMask = [.width, .height]
+        view.addSubview(child.view)
+    }
+}
