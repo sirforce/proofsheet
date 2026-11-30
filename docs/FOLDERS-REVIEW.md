@@ -9,7 +9,7 @@ Phase 8 (spec §19.1–19.4) checked against the spec, the native-feel rules and
 | 19.1 | File ▸ Open accepts folders; Open Recent; the Dock icon | ✅ Dock and Open Recent paths through `ProofsheetDocumentController`; 👤 the Open panel itself (UI tests can't drive it), fixed in preview 1.2.0 (6) after an owner report |
 | 19.1 | Files sidebar: Markdown files and their folders, README first; Files and Contents panes, stacked or side by side, hideable (owner request) | ✅ `testFilesAndContentsPanesCanBeArrangedAndHidden` |
 | — | Keyboard browsing: arrow keys show files with focus kept in the list; Return moves to the document; sorting with folders on top (owner request) | ✅ `testArrowKeysBrowseFilesAndReturnMovesToTheDocument`, `FolderTests.sortsByNameDateOrSizeWithOrWithoutFoldersFirst` |
-| 19.1 | (first-version check) README first | ✅ `FolderUITests.testFolderWindowListsMarkdownFilesAndOpensTheReadme`, `testSelectingFilesShowsThemInTheSameWindow` |
+| 19.1 | Listing and selecting files | ✅ `FolderUITests.testFolderWindowListsMarkdownFilesAndOpensTheReadme`, `testSelectingFilesShowsThemInTheSameWindow` |
 | 19.1 | Each file keeps its state and unsaved edits; edited dot | ✅ `testEditsSurviveSwitchingFiles` |
 | 19.1 | Links to files in the folder open in the same window | ✅ `testLinksToFilesInTheFolderOpenInTheSameWindow` |
 | 19.1 | Skips hidden, dependency and `.gitignore`d files; View ▸ Show Ignored Files | ✅ `FolderTests` (agrees with `git ls-files`), `testShowIgnoredFilesRevealsThem` |
