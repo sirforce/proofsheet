@@ -93,6 +93,24 @@ public enum FolderScanner {
         var size: Int = 0
     }
 
+    /// Image files under `root` (relative paths), skipping hidden and dependency folders.
+    /// Synchronous: call off the main thread.
+    public static func imagePaths(in root: URL, limit: Int = 5_000) -> [String] {
+        var found: [String] = []
+        let rootPath = root.standardizedFileURL.path(percentEncoded: false)
+        let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey],
+                                                        options: [.skipsHiddenFiles, .skipsPackageDescendants])
+        var visited = 0
+        while let url = enumerator?.nextObject() as? URL, found.count < limit, visited < 100_000 {
+            visited += 1
+            if skippedFolderNames.contains(url.lastPathComponent) { enumerator?.skipDescendants(); continue }
+            guard ImageInsertion.isImage(url) else { continue }
+            let path = url.standardizedFileURL.path(percentEncoded: false)
+            found.append(String(path.dropFirst(rootPath.hasSuffix("/") ? rootPath.count : rootPath.count + 1)))
+        }
+        return found
+    }
+
     /// Scans `root` synchronously (call off the main thread). Symbolic links to folders are
     /// not followed (no cycles); links to files are listed.
     public static func scan(_ root: URL, options: Options = .init()) -> FolderTree {

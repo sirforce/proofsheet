@@ -253,6 +253,8 @@ enum RenderedText {
     struct Line: Equatable {
         var sourceLine: Int
         var text: String
+        /// A line of a code block (word counts leave these out).
+        var isCode = false
     }
 
     static func lines(of source: String) -> [Line] {
@@ -320,7 +322,7 @@ enum RenderedText {
                     if type == CMARK_NODE_HTML_BLOCK { content = stripTags(content) }
                     for text in content.split(separator: "\n", omittingEmptySubsequences: false) {
                         let trimmed = text.trimmingCharacters(in: .whitespaces)
-                        if !trimmed.isEmpty { lines.append(Line(sourceLine: line, text: trimmed)) }
+                        if !trimmed.isEmpty { lines.append(Line(sourceLine: line, text: trimmed, isCode: type == CMARK_NODE_CODE_BLOCK)) }
                         line += 1
                     }
                 default:

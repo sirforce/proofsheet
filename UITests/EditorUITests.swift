@@ -315,6 +315,70 @@ final class EditorUITests: XCTestCase {
         pasteboard.clearContents()
     }
 
+    // MARK: Sections (spec §19.5)
+
+    /// ⌃⌘↑ moves the section under the cursor above its sibling; the file still ends without
+    /// a newline; one Undo restores the bytes.
+    @MainActor
+    func testMoveSectionUpIsOneUndoAndKeepsTheFinalNewlineState() throws {
+        let original = "# A\na\n\n# B\nb"
+        let (_, editor) = try openForEditing(Data(original.utf8))
+        editor.typeKey(.downArrow, modifierFlags: .command) // in section B
+        app.typeKey(.upArrow, modifierFlags: [.command, .control])
+        XCTAssertEqual(editor.value as? String, "# B\nb\n\n# A\na")
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertEqual(editor.value as? String, original)
+        editor.typeKey(.downArrow, modifierFlags: .command)          // in B, the last section
+        app.typeKey(.downArrow, modifierFlags: [.command, .control]) // nothing below it: no change
+        XCTAssertEqual(editor.value as? String, original)
+    }
+
+    // MARK: Properties (spec §19.6)
+
+    /// Editing a property changes only its value (quoted only because it needs it), one Undo;
+    /// a new property goes at the end of the front matter.
+    @MainActor
+    func testPropertiesEditOnlyTheValue() throws {
+        let original = "---\ntitle: Old # keep\ntags: [a, b]\n---\n# X\n"
+        let (_, editor) = try openForEditing(Data(original.utf8))
+        app.typeKey("p", modifierFlags: [.command, .option])
+        let title = app.textFields["Property-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        title.click()
+        title.typeKey("a", modifierFlags: .command)
+        title.typeText("New: x\t")
+        XCTAssertEqual(editor.value as? String, "---\ntitle: \"New: x\" # keep\ntags: [a, b]\n---\n# X\n")
+        editor.click()
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertEqual(editor.value as? String, original, "one Undo")
+        let key = app.textFields["NewPropertyKey"]
+        XCTAssertTrue(key.waitForExistence(timeout: 5))
+        key.click()
+        key.typeText("lang")
+        let value = app.textFields["NewPropertyValue"]
+        value.click()
+        value.typeText("en\r")
+        XCTAssertEqual(editor.value as? String, "---\ntitle: Old # keep\ntags: [a, b]\nlang: en\n---\n# X\n")
+    }
+
+    // MARK: Word count (spec §19.7)
+
+    @MainActor
+    func testWordCountCountsProseAndTheSelection() throws {
+        let (_, editor) = try openForEditing(Data("# Hello world\n\nOne two three.\n\n```\nlet x = 1\n```\n".utf8))
+        app.menuBars.menuBarItems["View"].click()
+        app.menuBars.menuItems["Show Word Count"].click()
+        let badge = app.descendants(matching: .any)["WordCount"].firstMatch
+        let deadline = Date().addingTimeInterval(8)
+        while Date() < deadline, !((badge.value as? String ?? "").contains("words")) { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+        XCTAssertEqual(badge.value as? String, "5 words · 1 min read · + 1 line of code")
+        editor.typeKey(.upArrow, modifierFlags: .command)
+        editor.typeKey(.rightArrow, modifierFlags: [.command, .shift]) // select the first line
+        let selected = Date().addingTimeInterval(8)
+        while Date() < selected, !((badge.value as? String ?? "").hasPrefix("Selection")) { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+        XCTAssertEqual(badge.value as? String, "Selection: 2 words · 1 min read")
+    }
+
     // MARK: Tables (spec §19.4)
 
     /// Tab moves between cells (and adds a row after the last one); Align Columns pads the

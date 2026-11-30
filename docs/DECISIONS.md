@@ -2,6 +2,14 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-30 · Phase 9: outline, properties, word count, link completion
+
+- **Moving a section keeps the separators in place:** the two sections' contents trade places while the run of line endings after each stays where it was. The blank line between sections stays between them and the file's final-newline state is exactly as before (spec §19.5 described moving one line ending at the boundary; that version added a final newline when a section ended in a blank line, caught by a unit test). Only top-level headings start sections; headings in lists, quotes and code don't. Dragging a heading in Contents moves its section among its siblings (Edit mode only).
+- **Contents follows the cursor** while editing, 120 ms after the cursor settles (the line comes from the editor's cached line starts, so typing never waits).
+- **Properties read front matter with source ranges** (a small reader beside the existing `FrontMatter` parser, which has no positions). Editing changes only the value's characters: the quoting style is kept, plain values are quoted only when YAML would otherwise read them differently, and comments after a value stay. Lists keep their flow or block style and each existing item's quoting. Nested maps, multi-line strings, anchors, aliases, tags and TOML are shown read-only with Edit in Source.
+- **Word count** uses the rendered prose (cmark's tree, as Find in Folder does) and `NLTokenizer`, so CJK text is counted by words, not spaces. Code blocks are counted as lines; front matter and link URLs aren't counted.
+- **Link completion** uses `NSTextView`'s own completion list, opened by typing `](` or by ⌘K on an empty link, with nothing pre-selected, so nothing is inserted until a completion is chosen. Files and images come from a background scan refreshed at most every 10 s; anchors of another file come from rendering it, like the link checker.
+
 ## 2026-11-30 · Owner feedback: folder window panes, keyboard browsing, sorting
 
 - **Names were cut short in a wide sidebar** (`CURR…S.md`): the outline's only column kept its initial width instead of following the pane. The Files list, the table of contents and the search results now resize their column with the pane.

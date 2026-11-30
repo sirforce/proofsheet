@@ -118,6 +118,12 @@ enum MainMenu {
         format.addItem(item(String(localized: "Task List"), #selector(EditorTextView.formatTaskList(_:)), "l", [.command, .shift]))
         format.addItem(withTitle: String(localized: "Quote"), action: #selector(EditorTextView.formatQuote(_:)), keyEquivalent: "'")
         format.addItem(item(String(localized: "Code Block"), #selector(EditorTextView.formatCodeBlock(_:)), "k", [.command, .option]))
+        let section = NSMenu(title: String(localized: "Section"))
+        section.addItem(item(String(localized: "Move Section Up"), #selector(EditorTextView.moveSectionUp(_:)),
+                             String(Character(UnicodeScalar(NSUpArrowFunctionKey)!)), [.command, .control]))
+        section.addItem(item(String(localized: "Move Section Down"), #selector(EditorTextView.moveSectionDown(_:)),
+                             String(Character(UnicodeScalar(NSDownArrowFunctionKey)!)), [.command, .control]))
+        format.addItem(withTitle: String(localized: "Section"), action: nil, keyEquivalent: "").submenu = section
         let table = NSMenu(title: String(localized: "Table"))
         table.addItem(withTitle: String(localized: "Insert Table…"), action: #selector(EditorTextView.insertTable(_:)), keyEquivalent: "")
         table.addItem(.separator())
@@ -173,6 +179,8 @@ enum MainMenu {
         view.addItem(item(String(localized: "Show Source"), #selector(DocumentViewController.toggleSource(_:)), "u", [.command, .option]))
         view.addItem(item(String(localized: "Edit"), #selector(DocumentViewController.toggleEditMode(_:)), "e", [.command, .shift]))
         view.addItem(item(String(localized: "Show Invisibles"), #selector(DocumentViewController.toggleInvisibles(_:)), "i", [.command, .option]))
+        view.addItem(item(String(localized: "Show Properties"), #selector(DocumentViewController.toggleProperties(_:)), "p", [.command, .option]))
+        view.addItem(withTitle: String(localized: "Show Word Count"), action: #selector(DocumentViewController.toggleWordCount(_:)), keyEquivalent: "")
         view.addItem(item(String(localized: "Hide Editor"), #selector(DocumentViewController.toggleEditorPane(_:)), "1", [.command, .control]))
         view.addItem(item(String(localized: "Hide Preview"), #selector(DocumentViewController.togglePreviewPane(_:)), "2", [.command, .control]))
         view.addItem(.separator())

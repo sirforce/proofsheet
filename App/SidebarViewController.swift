@@ -13,6 +13,11 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
 
     var onSelectHeading: ((String) -> Void)?
     var onPrintSection: ((String) -> Void)?
+    /// Edit mode: dragging a heading moves its section before another heading (nil: to the end
+    /// of its siblings), spec §19.5.
+    var onMoveHeading: ((String, String?) -> Void)?
+    var canReorder = false
+    private static let headingType = NSPasteboard.PasteboardType((Bundle.main.bundleIdentifier ?? "proofsheet") + ".heading-anchor")
     var headings: [RenderedDocument.Heading] = [] { didSet { rebuild() } }
 
     private let outline = NSOutlineView()
@@ -38,6 +43,8 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         outline.delegate = self
         outline.setAccessibilityLabel(String(localized: "Table of Contents"))
         outline.setAccessibilityIdentifier("TableOfContents")
+        outline.registerForDraggedTypes([Self.headingType])
+        outline.setDraggingSourceOperationMask(.move, forLocal: true)
         let menu = NSMenu()
         menu.delegate = self
         outline.menu = menu
@@ -143,6 +150,34 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         cell.toolTip = node.heading.text
         cell.setAccessibilityLabel(node.heading.text)
         return cell
+    }
+
+    // MARK: Dragging headings (Edit mode)
+
+    func outlineView(_ outlineView: NSOutlineView, pasteboardWriterForItem item: Any) -> (any NSPasteboardWriting)? {
+        guard canReorder, let node = item as? Node else { return nil }
+        let writer = NSPasteboardItem()
+        writer.setString(node.heading.anchor, forType: Self.headingType)
+        return writer
+    }
+
+    private func draggedNode(_ info: any NSDraggingInfo) -> Node? {
+        info.draggingPasteboard.string(forType: Self.headingType).flatMap { nodesByAnchor[$0] }
+    }
+
+    /// Only between siblings (same parent), never onto a heading.
+    func outlineView(_ outlineView: NSOutlineView, validateDrop info: any NSDraggingInfo, proposedItem item: Any?, proposedChildIndex index: Int) -> NSDragOperation {
+        guard canReorder, index != NSOutlineViewDropOnItemIndex, let node = draggedNode(info) else { return [] }
+        return (item as? Node) === node.parent ? .move : []
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, acceptDrop info: any NSDraggingInfo, item: Any?, childIndex index: Int) -> Bool {
+        guard let node = draggedNode(info) else { return false }
+        let siblings = (item as? Node)?.children ?? roots
+        let before = index < siblings.count ? siblings[index].heading.anchor : nil
+        guard before != node.heading.anchor else { return false }
+        onMoveHeading?(node.heading.anchor, before)
+        return true
     }
 
     @objc private func printClickedSection(_ sender: NSMenuItem) {

@@ -210,6 +210,64 @@ final class EditorTextView: NSTextView, @MainActor NSAccessibilityCustomRotorIte
         }
     }
 
+    // MARK: Link completion (spec §19.8)
+
+    /// Candidates for the link destination being typed.
+    var linkCompletions: ((LinkCompletion.Context) -> [String])?
+
+    private var linkContext: LinkCompletion.Context? {
+        guard selectedRange().length == 0 else { return nil }
+        return LinkCompletion.context(in: string, at: selectedRange().location)
+    }
+
+    override var rangeForUserCompletion: NSRange {
+        linkContext?.range ?? super.rangeForUserCompletion
+    }
+
+    override func completions(forPartialWordRange charRange: NSRange, indexOfSelectedItem index: UnsafeMutablePointer<Int>) -> [String]? {
+        guard let context = linkContext, context.range == charRange, let linkCompletions else {
+            return super.completions(forPartialWordRange: charRange, indexOfSelectedItem: index)
+        }
+        index.pointee = -1 // nothing is inserted until a completion is chosen
+        let candidates = linkCompletions(context)
+        return candidates.isEmpty ? nil : candidates
+    }
+
+    /// Typing `](` opens the completion list.
+    override func didChangeText() {
+        super.didChangeText()
+        let caret = selectedRange().location
+        guard linkCompletions != nil, caret >= 2, selectedRange().length == 0,
+              (string as NSString).substring(with: NSRange(location: caret - 2, length: 2)) == "](" else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.linkContext != nil else { return }
+            self.complete(nil)
+        }
+    }
+
+    // MARK: Format ▸ Section (spec §19.5)
+
+    @objc func moveSectionUp(_ sender: Any?) { moveSection(by: -1) }
+    @objc func moveSectionDown(_ sender: Any?) { moveSection(by: 1) }
+
+    /// Moves the section under the cursor among its siblings, as one Undo; the cursor stays at
+    /// the same place inside the section.
+    func moveSection(by steps: Int, line: Int? = nil) {
+        guard isEditable else { NSSound.beep(); return }
+        let caret = selectedRange().location
+        let section = line.flatMap { line in MarkdownSections.sections(in: string).first { $0.line == line } }
+            ?? MarkdownSections.section(containing: caret, in: string)
+        guard let section, let move = MarkdownSections.moved(sectionAt: section.line, by: steps, in: string) else { NSSound.beep(); return }
+        let inside = NSLocationInRange(caret, section.range) ? caret - section.range.location : 0
+        replace(move.edit.range, with: move.edit.replacement, select: NSRange(location: move.edit.range.location, length: 0),
+                actionName: String(localized: "Move Section"))
+        if let moved = MarkdownSections.sections(in: string).first(where: { $0.line == move.line }) {
+            let location = moved.range.location + min(inside, moved.range.length)
+            setSelectedRange(NSRange(location: location, length: 0))
+            scrollRangeToVisible(NSRange(location: moved.range.location, length: 0))
+        }
+    }
+
     // MARK: Format ▸ Table
 
     private func tableCommand(_ name: String, _ edits: (MarkdownTable, (row: Int, column: Int)) -> [TextSearch.Edit]) {
@@ -313,7 +371,11 @@ final class EditorTextView: NSTextView, @MainActor NSAccessibilityCustomRotorIte
     @objc func formatItalic(_ sender: Any?) { applyFormat(.italic, actionName: String(localized: "Italic")) }
     @objc func formatStrikethrough(_ sender: Any?) { applyFormat(.strikethrough, actionName: String(localized: "Strikethrough")) }
     @objc func formatInlineCode(_ sender: Any?) { applyFormat(.inlineCode, actionName: String(localized: "Inline Code")) }
-    @objc func formatLink(_ sender: Any?) { applyFormat(.link, actionName: String(localized: "Link")) }
+    @objc func formatLink(_ sender: Any?) {
+        applyFormat(.link, actionName: String(localized: "Link"))
+        // An empty destination: offer completions right away (spec §19.8).
+        if linkCompletions != nil, let context = linkContext, context.partial.isEmpty { complete(nil) }
+    }
     @objc func formatHeading(_ sender: NSMenuItem) {
         applyFormat(.heading(sender.tag), actionName: sender.tag == 0 ? String(localized: "Body") : String(localized: "Heading \(sender.tag)"))
     }
@@ -349,6 +411,8 @@ final class EditorTextView: NSTextView, @MainActor NSAccessibilityCustomRotorIte
             return super.validateMenuItem(item)
         case #selector(insertTable(_:)):
             return isEditable
+        case #selector(moveSectionUp(_:)), #selector(moveSectionDown(_:)):
+            return isEditable && MarkdownSections.section(containing: selectedRange().location, in: string) != nil
         case #selector(insertTableRowAbove(_:)), #selector(insertTableRowBelow(_:)), #selector(insertTableColumnLeft(_:)),
              #selector(insertTableColumnRight(_:)), #selector(deleteTableRow(_:)), #selector(deleteTableColumn(_:)),
              #selector(alignTableColumn(_:)), #selector(alignTableColumns(_:)):
@@ -486,6 +550,10 @@ final class EditorTextView: NSTextView, @MainActor NSAccessibilityCustomRotorIte
 /// The source pane of Edit mode (spec §18.4).
 final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLayoutManagerDelegate {
     let textView = EditorTextView(usingTextLayoutManager: true)
+    /// View ▸ Show Properties (spec §19.6): front matter above the source.
+    let properties = PropertiesViewController()
+    private var scrollTopToRoot: NSLayoutConstraint!
+    private var scrollTopToProperties: NSLayoutConstraint!
     private lazy var highlighter = SyntaxHighlighter(textView: textView)
     private let banner = NSTextField(wrappingLabelWithString: "")
     private let bannerBox = NSVisualEffectView()
@@ -531,6 +599,17 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
         scroll.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(scroll)
         root.addSubview(bannerBox)
+        addChild(properties)
+        properties.view.translatesAutoresizingMaskIntoConstraints = false
+        properties.view.isHidden = true
+        root.addSubview(properties.view)
+        scrollTopToRoot = scroll.topAnchor.constraint(equalTo: root.topAnchor)
+        scrollTopToProperties = scroll.topAnchor.constraint(equalTo: properties.view.bottomAnchor)
+        NSLayoutConstraint.activate([
+            properties.view.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor),
+            properties.view.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            properties.view.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+        ])
         NSLayoutConstraint.activate([
             bannerBox.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor),
             bannerBox.leadingAnchor.constraint(equalTo: root.leadingAnchor),
@@ -539,12 +618,22 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
             banner.bottomAnchor.constraint(equalTo: bannerBox.bottomAnchor, constant: -8),
             banner.leadingAnchor.constraint(equalTo: bannerBox.leadingAnchor, constant: 14),
             banner.trailingAnchor.constraint(equalTo: bannerBox.trailingAnchor, constant: -14),
-            scroll.topAnchor.constraint(equalTo: root.topAnchor),
+            scrollTopToRoot,
             scroll.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor),
         ])
         view = root
+    }
+
+    var showsProperties: Bool {
+        get { !properties.view.isHidden }
+        set {
+            loadViewIfNeeded()
+            properties.view.isHidden = !newValue
+            scrollTopToRoot.isActive = !newValue
+            scrollTopToProperties.isActive = newValue
+        }
     }
 
     /// The editor font from Settings: SF Mono at the system's text size by default.
@@ -658,6 +747,24 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
     }
 
     var lineCount: Int { starts().count }
+
+    /// The 1-based line of a location (from the cached line starts).
+    func line(at location: Int) -> Int {
+        let starts = starts()
+        var low = 0, high = starts.count - 1
+        while low < high {
+            let mid = (low + high + 1) / 2
+            if starts[mid] <= location { low = mid } else { high = mid - 1 }
+        }
+        return low + 1
+    }
+
+    /// The cursor moved (for the Contents pane, spec §19.5).
+    var onSelectionChange: (() -> Void)?
+
+    func textViewDidChangeSelection(_ notification: Notification) {
+        onSelectionChange?()
+    }
 
     /// The source line at the top of the editor: 1-based, with the fraction scrolled past.
     func topVisibleLine() -> Double? {

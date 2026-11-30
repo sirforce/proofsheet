@@ -57,7 +57,29 @@ final class DocumentViewController: NSSplitViewController {
 
         tableOfContents.onSelectHeading = { [weak self] anchor in self?.scrollToHeading(anchor) }
         tableOfContents.onPrintSection = { [weak self] anchor in self?.printSection(anchor) }
-        content.onSectionChange = { [weak self] anchor in self?.tableOfContents.highlight(anchor) }
+        content.onSectionChange = { [weak self] anchor in
+            // While editing, Contents follows the cursor instead (spec §19.5).
+            guard let self, !isEditing else { return }
+            tableOfContents.highlight(anchor)
+        }
+        editor.onSelectionChange = { [weak self] in
+            self?.scheduleOutlineFollow()
+            self?.scheduleWordCount()
+        }
+        editor.properties.onSetScalar = { [weak self] property, value in
+            self?.editFrontMatter { matter in
+                matter.properties.first { $0.key == property.key && $0.line == property.line }.flatMap { matter.setScalar($0, to: value) }
+            }
+        }
+        editor.properties.onSetList = { [weak self] property, values in
+            self?.editFrontMatter { matter in
+                matter.properties.first { $0.key == property.key && $0.line == property.line }.flatMap { matter.setList($0, to: values) }
+            }
+        }
+        editor.properties.onAdd = { [weak self] key, value in self?.editFrontMatter { $0.add(key: key, value: value) } }
+        editor.properties.onReveal = { [weak self] line in self?.reveal(line: line) }
+        editor.textView.linkCompletions = { [weak self] context in self?.linkCompletions(for: context) ?? [] }
+        tableOfContents.onMoveHeading = { [weak self] anchor, before in self?.moveSection(anchor: anchor, before: before) }
         content.onLinkActivated = { [weak self] url, modifiers in self?.open(link: url, modifiers: modifiers) }
         content.editorMenuItems = { [weak self] in
             guard let self else { return [] }
@@ -89,6 +111,7 @@ final class DocumentViewController: NSSplitViewController {
         editor.textView.onInsert = { [weak self] insertion, range in self?.insert(insertion, at: range) ?? false }
         editor.onTextChange = { [weak self] in
             self?.typingDismissesReloadNotice()
+            self?.schedulePropertiesUpdate()
             self?.scheduleLinkCheck()
             self?.schedulePreview()
             self?.scheduleInfoUpdate()
@@ -141,6 +164,7 @@ final class DocumentViewController: NSSplitViewController {
                                    source: source, preservingScroll: preservingScroll,
                                    sourceMap: rendered.blockLines, sourceLineCount: lineCount, syncLine: syncLine)
                 hasRendered = true
+                scheduleWordCount()
                 if let line = pendingRevealLine {
                     pendingRevealLine = nil
                     await content.scrollPreview(toSourceLine: Double(line))
@@ -157,6 +181,129 @@ final class DocumentViewController: NSSplitViewController {
                 content.showMessage(reason)
             }
         }
+    }
+
+    // MARK: Link completion (spec §19.8)
+
+    /// Files and images under the link root, refreshed in the background (completion never waits).
+    private var completionFiles: (root: URL, files: [String], images: [String], date: Date)?
+    private var completionScan: Task<Void, Never>?
+
+    private func refreshCompletionFiles(root: URL) {
+        guard completionScan == nil else { return }
+        completionScan = Task { @MainActor [weak self] in
+            let (files, images) = await Task.detached(priority: .utility) {
+                (FolderScanner.scan(root, options: .init(limit: 5_000)).filePaths, FolderScanner.imagePaths(in: root))
+            }.value
+            self?.completionFiles = (root, files, images, Date())
+            self?.completionScan = nil
+        }
+    }
+
+    private func linkCompletions(for context: LinkCompletion.Context) -> [String] {
+        guard let scope = linkScope() else { return [] }
+        if completionFiles?.root != scope.root || Date().timeIntervalSince(completionFiles?.date ?? .distantPast) > 10 {
+            refreshCompletionFiles(root: scope.root)
+        }
+        let cached = completionFiles?.root == scope.root ? completionFiles : nil
+        let root = scope.root
+        return LinkCompletion.candidates(for: context, documentPath: scope.path, anchors: content.headings.map(\.anchor),
+                                         files: cached?.files ?? [], images: cached?.images ?? [],
+                                         anchorsOfFile: { LinkCompletion.anchors(ofFileAt: root.appending(path: $0)) })
+    }
+
+    // MARK: Word count (spec §19.7)
+
+    private var wordCountTask: Task<Void, Never>?
+
+    @objc func toggleWordCount(_ sender: Any?) {
+        var settings = ProofsheetSettings.load()
+        settings.showWordCount.toggle()
+        settings.save()
+        NotificationCenter.default.post(name: ProofsheetSettings.didChangeNotification, object: nil)
+    }
+
+    /// Counts after the preview refresh (or a selection change), off the main thread.
+    private func scheduleWordCount() {
+        let settings = ProofsheetSettings.load()
+        guard settings.showWordCount else { content.showWordCount(nil); return }
+        var text = markdownDocument?.currentText ?? ""
+        var isSelection = false
+        if isEditing {
+            let selection = editor.textView.selectedRange()
+            if selection.length > 0 {
+                text = (editor.text as NSString).substring(with: selection)
+                isSelection = true
+            }
+        }
+        wordCountTask?.cancel()
+        let source = text, selected = isSelection
+        wordCountTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            let count = await Task.detached(priority: .utility) { WordCount.count(markdown: source) }.value
+            guard let self, !Task.isCancelled else { return }
+            content.showWordCount(WordCountText.badge(count, wordsPerMinute: settings.readingWordsPerMinute, selection: selected))
+        }
+    }
+
+    // MARK: Properties (spec §19.6)
+
+    private var propertiesTask: Task<Void, Never>?
+
+    @objc func toggleProperties(_ sender: Any?) {
+        guard isEditing else { NSSound.beep(); return }
+        editor.showsProperties.toggle()
+        if editor.showsProperties { editor.properties.update(FrontMatterProperties.read(editor.text)) }
+    }
+
+    private func schedulePropertiesUpdate() {
+        guard isEditing, editor.showsProperties else { return }
+        propertiesTask?.cancel()
+        propertiesTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(200))
+            guard let self, !Task.isCancelled else { return }
+            editor.properties.update(FrontMatterProperties.read(editor.text))
+        }
+    }
+
+    /// Applies one front matter edit to the editor's text as one Undo, keeping the cursor.
+    private func editFrontMatter(_ make: (FrontMatterProperties) -> TextSearch.Edit?) {
+        guard isEditing, editor.textView.isEditable, let matter = FrontMatterProperties.read(editor.text), let edit = make(matter) else {
+            NSSound.beep()
+            return
+        }
+        let selection = editor.textView.selectedRange()
+        let delta = (edit.replacement as NSString).length - edit.range.length
+        let caret = selection.location >= NSMaxRange(edit.range) ? NSRange(location: selection.location + delta, length: selection.length) : selection
+        editor.textView.replace(edit.range, with: edit.replacement, select: caret, actionName: String(localized: "Edit Property"))
+        editor.properties.update(FrontMatterProperties.read(editor.text))
+    }
+
+    // MARK: Outline in the editor (spec §19.5)
+
+    private var outlineTask: Task<Void, Never>?
+
+    /// Highlights the heading the cursor is under, after a short pause (typing never waits).
+    private func scheduleOutlineFollow() {
+        guard isEditing else { return }
+        outlineTask?.cancel()
+        outlineTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(120))
+            guard let self, !Task.isCancelled else { return }
+            let line = editor.line(at: editor.textView.selectedRange().location)
+            let heading = content.headings.last { ($0.sourceLine ?? .max) <= line && $0.level <= 4 }
+            tableOfContents.highlight(heading?.anchor)
+        }
+    }
+
+    /// Dragging a heading in Contents: moves its section before another sibling (or to the end).
+    private func moveSection(anchor: String, before: String?) {
+        guard isEditing, markdownDocument?.isEditing == true,
+              let line = content.headings.first(where: { $0.anchor == anchor })?.sourceLine else { NSSound.beep(); return }
+        let beforeLine = before.flatMap { target in content.headings.first { $0.anchor == target }?.sourceLine }
+        guard let steps = MarkdownSections.steps(moving: line, before: beforeLine, in: editor.text) else { NSSound.beep(); return }
+        editor.textView.moveSection(by: steps, line: line)
     }
 
     // MARK: Link checking while editing (spec §19.2)
@@ -330,6 +477,7 @@ final class DocumentViewController: NSSplitViewController {
     @objc private func settingsChanged() {
         applyAppearance()
         if isEditing { editor.apply(ProofsheetSettings.load()); scheduleLinkCheck() }
+        scheduleWordCount()
         render(preservingScroll: true)
     }
 
@@ -611,6 +759,8 @@ final class DocumentViewController: NSSplitViewController {
         toolbarController?.updateEditItem()
         updateInfoPanel()
         scheduleLinkCheck()
+        tableOfContents.canReorder = true
+        if let scope = linkScope() { refreshCompletionFiles(root: scope.root) }
         render(preservingScroll: true) // gives the preview the source-line map for linked scrolling
     }
 
@@ -624,6 +774,7 @@ final class DocumentViewController: NSSplitViewController {
             contentItem.isCollapsed = false
             document.editorText = nil
             document.endEditing()
+            tableOfContents.canReorder = false
             toolbarController?.updateEditItem()
             render(preservingScroll: true)
             updateInfoPanel()
@@ -934,6 +1085,12 @@ final class DocumentViewController: NSSplitViewController {
         case #selector(showDocumentInfo(_:)):
             return markdownDocument != nil
         case #selector(showRegexFindReplace(_:)):
+            return isEditing
+        case #selector(toggleWordCount(_:)):
+            item.state = ProofsheetSettings.load().showWordCount ? .on : .off
+            return true
+        case #selector(toggleProperties(_:)):
+            item.title = editor.showsProperties ? String(localized: "Hide Properties") : String(localized: "Show Properties")
             return isEditing
         case #selector(revertToOriginalVersion(_:)):
             return isEditing && markdownDocument?.isEditing == true && originalBackup != nil

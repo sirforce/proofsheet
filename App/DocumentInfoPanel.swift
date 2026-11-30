@@ -12,6 +12,11 @@ struct DocumentInfoSnapshot: Equatable {
     var finalNewline = ""
     var lines = 0
     var characters = 0
+    /// Rendered prose (spec §19.7).
+    var words = 0
+    var charactersWithoutSpaces = 0
+    var readingTime = ""
+    var codeLines = 0
     var sizeOnDisk = ""
     var sizeIfSaved: String?
     var status = ""
@@ -42,6 +47,11 @@ struct DocumentInfoSnapshot: Equatable {
         info.finalNewline = editable.endsWithNewline ? String(localized: "Yes") : String(localized: "No")
         info.lines = editable.lineCount
         info.characters = text.count
+        let words = WordCount.count(markdown: text)
+        info.words = words.words
+        info.charactersWithoutSpaces = words.charactersWithoutSpaces
+        info.codeLines = words.codeLines
+        info.readingTime = WordCountText.readingTime(words, wordsPerMinute: ProofsheetSettings.load().readingWordsPerMinute)
         if document.isEditing, document.isDocumentEdited {
             let bytes = document.currentData.count
             info.sizeIfSaved = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) + " (\(bytes.formatted()) bytes)"
@@ -91,6 +101,13 @@ struct DocumentInfoView: View {
             LabeledContent("Lines:", value: model.info.lines.formatted())
             LabeledContent("Characters:", value: model.info.characters.formatted())
             Divider()
+            LabeledContent("Words:", value: model.info.words.formatted())
+            LabeledContent("Characters (prose, no spaces):", value: model.info.charactersWithoutSpaces.formatted())
+            if model.info.codeLines > 0 {
+                LabeledContent("Code:", value: model.info.codeLines == 1 ? String(localized: "1 line") : String(localized: "\(model.info.codeLines.formatted()) lines"))
+            }
+            LabeledContent("Reading time:", value: model.info.readingTime)
+            Divider()
             LabeledContent("Size on disk:", value: model.info.sizeOnDisk)
             if let saved = model.info.sizeIfSaved { LabeledContent("Size if saved:", value: saved) }
             Divider()
@@ -117,5 +134,21 @@ final class DocumentInfoPanelController: NSWindowController {
         hosting.sizingOptions = [.preferredContentSize]
         panel.contentViewController = hosting
         panel.title = title
+    }
+}
+
+/// How word counts read in the badge and Document Info.
+enum WordCountText {
+    static func readingTime(_ count: WordCount, wordsPerMinute: Int) -> String {
+        let minutes = count.readingMinutes(wordsPerMinute: wordsPerMinute)
+        return minutes == 0 ? String(localized: "None") : String(localized: "\(minutes) min read")
+    }
+
+    static func badge(_ count: WordCount, wordsPerMinute: Int, selection: Bool) -> String {
+        var parts = [String(localized: "\(count.words.formatted()) words")]
+        if count.words > 0 { parts.append(readingTime(count, wordsPerMinute: wordsPerMinute)) }
+        if count.codeLines == 1 { parts.append(String(localized: "+ 1 line of code")) }
+        if count.codeLines > 1 { parts.append(String(localized: "+ \(count.codeLines.formatted()) lines of code")) }
+        return (selection ? String(localized: "Selection: ") : "") + parts.joined(separator: " · ")
     }
 }

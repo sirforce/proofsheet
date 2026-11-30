@@ -29,7 +29,7 @@ import Testing
         #expect(lines.contains(.init(sourceLine: 6, text: "Read the guide or")))
         #expect(lines.contains(.init(sourceLine: 7, text: "run make here.")))
         #expect(lines.contains(.init(sourceLine: 12, text: "alpha\tbeta")))
-        #expect(lines.contains(.init(sourceLine: 15, text: "let fenced = 1")))
+        #expect(lines.contains(.init(sourceLine: 15, text: "let fenced = 1", isCode: true)))
         #expect(lines.contains(.init(sourceLine: 17, text: "Raw html")))
         let all = lines.map(\.text).joined(separator: "\n")
         #expect(!all.contains("guide-url"), "link URLs aren't shown")

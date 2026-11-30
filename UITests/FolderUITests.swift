@@ -321,4 +321,27 @@ final class FolderUITests: XCTestCase {
         app.menuBars.menuItems["Show Contents"].click()
         XCTAssertTrue(contents.waitForExistence(timeout: 5))
     }
+
+    // MARK: Link completion (spec §19.8)
+
+    /// Typing `](` offers this document's anchors first, then files; choosing one inserts only it.
+    @MainActor
+    func testTypingALinkOffersAnchorsAndFiles() throws {
+        let window = launch("-ProofsheetEditFolderCopy")
+        XCTAssertTrue(row("docs").waitForExistence(timeout: 10))
+        row("docs").doubleClick()
+        XCTAssertTrue(row("guide.md").waitForExistence(timeout: 5))
+        row("guide.md").click()
+        XCTAssertTrue(waitForTitle(containing: "guide"))
+        app.typeKey("e", modifierFlags: [.command, .shift])
+        let editor = window.textViews["MarkdownEditor"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        editor.click()
+        editor.typeKey(.downArrow, modifierFlags: .command)
+        editor.typeText("[x](")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        editor.typeKey(.downArrow, modifierFlags: [])
+        editor.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue((editor.value as? String ?? "").hasSuffix("[x](#guide"), "\(editor.value as? String ?? "")")
+    }
 }

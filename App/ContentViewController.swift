@@ -17,6 +17,8 @@ final class ContentViewController: NSViewController {
     private let container = NSView()
     private let statusOverlay = StatusOverlay()
     private let findIndicator = StatusOverlay()
+    /// View ▸ Show Word Count (spec §19.7), bottom right.
+    private let wordCountOverlay = StatusOverlay()
     private var sourceScroll: NSScrollView?
     private var messageLabel: NSTextField?
     private var currentRemoteImagesSetting: Bool?
@@ -39,6 +41,9 @@ final class ContentViewController: NSViewController {
         findIndicator.translatesAutoresizingMaskIntoConstraints = false
         findIndicator.isHidden = true
         findIndicator.setAccessibilityIdentifier("FindIndicator")
+        wordCountOverlay.translatesAutoresizingMaskIntoConstraints = false
+        wordCountOverlay.isHidden = true
+        wordCountOverlay.setAccessibilityIdentifier("WordCount")
         view = container
     }
 
@@ -111,7 +116,7 @@ final class ContentViewController: NSViewController {
             webView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
         ])
-        for overlay in [statusOverlay, findIndicator] where overlay.superview == nil {
+        for overlay in [statusOverlay, findIndicator, wordCountOverlay] where overlay.superview == nil {
             container.addSubview(overlay)
         }
         NSLayoutConstraint.activate([
@@ -120,8 +125,16 @@ final class ContentViewController: NSViewController {
             statusOverlay.widthAnchor.constraint(lessThanOrEqualTo: container.widthAnchor, multiplier: 0.7),
             findIndicator.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
             findIndicator.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor, constant: 8),
+            wordCountOverlay.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -6),
+            wordCountOverlay.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -6),
         ])
         self.renderer = renderer
+    }
+
+    /// The word count badge (nil hides it).
+    func showWordCount(_ text: String?) {
+        wordCountOverlay.text = text ?? ""
+        wordCountOverlay.isHidden = text == nil
     }
 
     func showSource(_ text: String) {

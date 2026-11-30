@@ -222,6 +222,7 @@ struct EditorSettingsView: View {
             }
             Section {
                 TextField("Image folder:", text: $model.settings.editorImageFolder, prompt: Text("images"))
+                TextField("Reading speed (words per minute):", value: $model.settings.readingWordsPerMinute, format: .number)
                 Picker("Pasted images:", selection: $model.settings.editorPastedImageFormat) {
                     Text("Automatic (PNG; JPEG for large photos)").tag("automatic")
                     Text("Always PNG").tag("png")

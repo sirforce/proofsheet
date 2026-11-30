@@ -83,6 +83,9 @@ public struct ProofsheetSettings: Sendable, Equatable {
     public var filesFoldersFirst = true
     /// Folder windows: Files and Contents "stacked" in the sidebar, or in "columns" side by side.
     public var folderPaneLayout = "stacked"
+    /// View ▸ Show Word Count, and the reading speed for reading time (spec §19.7).
+    public var showWordCount = false
+    public var readingWordsPerMinute = 230
 
     public init() {}
 
@@ -116,6 +119,8 @@ public struct ProofsheetSettings: Sendable, Equatable {
         static let filesSort = "filesSortOrder"
         static let foldersFirst = "filesFoldersFirst"
         static let paneLayout = "folderPaneLayout"
+        static let wordCount = "showWordCount"
+        static let readingSpeed = "readingWordsPerMinute"
     }
 
     public static func load(from defaults: UserDefaults = SharedSettings.defaults()) -> ProofsheetSettings {
@@ -149,6 +154,8 @@ public struct ProofsheetSettings: Sendable, Equatable {
         if let order = defaults.string(forKey: Key.filesSort), ["name", "dateModified", "size"].contains(order) { settings.filesSortOrder = order }
         if defaults.object(forKey: Key.foldersFirst) != nil { settings.filesFoldersFirst = defaults.bool(forKey: Key.foldersFirst) }
         if let layout = defaults.string(forKey: Key.paneLayout), ["stacked", "columns"].contains(layout) { settings.folderPaneLayout = layout }
+        settings.showWordCount = defaults.bool(forKey: Key.wordCount)
+        if defaults.object(forKey: Key.readingSpeed) != nil { settings.readingWordsPerMinute = min(1000, max(50, defaults.integer(forKey: Key.readingSpeed))) }
         return settings
     }
 
@@ -182,6 +189,8 @@ public struct ProofsheetSettings: Sendable, Equatable {
         defaults.set(filesSortOrder, forKey: Key.filesSort)
         defaults.set(filesFoldersFirst, forKey: Key.foldersFirst)
         defaults.set(folderPaneLayout, forKey: Key.paneLayout)
+        defaults.set(showWordCount, forKey: Key.wordCount)
+        defaults.set(readingWordsPerMinute, forKey: Key.readingSpeed)
     }
 
     /// Posted (on the main thread) when settings change through `save`.
