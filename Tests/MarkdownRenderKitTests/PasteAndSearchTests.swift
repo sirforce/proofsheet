@@ -12,6 +12,10 @@ import Testing
         #expect(md("<img src=\"https://example.com/i.png\" alt=\"pic\">") == "![pic](https://example.com/i.png)")
         #expect(md("tick ` inside <code>a`b</code>") == "tick \\` inside ``a`b``")
         #expect(md("a<br>b") == "a\\\nb")
+        // Owner report: navigation links laid out by CSS have no text between them.
+        #expect(md("<div><a href=\"https://e.com/#games\">Play</a><a href=\"https://e.com/projects\">All projects</a><a href=\"https://e.com/writing\">Writing</a></div>")
+                == "[Play](https://e.com/#games) [All projects](https://e.com/projects) [Writing](https://e.com/writing)")
+        #expect(md("<a href=\"x\">A</a>, <a href=\"y\">B</a>") == "[A](x), [B](y)", "existing text between links is untouched")
     }
 
     @Test func blocks() {

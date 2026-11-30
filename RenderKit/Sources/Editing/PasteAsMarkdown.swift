@@ -165,7 +165,18 @@ public enum PasteAsMarkdown {
 
         mutating func inline(_ nodes: [HTMLNode]) -> String {
             var result = ""
-            for node in nodes { result += inline(node) }
+            var previousWasLink = false
+            for node in nodes {
+                let piece = inline(node)
+                let isLink = node.isElement && (node.name == "a" || node.name == "img")
+                // Links or images side by side with no text between them (pages space them with
+                // CSS, e.g. a navigation row) would run together: "[A](x)[B](y)".
+                if isLink, previousWasLink, let last = result.last, !last.isWhitespace, !piece.isEmpty {
+                    result += " "
+                }
+                result += piece
+                if !piece.isEmpty { previousWasLink = isLink }
+            }
             return result
         }
 
