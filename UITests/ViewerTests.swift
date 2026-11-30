@@ -209,6 +209,32 @@ final class ViewerLifecycleTests: XCTestCase {
         let toggle = app.windows["Rendering"].descendants(matching: .any)["Render Mermaid diagrams"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
     }
+
+    /// Owner report: Proofsheet ▸ Acknowledgements crashed (the window's document was freed).
+    /// Open it, use the menus (validation touches the document), close it, open it again.
+    @MainActor
+    func testAcknowledgementsOpensAndReopens() {
+        app = XCUIApplication()
+        app.launchArguments = ["-ProofsheetUITesting"]
+        app.launch()
+        app.activate()
+        for _ in 0..<2 {
+            app.menuBars.menuBarItems.element(boundBy: 1).click()
+            app.menuBars.menuItems["Acknowledgements"].click()
+            let window = app.windows["Acknowledgements"]
+            XCTAssertTrue(window.waitForExistence(timeout: 10))
+            XCTAssertTrue(window.webViews.firstMatch.waitForExistence(timeout: 10))
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+            app.menuBars.menuBarItems["File"].click() // validates every item against the document
+            app.typeKey(.escape, modifierFlags: [])
+            app.menuBars.menuBarItems["View"].click()
+            app.typeKey(.escape, modifierFlags: [])
+            XCTAssertEqual(app.state, .runningForeground, "still running")
+            window.typeKey("w", modifierFlags: .command)
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+            XCTAssertEqual(app.state, .runningForeground, "still running after closing")
+        }
+    }
 }
 
 final class PrintUITests: XCTestCase {

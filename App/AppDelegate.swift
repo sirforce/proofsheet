@@ -8,6 +8,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindowController: SettingsWindowController?
     private var welcomeWindowController: WelcomeWindowController?
     private var acknowledgementsController: NSWindowController?
+    /// A window controller doesn't retain its document (`assign`), and this one isn't in the
+    /// document controller's list, so it's kept here while its window is open.
+    private var acknowledgementsDocument: NSDocument?
+    private var acknowledgementsCloseObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         logger.debug("Launched; RenderKit \(MarkdownRenderKit.version, privacy: .public)")
@@ -99,11 +103,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         guard let url = MarkdownRenderKit.resourceBundle.url(forResource: "THIRD_PARTY_NOTICES", withExtension: "md", subdirectory: "vendor"),
               let document = try? NSDocumentController.shared.makeDocument(withContentsOf: url, ofType: "net.daringfireball.markdown") else { return }
+        acknowledgementsDocument = document
         document.makeWindowControllers()
         let controller = document.windowControllers.first
         controller?.window?.title = String(localized: "Acknowledgements")
+        controller?.window?.setAccessibilityIdentifier("AcknowledgementsWindow")
         controller?.showWindow(sender)
         acknowledgementsController = controller
+        acknowledgementsCloseObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: controller?.window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if let observer = self.acknowledgementsCloseObserver { NotificationCenter.default.removeObserver(observer) }
+                self.acknowledgementsCloseObserver = nil
+                self.acknowledgementsController = nil
+                // Released after the window has finished closing.
+                let document = self.acknowledgementsDocument
+                self.acknowledgementsDocument = nil
+                DispatchQueue.main.async { _ = document }
+            }
+        }
     }
 
     @objc func showHelp(_ sender: Any?) {
