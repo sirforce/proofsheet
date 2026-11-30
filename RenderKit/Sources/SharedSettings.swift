@@ -72,6 +72,8 @@ public struct ProofsheetSettings: Sendable, Equatable {
     // Folders (1.2, spec §19.1, §19.16)
     public var showFilesSidebarForFolders = true
     public var showIgnoredFiles = false
+    /// Underline links that may not work on github.com while editing (spec §19.2).
+    public var editorCheckLinks = true
 
     public init() {}
 
@@ -99,6 +101,7 @@ public struct ProofsheetSettings: Sendable, Equatable {
         static let editorInvisibles = "editorShowInvisibles"
         static let filesSidebar = "showFilesSidebarForFolders"
         static let ignoredFiles = "showIgnoredFiles"
+        static let checkLinks = "editorCheckLinks"
     }
 
     public static func load(from defaults: UserDefaults = SharedSettings.defaults()) -> ProofsheetSettings {
@@ -126,6 +129,7 @@ public struct ProofsheetSettings: Sendable, Equatable {
         settings.editorShowInvisibles = defaults.bool(forKey: Key.editorInvisibles)
         if defaults.object(forKey: Key.filesSidebar) != nil { settings.showFilesSidebarForFolders = defaults.bool(forKey: Key.filesSidebar) }
         settings.showIgnoredFiles = defaults.bool(forKey: Key.ignoredFiles)
+        if defaults.object(forKey: Key.checkLinks) != nil { settings.editorCheckLinks = defaults.bool(forKey: Key.checkLinks) }
         return settings
     }
 
@@ -153,6 +157,7 @@ public struct ProofsheetSettings: Sendable, Equatable {
         defaults.set(editorShowInvisibles, forKey: Key.editorInvisibles)
         defaults.set(showFilesSidebarForFolders, forKey: Key.filesSidebar)
         defaults.set(showIgnoredFiles, forKey: Key.ignoredFiles)
+        defaults.set(editorCheckLinks, forKey: Key.checkLinks)
     }
 
     /// Posted (on the main thread) when settings change through `save`.

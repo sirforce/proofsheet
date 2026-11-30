@@ -42,8 +42,10 @@ final class FolderUITests: XCTestCase {
     @MainActor
     func waitForTitle(containing text: String, timeout: TimeInterval = 10) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
+        // Any window but the Link Report panel (which can be in front and has the folder's name).
+        let matching = app.windows.matching(NSPredicate(format: "title CONTAINS %@ AND NOT (title BEGINSWITH %@)", text, "Link Report"))
         while Date() < deadline {
-            if app.windows.firstMatch.title.contains(text) { return true }
+            if matching.count > 0 { return true }
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         }
         return false
@@ -214,5 +216,65 @@ final class FolderUITests: XCTestCase {
         deadline = Date().addingTimeInterval(10)
         while Date() < deadline, written() != original { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
         XCTAssertEqual(written(), original, "Revert puts the file back byte for byte")
+    }
+
+    // MARK: Link checking (spec §19.2)
+
+    @MainActor
+    func linkReportState(_ condition: (String) -> Bool, timeout: TimeInterval = 10) -> String {
+        let state = app.descendants(matching: .any).matching(identifier: "LinkReportState").firstMatch
+        let deadline = Date().addingTimeInterval(timeout)
+        var value = ""
+        while Date() < deadline {
+            value = state.value as? String ?? ""
+            if condition(value) { return value }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return value
+    }
+
+    /// docs/links.md: a case-only mismatch (warning, fixable), a missing file (error), a
+    /// misspelled anchor in another file (error, fixable) and one web link (listed only).
+    @MainActor
+    func testLinkReportListsProblemsAndJumpsToThem() throws {
+        _ = launch("-ProofsheetOpenFolder")
+        XCTAssertTrue(waitForTitle(containing: "README"))
+        app.typeKey("l", modifierFlags: [.command, .option])
+        XCTAssertEqual(linkReportState { $0.hasPrefix("problems=") }, "problems=3 fixable=2 web=1")
+        let row = app.tables["LinkReportTable"].staticTexts["Missing"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.click()
+        XCTAssertTrue(waitForTitle(containing: "links"), "selecting a problem shows its file")
+    }
+
+    /// Fix… changes only the link's destination, as one undoable edit, and saving writes it.
+    @MainActor
+    func testFixChangesOnlyTheDestination() throws {
+        _ = launch("-ProofsheetEditFolderCopy")
+        XCTAssertTrue(waitForTitle(containing: "README"))
+        app.typeKey("l", modifierFlags: [.command, .option])
+        XCTAssertEqual(linkReportState { $0.hasPrefix("problems=") }, "problems=3 fixable=2 web=1")
+        let row = app.tables["LinkReportTable"].staticTexts["Bad anchor"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.click()
+        XCTAssertTrue(waitForTitle(containing: "links"))
+        app.buttons["LinkReportFix"].click()
+        // (The Link Report panel is in front, so look in every window.)
+        let editor = app.textViews["MarkdownEditor"].firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 5), "Fix enters Edit mode")
+        XCTAssertEqual(linkReportState { $0.hasPrefix("problems=2") }, "problems=2 fixable=1 web=1")
+        editor.click()
+        app.typeKey("s", modifierFlags: .command)
+        let state = app.descendants(matching: .any).matching(identifier: "ViewerState").firstMatch
+        let deadline = Date().addingTimeInterval(5)
+        var saved: Data?
+        while Date() < deadline, saved == nil {
+            if let token = (state.value as? String ?? "").split(separator: " ").first(where: { $0.hasPrefix("saved=") }), token != "saved=-" {
+                saved = Data(base64Encoded: String(token.dropFirst("saved=".count)))
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        let expected = "# Links\n\n- [Guide](Guide.md)\n- [Missing](missing.md)\n- [Bad anchor](api/index.md#endpoints)\n- [README](../README.md)\n- [Site](https://example.com)\n"
+        XCTAssertEqual(saved.map { String(decoding: $0, as: UTF8.self) }, expected)
     }
 }

@@ -68,6 +68,61 @@ class HostWindowController: NSWindowController, NSWindowDelegate {
     /// Subclasses update the sidebar and title.
     func activeDocumentDidChange() {}
 
+    /// Where links of a file resolve (a folder window: its folder). Nil: the file's folder.
+    func linkRoot(for url: URL) -> URL? { nil }
+
+    // MARK: Window ▸ Link Report (spec §19.2)
+
+    private var linkReport: LinkReportController?
+    private var linkReportTask: Task<Void, Never>?
+
+    @objc func showLinkReport(_ sender: Any?) {
+        if linkReport == nil {
+            let report = LinkReportController(title: String(localized: "Link Report: \(window?.title ?? "")"))
+            report.onRefresh = { [weak self] in self?.refreshLinkReport() }
+            report.onReveal = { [weak self] problem in self?.revealLinkProblem(problem) }
+            report.onFix = { [weak self] problem in self?.fixLinkProblem(problem) }
+            linkReport = report
+        }
+        linkReport?.showWindow(sender)
+        refreshLinkReport()
+    }
+
+    /// The documents a report covers: the current file (with the editor's text).
+    func documentsForLinkReport() async -> (root: URL, documents: [(path: String, source: String)])? {
+        guard let document = activeDocument, let scope = document.linkScope() else { return nil }
+        let source = document.markdownDocument?.currentText ?? ""
+        return (scope.root, [(scope.path, source)])
+    }
+
+    func refreshLinkReport() {
+        guard let report = linkReport else { return }
+        report.showChecking()
+        linkReportTask?.cancel()
+        linkReportTask = Task { @MainActor [weak self] in
+            guard let self, let (root, documents) = await documentsForLinkReport() else { report.show([]); return }
+            let results = await Task.detached(priority: .userInitiated) { () -> [LinkCheckResult] in
+                let checker = LinkChecker(root: root)
+                let slots = LinkResults(count: documents.count)
+                DispatchQueue.concurrentPerform(iterations: documents.count) { index in
+                    slots.set(index, checker.check(path: documents[index].path, source: documents[index].source))
+                }
+                return slots.values()
+            }.value
+            guard !Task.isCancelled else { return }
+            report.show(results)
+        }
+    }
+
+    /// Shows the problem's link in its file.
+    func revealLinkProblem(_ problem: LinkProblem) {
+        activeDocument?.reveal(line: problem.line, range: problem.range)
+    }
+
+    func fixLinkProblem(_ problem: LinkProblem) {
+        if activeDocument?.applyFix(problem) == true { refreshLinkReport() }
+    }
+
     /// A link to a Markdown file was clicked. Folder windows show files inside their folder
     /// themselves; returns false to open the file in its own window.
     func showMarkdownFile(_ url: URL, fragment: String?) -> Bool { false }
@@ -85,6 +140,7 @@ class HostWindowController: NSWindowController, NSWindowDelegate {
     }
 
     @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(showLinkReport(_:)) { return activeDocument?.markdownDocument?.fileURL != nil || self is FolderWindowController }
         if item.action == #selector(toggleTableOfContents(_:)) {
             item.title = sidebarItem.isCollapsed ? String(localized: "Show Sidebar") : String(localized: "Hide Sidebar")
         }
@@ -120,7 +176,10 @@ class HostWindowController: NSWindowController, NSWindowDelegate {
         (client as? NSSearchField)?.identifier?.rawValue == "SearchField" ? searchFieldEditor : nil
     }
 
-    func windowWillClose(_ notification: Notification) {}
+    func windowWillClose(_ notification: Notification) {
+        linkReport?.close()
+        linkReportTask?.cancel()
+    }
 }
 
 /// Shows one child view controller filling its view (sidebar content, the current document).
@@ -142,4 +201,13 @@ final class ContainerViewController: NSViewController {
         child.view.autoresizingMask = [.width, .height]
         view.addSubview(child.view)
     }
+}
+
+/// Thread-safe slots for parallel link checks.
+final class LinkResults: @unchecked Sendable {
+    private var slots: [LinkCheckResult?]
+    private let lock = NSLock()
+    init(count: Int) { slots = Array(repeating: nil, count: count) }
+    func set(_ index: Int, _ value: LinkCheckResult) { lock.withLock { slots[index] = value } }
+    func values() -> [LinkCheckResult] { lock.withLock { slots.compactMap { $0 } } }
 }

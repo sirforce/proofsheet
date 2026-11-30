@@ -28,6 +28,7 @@ final class DocumentWindowController: HostWindowController {
     override func windowTitle(forDocumentDisplayName displayName: String) -> String { displayName }
 
     override func windowWillClose(_ notification: Notification) {
+        super.windowWillClose(notification)
         documentViewController.tearDown()
     }
 }

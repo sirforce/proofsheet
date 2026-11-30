@@ -216,6 +216,7 @@ struct EditorSettingsView: View {
                 Toggle("Continue lists when pressing Return", isOn: $model.settings.editorContinueLists)
                 Toggle("Syntax coloring", isOn: $model.settings.editorSyntaxColoring)
                 Toggle("Show invisibles (tabs, trailing spaces, line endings)", isOn: $model.settings.editorShowInvisibles)
+                Toggle("Underline links that may not work on github.com", isOn: $model.settings.editorCheckLinks)
             } footer: {
                 Text("Files always open for reading. Choose View ▸ Edit (⇧⌘E) to edit one; saving changes only what you typed.")
                     .font(.callout).foregroundStyle(.secondary)

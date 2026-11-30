@@ -2,6 +2,17 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-30 · Phase 8: link checking; Acknowledgements crash
+
+- **Anchors come from the renderer itself**, not a separate slug function: the target file is rendered and every `user-content-` id is collected, so heading slugs (with `-1`, `-2` for duplicates), footnotes and raw-HTML `id`/`name` match what the page has exactly. Fragments compare case-insensitively, as the sanitizer lowercases ids and github.com matches that way. `#L10`-style line anchors are always accepted.
+- **Links come from cmark's tree**, so links in code spans and code blocks never count. Link lines are counted from the block's start line plus line breaks. Reference definitions are consumed by cmark, so they're found in the source (outside code blocks) to report unused ones; `[text][label]` left unresolved in a paragraph is an undefined reference.
+- **Paths are compared with their exact case**, component by component against the directory listing: APFS is usually case-insensitive, so `Setup.md` → `setup.md` works on a Mac but breaks on github.com and Linux. That is a warning, with a Fix that corrects only the case.
+- **Fix is offered only for one likely target:** a case-only mismatch, a misspelled anchor with exactly one close match (edit distance ≤ max(2, a third of its length)), or a missing file whose name exists exactly once elsewhere in the folder. Fix replaces only the destination's characters, enters Edit mode if needed (an explicit command, spec §18.6) and is one Undo.
+- **Speed:** 2,000 files with 10 links each are checked in about 1 s (Debug, in parallel) against the 2 s budget. Regexes compiled once per link were the main cost and were replaced with direct checks; each target file's anchors are computed once even when parallel checks need them at the same moment.
+- **Underlines are display-only** rendering attributes, like syntax coloring: dotted for errors, dashed for warnings, dash-dot for notes, so the meaning doesn't rely on color alone. A tooltip gives the reason, and VoiceOver has a "Link Problems" rotor.
+- **Acknowledgements crashed (owner report, Mac Studio).** The window's document was made outside the document controller, and `NSWindowController.document` is `assign` (not retained), so the document was freed as soon as the menu command returned. The next title update or menu validation then touched freed memory. The app delegate now keeps the document while its window is open. 1.1 has the same code, so it is likely affected too. Regression test: `ViewerTests.testAcknowledgementsOpensAndReopens` (opens it, uses the menus, closes and reopens).
+- **Keystroke latency on a quiet machine:** p95 13.6 ms (1 MB file), back in 1.1's range, which confirms the earlier 16+ ms readings were load from other apps.
+
 ## 2026-11-30 · Phase 8: Find and Replace in Folder; changes from git and Terminal
 
 - **Changes from git, Terminal and scripts (owner question):** measured on the dev build with a file open in the viewer: `printf … >> file` (append in place), `printf … > file` (truncate and rewrite in place) and `sed -i ''` (write a temporary file, rename it over) each reached the open document within about a second, through its file presenter. The folder tree uses file-system events, which see every local change. Two gaps had no events at all and are now covered:

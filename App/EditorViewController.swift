@@ -4,7 +4,49 @@ import MarkdownRenderKit
 /// The editor's text view (spec §18.3): plain text only, every automatic substitution off,
 /// Return and Tab follow the file's own conventions. Every change is an ordinary undoable
 /// text edit, so the buffer only ever differs from the file where the user typed.
-final class EditorTextView: NSTextView {
+final class EditorTextView: NSTextView, @MainActor NSAccessibilityCustomRotorItemSearchDelegate {
+    /// Links that may not work on github.com (spec §19.2): tooltips and a VoiceOver rotor.
+    var linkProblems: [LinkProblem] = []
+    private var problemToolTip: NSView.ToolTipTag?
+    private lazy var toolTipOwner = ToolTipOwner { [weak self] point in self?.problemMessage(at: point) ?? "" }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        if let problemToolTip { removeToolTip(problemToolTip) }
+        problemToolTip = addToolTip(bounds, owner: toolTipOwner, userData: nil)
+    }
+
+    private func problemMessage(at point: NSPoint) -> String {
+        guard !linkProblems.isEmpty else { return "" }
+        let index = characterIndexForInsertion(at: point)
+        return linkProblems.first { problem in
+            problem.range.map { index >= $0.location && index <= NSMaxRange($0) } ?? false
+        }?.message ?? ""
+    }
+
+    override func accessibilityCustomRotors() -> [NSAccessibilityCustomRotor] {
+        var rotors = super.accessibilityCustomRotors()
+        if linkProblems.contains(where: { $0.range != nil }) {
+            rotors.append(NSAccessibilityCustomRotor(label: String(localized: "Link Problems"), itemSearchDelegate: self))
+        }
+        return rotors
+    }
+
+    func rotor(_ rotor: NSAccessibilityCustomRotor, resultFor searchParameters: NSAccessibilityCustomRotor.SearchParameters) -> NSAccessibilityCustomRotor.ItemResult? {
+        let items = linkProblems.filter { $0.range != nil }
+        guard !items.isEmpty else { return nil }
+        let forward = searchParameters.searchDirection == .next
+        var index = forward ? 0 : items.count - 1
+        if let current = searchParameters.currentItem?.targetRange, let position = items.firstIndex(where: { $0.range == current }) {
+            index = forward ? position + 1 : position - 1
+        }
+        guard items.indices.contains(index), let range = items[index].range else { return nil }
+        let result = NSAccessibilityCustomRotor.ItemResult(targetElement: self)
+        result.targetRange = range
+        result.customLabel = items[index].message
+        return result
+    }
+
     /// The ending new lines get (the file's dominant one).
     var lineEnding = EditableText.LineEnding.lf
     var indentation = EditorAssist.Indentation.tabs
@@ -340,6 +382,35 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
         highlighter.textDidChange()
     }
 
+    // MARK: Link problems (spec §19.2)
+
+    /// Underlines link destinations that may not work on github.com: dotted for errors, dashed
+    /// for warnings, dash-dot for notes (patterns, not only color). Display only.
+    func showLinkProblems(_ problems: [LinkProblem]) {
+        clearLinkProblems()
+        guard let layout = textView.textLayoutManager, let content = layout.textContentManager else { return }
+        let length = (textView.string as NSString).length
+        let shown = problems.filter { $0.range.map { NSMaxRange($0) <= length && $0.length > 0 } ?? false }
+        for problem in shown {
+            guard let range = problem.range, let textRange = content.textRange(for: range) else { continue }
+            let (pattern, color): (NSUnderlineStyle, NSColor) = switch problem.severity {
+            case .error: (.patternDot, .systemRed)
+            case .warning: (.patternDash, .systemOrange)
+            case .note: (.patternDashDot, .secondaryLabelColor)
+            }
+            layout.addRenderingAttribute(.underlineStyle, value: NSUnderlineStyle([.single, pattern]).rawValue, for: textRange)
+            layout.addRenderingAttribute(.underlineColor, value: color, for: textRange)
+        }
+        textView.linkProblems = shown
+    }
+
+    func clearLinkProblems() {
+        guard !textView.linkProblems.isEmpty, let layout = textView.textLayoutManager, let content = layout.textContentManager else { return }
+        layout.removeRenderingAttribute(.underlineStyle, for: content.documentRange)
+        layout.removeRenderingAttribute(.underlineColor, for: content.documentRange)
+        textView.linkProblems = []
+    }
+
     @objc private func viewportChanged() {
         highlighter.viewportDidChange()
         guard Date() > ignoreScrollUntil, let line = topVisibleLine() else { return }
@@ -443,6 +514,7 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
 
     func textDidChange(_ notification: Notification) {
         lineStarts = nil
+        clearLinkProblems() // ranges moved; the next check puts them back
         highlighter.textDidChange()
         onTextChange?()
     }
@@ -450,5 +522,14 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
     // Spec §18.3: Writing Tools and other tools may only change the selection, through Undo.
     func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
         textView.isEditable
+    }
+}
+
+/// Supplies a tooltip for any point of a view (the link problem under the pointer).
+final class ToolTipOwner: NSObject, NSViewToolTipOwner {
+    private let text: (NSPoint) -> String
+    init(_ text: @escaping (NSPoint) -> String) { self.text = text }
+    func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
+        text(point)
     }
 }

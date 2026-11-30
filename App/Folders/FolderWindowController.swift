@@ -375,6 +375,27 @@ final class FolderWindowController: HostWindowController {
         sidebar.search.testingExtra = files.map { "bytes:\($0.0.lastPathComponent)=\($0.1.base64EncodedString())" }.joined(separator: " ")
     }
 
+    // MARK: Link Report for the whole folder (spec §19.2)
+
+    override func linkRoot(for url: URL) -> URL? {
+        relativePath(of: url) != nil ? rootURL : nil
+    }
+
+    override func documentsForLinkReport() async -> (root: URL, documents: [(path: String, source: String)])? {
+        let documents = await currentDocuments()
+        return (rootURL, documents.map { ($0.path, $0.source) })
+    }
+
+    override func revealLinkProblem(_ problem: LinkProblem) {
+        showFile(rootURL.appending(path: problem.path)) { viewer in viewer.reveal(line: problem.line, range: problem.range) }
+    }
+
+    override func fixLinkProblem(_ problem: LinkProblem) {
+        showFile(rootURL.appending(path: problem.path)) { [weak self] viewer in
+            if viewer.applyFix(problem) { self?.refreshLinkReport() }
+        }
+    }
+
     // MARK: View ▸ Show Ignored Files
 
     @objc func toggleIgnoredFiles(_ sender: Any?) {
@@ -406,6 +427,7 @@ final class FolderWindowController: HostWindowController {
     }
 
     override func windowWillClose(_ notification: Notification) {
+        super.windowWillClose(notification)
         let current = document as? NSDocument
         for viewer in viewers {
             viewer.tearDown()

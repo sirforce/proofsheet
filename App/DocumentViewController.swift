@@ -88,6 +88,7 @@ final class DocumentViewController: NSSplitViewController {
         }
         editor.onTextChange = { [weak self] in
             self?.typingDismissesReloadNotice()
+            self?.scheduleLinkCheck()
             self?.schedulePreview()
             self?.scheduleInfoUpdate()
         }
@@ -157,6 +158,56 @@ final class DocumentViewController: NSSplitViewController {
         }
     }
 
+    // MARK: Link checking while editing (spec §19.2)
+
+    private var linkTask: Task<Void, Never>?
+
+    /// Where links resolve: the folder of a folder window, else the file's own folder.
+    func linkScope() -> (root: URL, path: String)? {
+        guard let url = markdownDocument?.fileURL?.standardizedFileURL else { return nil }
+        let root = host?.linkRoot(for: url) ?? url.deletingLastPathComponent()
+        let rootPath = root.standardizedFileURL.path(percentEncoded: false)
+        let prefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
+        let path = url.path(percentEncoded: false)
+        return (root, path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)) : url.lastPathComponent)
+    }
+
+    /// Checks links after the same short pause as the preview, off the main thread.
+    func scheduleLinkCheck() {
+        linkTask?.cancel()
+        guard isEditing, markdownDocument?.isEditing == true, ProofsheetSettings.load().editorCheckLinks, let scope = linkScope() else {
+            editor.clearLinkProblems()
+            return
+        }
+        let text = editor.text
+        linkTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            let result = await Task.detached(priority: .utility) { LinkChecker(root: scope.root).check(path: scope.path, source: text) }.value
+            guard let self, !Task.isCancelled, Array(editor.text.utf16) == Array(text.utf16) else { return }
+            editor.showLinkProblems(result.problems)
+        }
+    }
+
+    /// Fix…: replaces exactly the link's destination with the suggested one, as one Undo.
+    /// Enters Edit mode first (an explicit user command, spec §18.6).
+    @discardableResult
+    func applyFix(_ problem: LinkProblem) -> Bool {
+        guard let fix = problem.fix, let range = problem.range else { return false }
+        if !isEditing { enterEditMode() }
+        guard isEditing, markdownDocument?.isEditing == true, editor.textView.isEditable else { NSSound.beep(); return false }
+        let text = editor.text as NSString
+        guard NSMaxRange(range) <= text.length else { NSSound.beep(); return false }
+        let current = text.substring(with: range)
+        // Only if the text there is still the destination that was checked.
+        guard current == problem.destination || current == problem.destination.removingPercentEncoding
+                || problem.destination.removingPercentEncoding == current.removingPercentEncoding else { NSSound.beep(); return false }
+        editor.textView.replace(range, with: fix, select: NSRange(location: range.location, length: (fix as NSString).length),
+                                actionName: String(localized: "Fix Link"))
+        window?.makeFirstResponder(editor.textView)
+        return true
+    }
+
     // MARK: Showing a match (Find in Folder, spec §19.1.2)
 
     private var hasRendered = false
@@ -192,7 +243,7 @@ final class DocumentViewController: NSSplitViewController {
 
     @objc private func settingsChanged() {
         applyAppearance()
-        if isEditing { editor.apply(ProofsheetSettings.load()) }
+        if isEditing { editor.apply(ProofsheetSettings.load()); scheduleLinkCheck() }
         render(preservingScroll: true)
     }
 
@@ -446,7 +497,7 @@ final class DocumentViewController: NSSplitViewController {
         if isEditing { leaveEditMode() } else { enterEditMode() }
     }
 
-    private func enterEditMode() {
+    func enterEditMode() {
         guard let document = markdownDocument, editorItem == nil else { return }
         switch document.beginEditing() {
         case .success(let editable):
@@ -473,6 +524,7 @@ final class DocumentViewController: NSSplitViewController {
         window?.makeFirstResponder(editor.textView)
         toolbarController?.updateEditItem()
         updateInfoPanel()
+        scheduleLinkCheck()
         render(preservingScroll: true) // gives the preview the source-line map for linked scrolling
     }
 

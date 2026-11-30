@@ -169,6 +169,8 @@ enum MainMenu {
         window.addItem(withTitle: String(localized: "Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         window.addItem(withTitle: String(localized: "Zoom"), action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
         window.addItem(.separator())
+        window.addItem(item(String(localized: "Link Report"), #selector(HostWindowController.showLinkReport(_:)), "l", [.command, .option]))
+        window.addItem(.separator())
         window.addItem(withTitle: String(localized: "Bring All to Front"), action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
         NSApp.windowsMenu = window
 
