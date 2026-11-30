@@ -219,6 +219,11 @@ struct EditorSettingsView: View {
                 Toggle("Syntax coloring", isOn: $model.settings.editorSyntaxColoring)
                 Toggle("Show invisibles (tabs, trailing spaces, line endings)", isOn: $model.settings.editorShowInvisibles)
                 Toggle("Underline links that may not work on github.com", isOn: $model.settings.editorCheckLinks)
+                Picker("Check Markdown style:", selection: $model.settings.editorLint) {
+                    Text("Off").tag("off")
+                    Text("In folder windows").tag("folders")
+                    Text("Always").tag("always")
+                }
             }
             Section {
                 TextField("Image folder:", text: $model.settings.editorImageFolder, prompt: Text("images"))

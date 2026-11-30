@@ -543,6 +543,17 @@ final class FolderWindowController: HostWindowController {
     }
 
     override var linkReportListsUnusedImages: Bool { true }
+    override var linkReportLintsMarkdown: Bool { ProofsheetSettings.load().editorLint != "off" }
+
+    override func revealStyleIssue(path: String, issue: LintIssue) {
+        showFile(rootURL.appending(path: path)) { viewer in viewer.reveal(line: issue.line, range: issue.range) }
+    }
+
+    override func fixStyleIssue(path: String, issue: LintIssue) {
+        showFile(rootURL.appending(path: path)) { [weak self] viewer in
+            if viewer.applyLintFix(rule: issue.rule, line: issue.line) { self?.refreshLinkReport() }
+        }
+    }
 
     override func revealLinkProblem(_ problem: LinkProblem) {
         if problem.kind == .unusedImage {

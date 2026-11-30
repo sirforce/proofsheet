@@ -9,8 +9,15 @@ final class LinkReportController: NSWindowController, NSTableViewDataSource, NST
     var onReveal: ((LinkProblem) -> Void)?
     var onFix: ((LinkProblem) -> Void)?
     var onRefresh: (() -> Void)?
+    var onFixStyle: ((String, LintIssue) -> Void)?
+    var onRevealStyle: ((String, LintIssue) -> Void)?
 
     private var problems: [LinkProblem] = []
+    /// Style issues (nil: lint is off for this window).
+    private var style: [(path: String, issue: LintIssue)]?
+    private var ignoredConfiguration: [String] = []
+    private let tabs = NSSegmentedControl(labels: [String(localized: "Links"), String(localized: "Style")], trackingMode: .selectOne, target: nil, action: nil)
+    private var showsStyle: Bool { tabs.selectedSegment == 1 && style != nil }
     private var webLinks: [WebLink] = []
     private let table = NSTableView()
     private let summary = NSTextField(labelWithString: "")
@@ -49,6 +56,7 @@ final class LinkReportController: NSWindowController, NSTableViewDataSource, NST
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.setFrameAutosaveName("LinkReport")
+        // (The window is titled Issues: links and, with lint on, style.)
         super.init(window: panel)
         build()
     }
@@ -85,17 +93,23 @@ final class LinkReportController: NSWindowController, NSTableViewDataSource, NST
         let export = NSButton(title: String(localized: "Export…"), target: self, action: #selector(export(_:)))
         summary.textColor = .secondaryLabelColor
         summary.setAccessibilityIdentifier("LinkReportSummary")
+        tabs.selectedSegment = 0
+        tabs.target = self
+        tabs.action = #selector(tabChanged(_:))
+        tabs.setAccessibilityIdentifier("IssuesTabs")
         let bar = NSStackView(views: [summary, NSView(), showWeb, refresh, export, fixButton])
         bar.spacing = 8
         testingState.setAccessibilityElement(true)
         testingState.setAccessibilityRole(.staticText)
         testingState.setAccessibilityIdentifier("LinkReportState")
-        for view in [scroll, bar, testingState] as [NSView] {
+        for view in [tabs, scroll, bar, testingState] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(view)
         }
         NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: content.topAnchor),
+            tabs.topAnchor.constraint(equalTo: content.topAnchor, constant: 8),
+            tabs.centerXAnchor.constraint(equalTo: content.centerXAnchor),
+            scroll.topAnchor.constraint(equalTo: tabs.bottomAnchor, constant: 8),
             scroll.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             bar.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 8),
@@ -113,10 +127,32 @@ final class LinkReportController: NSWindowController, NSTableViewDataSource, NST
         summary.stringValue = String(localized: "Checking links…")
     }
 
-    func show(_ results: [LinkCheckResult]) {
+    func show(_ results: [LinkCheckResult], style: [(String, LintIssue)]? = nil, ignoredConfiguration: [String] = []) {
         problems = results.flatMap(\.problems).sorted { ($0.severity, $0.path, $0.line) < ($1.severity, $1.path, $1.line) }
         webLinks = results.flatMap(\.webLinks)
+        self.style = style?.map { (path: $0.0, issue: $0.1) }.sorted { ($0.path, $0.issue.line) < ($1.path, $1.issue.line) }
+        self.ignoredConfiguration = ignoredConfiguration
+        tabs.setEnabled(style != nil, forSegment: 1)
+        if style == nil { tabs.selectedSegment = 0 }
         table.reloadData()
+        updateSummary()
+    }
+
+    @objc private func tabChanged(_ sender: Any?) {
+        table.reloadData()
+        updateSummary()
+    }
+
+    private func updateSummary() {
+        if showsStyle, let style {
+            let fixable = style.filter { $0.issue.fix != nil }.count
+            var text = String(localized: "\(style.count) style suggestions in \(Set(style.map(\.path)).count) files (\(fixable) with a fix).")
+            if !ignoredConfiguration.isEmpty { text += " " + String(localized: "Not supported in .markdownlint: \(ignoredConfiguration.joined(separator: ", ")).") }
+            summary.stringValue = text
+            updateFixButton()
+            updateTestingState()
+            return
+        }
         let files = Set(problems.map(\.path)).count
         let errors = problems.filter { $0.severity == .error }.count
         let warnings = problems.filter { $0.severity == .warning }.count
@@ -124,12 +160,20 @@ final class LinkReportController: NSWindowController, NSTableViewDataSource, NST
             ? String(localized: "No link problems. \(webLinks.count) web links (not checked).")
             : String(localized: "\(errors) errors, \(warnings) warnings in \(files) files. \(webLinks.count) web links (not checked).")
         updateFixButton()
-        testingState.setAccessibilityValue("problems=\(problems.count) fixable=\(problems.filter { $0.fix != nil && $0.range != nil }.count) web=\(webLinks.count)")
+        updateTestingState()
+    }
+
+    private func updateTestingState() {
+        let styleCount = style.map { String($0.count) } ?? "-"
+        testingState.setAccessibilityValue("problems=\(problems.count) fixable=\(problems.filter { $0.fix != nil && $0.range != nil }.count) web=\(webLinks.count) style=\(styleCount)")
     }
 
     // MARK: Rows
 
-    private var rowCount: Int { problems.count + (showWeb.state == .on ? webLinks.count : 0) }
+    private var rowCount: Int {
+        if showsStyle { return style?.count ?? 0 }
+        return problems.count + (showWeb.state == .on ? webLinks.count : 0)
+    }
 
     func numberOfRows(in tableView: NSTableView) -> Int { rowCount }
 
@@ -141,7 +185,10 @@ final class LinkReportController: NSWindowController, NSTableViewDataSource, NST
             image.translatesAutoresizingMaskIntoConstraints = false
             cell.addSubview(image)
             NSLayoutConstraint.activate([image.centerXAnchor.constraint(equalTo: cell.centerXAnchor), image.centerYAnchor.constraint(equalTo: cell.centerYAnchor)])
-            if row < problems.count {
+            if showsStyle {
+                image.image = NSImage(systemSymbolName: "textformat", accessibilityDescription: String(localized: "Style"))
+                image.contentTintColor = .secondaryLabelColor
+            } else if row < problems.count {
                 let (symbol, color, label): (String, NSColor, String) = switch problems[row].severity {
                 case .error: ("xmark.octagon.fill", .systemRed, String(localized: "Error"))
                 case .warning: ("exclamationmark.triangle.fill", .systemOrange, String(localized: "Warning"))
@@ -170,6 +217,17 @@ final class LinkReportController: NSWindowController, NSTableViewDataSource, NST
     }
 
     private func text(for column: Column, row: Int) -> String {
+        if showsStyle, let style {
+            let entry = style[row]
+            switch column {
+            case .severity: return ""
+            case .file: return entry.path
+            case .line: return "\(entry.issue.line)"
+            case .text: return "\(entry.issue.rule) \(entry.issue.alias)"
+            case .destination: return ""
+            case .problem: return entry.issue.message + (entry.issue.fix != nil ? " " + String(localized: "(Fix available)") : "")
+            }
+        }
         if row < problems.count {
             let problem = problems[row]
             switch column {
@@ -198,20 +256,29 @@ final class LinkReportController: NSWindowController, NSTableViewDataSource, NST
 
     private var selectedProblem: LinkProblem? {
         let row = table.selectedRow
-        return row >= 0 && row < problems.count ? problems[row] : nil
+        return !showsStyle && row >= 0 && row < problems.count ? problems[row] : nil
+    }
+
+    private var selectedStyle: (path: String, issue: LintIssue)? {
+        let row = table.selectedRow
+        guard showsStyle, let style, row >= 0, row < style.count else { return nil }
+        return style[row]
     }
 
     private func updateFixButton() {
+        if showsStyle { fixButton.isEnabled = selectedStyle?.issue.fix != nil; return }
         fixButton.isEnabled = selectedProblem.map { $0.fix != nil && $0.range != nil } ?? false
     }
 
     // MARK: Actions
 
     @objc private func reveal(_ sender: Any?) {
+        if let entry = selectedStyle { onRevealStyle?(entry.path, entry.issue); return }
         if let problem = selectedProblem { onReveal?(problem) }
     }
 
     @objc private func fix(_ sender: Any?) {
+        if let entry = selectedStyle { onFixStyle?(entry.path, entry.issue); return }
         if let problem = selectedProblem { onFix?(problem) }
     }
 
@@ -236,6 +303,7 @@ final class LinkReportController: NSWindowController, NSTableViewDataSource, NST
     private func rows() -> [[String]] {
         problems.map { ["\($0.severity)", $0.path, "\($0.line)", $0.text, $0.destination, $0.message, $0.fix ?? ""] }
             + webLinks.map { ["web", $0.path, "\($0.line)", "", $0.url, String(localized: "Web link (not checked)"), ""] }
+            + (style ?? []).map { ["style", $0.path, "\($0.issue.line)", "\($0.issue.rule) \($0.issue.alias)", "", $0.issue.message, $0.issue.fix?.replacement ?? ""] }
     }
 
     private static let headers = ["Severity", "File", "Line", "Link", "Destination", "Problem", "Suggested fix"]

@@ -86,6 +86,8 @@ public struct ProofsheetSettings: Sendable, Equatable {
     /// View ▸ Show Word Count, and the reading speed for reading time (spec §19.7).
     public var showWordCount = false
     public var readingWordsPerMinute = 230
+    /// Markdown lint (spec §19.9): "off", "folders" (folder windows only) or "always".
+    public var editorLint = "folders"
 
     public init() {}
 
@@ -121,6 +123,7 @@ public struct ProofsheetSettings: Sendable, Equatable {
         static let paneLayout = "folderPaneLayout"
         static let wordCount = "showWordCount"
         static let readingSpeed = "readingWordsPerMinute"
+        static let lint = "editorLint"
     }
 
     public static func load(from defaults: UserDefaults = SharedSettings.defaults()) -> ProofsheetSettings {
@@ -156,6 +159,7 @@ public struct ProofsheetSettings: Sendable, Equatable {
         if let layout = defaults.string(forKey: Key.paneLayout), ["stacked", "columns"].contains(layout) { settings.folderPaneLayout = layout }
         settings.showWordCount = defaults.bool(forKey: Key.wordCount)
         if defaults.object(forKey: Key.readingSpeed) != nil { settings.readingWordsPerMinute = min(1000, max(50, defaults.integer(forKey: Key.readingSpeed))) }
+        if let lint = defaults.string(forKey: Key.lint), ["off", "folders", "always"].contains(lint) { settings.editorLint = lint }
         return settings
     }
 
@@ -191,6 +195,7 @@ public struct ProofsheetSettings: Sendable, Equatable {
         defaults.set(folderPaneLayout, forKey: Key.paneLayout)
         defaults.set(showWordCount, forKey: Key.wordCount)
         defaults.set(readingWordsPerMinute, forKey: Key.readingSpeed)
+        defaults.set(editorLint, forKey: Key.lint)
     }
 
     /// Posted (on the main thread) when settings change through `save`.

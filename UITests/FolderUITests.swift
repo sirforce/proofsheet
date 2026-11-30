@@ -42,8 +42,8 @@ final class FolderUITests: XCTestCase {
     @MainActor
     func waitForTitle(containing text: String, timeout: TimeInterval = 10) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
-        // Any window but the Link Report panel (which can be in front and has the folder's name).
-        let matching = app.windows.matching(NSPredicate(format: "title CONTAINS %@ AND NOT (title BEGINSWITH %@)", text, "Link Report"))
+        // Any window but the Issues panel (which can be in front and has the folder's name).
+        let matching = app.windows.matching(NSPredicate(format: "title CONTAINS %@ AND NOT (title BEGINSWITH %@)", text, "Issues"))
         while Date() < deadline {
             if matching.count > 0 { return true }
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
@@ -240,7 +240,7 @@ final class FolderUITests: XCTestCase {
         _ = launch("-ProofsheetOpenFolder")
         XCTAssertTrue(waitForTitle(containing: "README"))
         app.typeKey("l", modifierFlags: [.command, .option])
-        XCTAssertEqual(linkReportState { $0.hasPrefix("problems=") }, "problems=3 fixable=2 web=1")
+        XCTAssertTrue(linkReportState { $0.hasPrefix("problems=") }.hasPrefix("problems=3 fixable=2 web=1 "))
         let row = app.tables["LinkReportTable"].staticTexts["Missing"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.click()
@@ -253,7 +253,7 @@ final class FolderUITests: XCTestCase {
         _ = launch("-ProofsheetEditFolderCopy")
         XCTAssertTrue(waitForTitle(containing: "README"))
         app.typeKey("l", modifierFlags: [.command, .option])
-        XCTAssertEqual(linkReportState { $0.hasPrefix("problems=") }, "problems=3 fixable=2 web=1")
+        XCTAssertTrue(linkReportState { $0.hasPrefix("problems=") }.hasPrefix("problems=3 fixable=2 web=1 "))
         let row = app.tables["LinkReportTable"].staticTexts["Bad anchor"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.click()
@@ -262,7 +262,7 @@ final class FolderUITests: XCTestCase {
         // (The Link Report panel is in front, so look in every window.)
         let editor = app.textViews["MarkdownEditor"].firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 5), "Fix enters Edit mode")
-        XCTAssertEqual(linkReportState { $0.hasPrefix("problems=2") }, "problems=2 fixable=1 web=1")
+        XCTAssertTrue(linkReportState { $0.hasPrefix("problems=2") }.hasPrefix("problems=2 fixable=1 web=1 "))
         editor.click()
         app.typeKey("s", modifierFlags: .command)
         let state = app.descendants(matching: .any).matching(identifier: "ViewerState").firstMatch
@@ -343,5 +343,28 @@ final class FolderUITests: XCTestCase {
         editor.typeKey(.downArrow, modifierFlags: [])
         editor.typeKey(.return, modifierFlags: [])
         XCTAssertTrue((editor.value as? String ?? "").hasSuffix("[x](#guide"), "\(editor.value as? String ?? "")")
+    }
+
+    // MARK: Markdown lint (spec §19.9)
+
+    /// Issues ▸ Style lists lint suggestions for the folder; Fix changes only that issue's text.
+    @MainActor
+    func testStyleIssuesListAndFix() throws {
+        let window = launch("-ProofsheetEditFolderCopy")
+        XCTAssertTrue(waitForTitle(containing: "README"))
+        app.typeKey("l", modifierFlags: [.command, .option])
+        XCTAssertFalse(linkReportState { $0.contains("style=") && !$0.contains("style=-") }.contains("style=-"), "lint is on in folder windows")
+        let style = app.radioButtons["Style"] // a segmented control's segments are radio buttons
+        XCTAssertTrue(style.waitForExistence(timeout: 5))
+        style.click()
+        let row = app.tables["LinkReportTable"].staticTexts["MD009 no-trailing-spaces"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.click()
+        XCTAssertTrue(waitForTitle(containing: "style"))
+        app.buttons["LinkReportFix"].click()
+        let editor = app.textViews["MarkdownEditor"].firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 5), "Fix enters Edit mode")
+        XCTAssertEqual(editor.value as? String, "# Style\n\n### Skipped level\n\nTrailing\n", "only the trailing spaces went")
+        _ = window
     }
 }

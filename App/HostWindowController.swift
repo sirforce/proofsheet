@@ -78,10 +78,12 @@ class HostWindowController: NSWindowController, NSWindowDelegate {
 
     @objc func showLinkReport(_ sender: Any?) {
         if linkReport == nil {
-            let report = LinkReportController(title: String(localized: "Link Report: \(window?.title ?? "")"))
+            let report = LinkReportController(title: String(localized: "Issues: \(window?.title ?? "")"))
             report.onRefresh = { [weak self] in self?.refreshLinkReport() }
             report.onReveal = { [weak self] problem in self?.revealLinkProblem(problem) }
             report.onFix = { [weak self] problem in self?.fixLinkProblem(problem) }
+            report.onFixStyle = { [weak self] path, issue in self?.fixStyleIssue(path: path, issue: issue) }
+            report.onRevealStyle = { [weak self] path, issue in self?.revealStyleIssue(path: path, issue: issue) }
             linkReport = report
         }
         linkReport?.showWindow(sender)
@@ -97,26 +99,32 @@ class HostWindowController: NSWindowController, NSWindowDelegate {
 
     /// Folder reports also list images nothing uses (spec §19.3).
     var linkReportListsUnusedImages: Bool { false }
+    /// Style issues in the report (Settings ▸ Editor ▸ Check Markdown style).
+    var linkReportLintsMarkdown: Bool { ProofsheetSettings.load().editorLint == "always" }
 
     func refreshLinkReport() {
         guard let report = linkReport else { return }
         let listsUnusedImages = linkReportListsUnusedImages
+        let lints = linkReportLintsMarkdown
         report.showChecking()
         linkReportTask?.cancel()
         linkReportTask = Task { @MainActor [weak self] in
             guard let self, let (root, documents) = await documentsForLinkReport() else { report.show([]); return }
-            let results = await Task.detached(priority: .userInitiated) { () -> [LinkCheckResult] in
+            let (results, style, ignored) = await Task.detached(priority: .userInitiated) { () -> ([LinkCheckResult], [(String, LintIssue)], [String]) in
                 let checker = LinkChecker(root: root)
+                let configuration = LintConfiguration.load(from: root)
                 let slots = LinkResults(count: documents.count)
+                let lintSlots = LintResults(count: documents.count)
                 DispatchQueue.concurrentPerform(iterations: documents.count) { index in
                     slots.set(index, checker.check(path: documents[index].path, source: documents[index].source))
+                    if lints { lintSlots.set(index, MarkdownLint.lint(documents[index].source, configuration: configuration).map { (documents[index].path, $0) }) }
                 }
                 var results = slots.values()
                 if listsUnusedImages { results.append(LinkCheckResult(problems: checker.unusedImages(in: documents), webLinks: [])) }
-                return results
+                return (results, lintSlots.values(), lints ? configuration.ignored : [])
             }.value
             guard !Task.isCancelled else { return }
-            report.show(results)
+            report.show(results, style: lints ? style : nil, ignoredConfiguration: ignored)
         }
     }
 
@@ -127,6 +135,14 @@ class HostWindowController: NSWindowController, NSWindowDelegate {
 
     func fixLinkProblem(_ problem: LinkProblem) {
         if activeDocument?.applyFix(problem) == true { refreshLinkReport() }
+    }
+
+    func revealStyleIssue(path: String, issue: LintIssue) {
+        activeDocument?.reveal(line: issue.line, range: issue.range)
+    }
+
+    func fixStyleIssue(path: String, issue: LintIssue) {
+        if activeDocument?.applyLintFix(rule: issue.rule, line: issue.line) == true { refreshLinkReport() }
     }
 
     /// A link to a Markdown file was clicked. Folder windows show files inside their folder
@@ -216,4 +232,13 @@ final class LinkResults: @unchecked Sendable {
     init(count: Int) { slots = Array(repeating: nil, count: count) }
     func set(_ index: Int, _ value: LinkCheckResult) { lock.withLock { slots[index] = value } }
     func values() -> [LinkCheckResult] { lock.withLock { slots.compactMap { $0 } } }
+}
+
+/// Thread-safe slots for parallel lint runs.
+final class LintResults: @unchecked Sendable {
+    private var slots: [[(String, LintIssue)]?]
+    private let lock = NSLock()
+    init(count: Int) { slots = Array(repeating: nil, count: count) }
+    func set(_ index: Int, _ value: [(String, LintIssue)]) { lock.withLock { slots[index] = value } }
+    func values() -> [(String, LintIssue)] { lock.withLock { slots.compactMap { $0 }.flatMap { $0 } } }
 }

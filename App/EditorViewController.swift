@@ -7,6 +7,8 @@ import MarkdownRenderKit
 final class EditorTextView: NSTextView, @MainActor NSAccessibilityCustomRotorItemSearchDelegate {
     /// Links that may not work on github.com (spec §19.2): tooltips and a VoiceOver rotor.
     var linkProblems: [LinkProblem] = []
+    /// Markdown lint suggestions (spec §19.9).
+    var lintIssues: [LintIssue] = []
     private var problemToolTip: NSView.ToolTipTag?
     private lazy var toolTipOwner = ToolTipOwner { [weak self] point in self?.problemMessage(at: point) ?? "" }
 
@@ -17,11 +19,12 @@ final class EditorTextView: NSTextView, @MainActor NSAccessibilityCustomRotorIte
     }
 
     private func problemMessage(at point: NSPoint) -> String {
-        guard !linkProblems.isEmpty else { return "" }
+        guard !linkProblems.isEmpty || !lintIssues.isEmpty else { return "" }
         let index = characterIndexForInsertion(at: point)
-        return linkProblems.first { problem in
-            problem.range.map { index >= $0.location && index <= NSMaxRange($0) } ?? false
-        }?.message ?? ""
+        func contains(_ range: NSRange?) -> Bool { range.map { index >= $0.location && index <= NSMaxRange($0) } ?? false }
+        if let problem = linkProblems.first(where: { contains($0.range) }) { return problem.message }
+        if let issue = lintIssues.first(where: { contains($0.range) }) { return "\(issue.message) (\(issue.rule) \(issue.alias))" }
+        return ""
     }
 
     override func accessibilityCustomRotors() -> [NSAccessibilityCustomRotor] {
@@ -29,11 +32,16 @@ final class EditorTextView: NSTextView, @MainActor NSAccessibilityCustomRotorIte
         if linkProblems.contains(where: { $0.range != nil }) {
             rotors.append(NSAccessibilityCustomRotor(label: String(localized: "Link Problems"), itemSearchDelegate: self))
         }
+        if lintIssues.contains(where: { $0.range != nil }) {
+            rotors.append(NSAccessibilityCustomRotor(label: String(localized: "Style Issues"), itemSearchDelegate: self))
+        }
         return rotors
     }
 
     func rotor(_ rotor: NSAccessibilityCustomRotor, resultFor searchParameters: NSAccessibilityCustomRotor.SearchParameters) -> NSAccessibilityCustomRotor.ItemResult? {
-        let items = linkProblems.filter { $0.range != nil }
+        let items: [(range: NSRange?, message: String)] = rotor.label == String(localized: "Style Issues")
+            ? lintIssues.map { ($0.range, $0.message) } .filter { $0.range != nil }
+            : linkProblems.map { ($0.range, $0.message) }.filter { $0.range != nil }
         guard !items.isEmpty else { return nil }
         let forward = searchParameters.searchDirection == .next
         var index = forward ? 0 : items.count - 1
@@ -699,9 +707,22 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
     /// Underlines link destinations that may not work on github.com: dotted for errors, dashed
     /// for warnings, dash-dot for notes (patterns, not only color). Display only.
     func showLinkProblems(_ problems: [LinkProblem]) {
+        showProblems(links: problems, lint: textView.lintIssues)
+    }
+
+    /// Link problems and lint suggestions together (both are drawn in one pass).
+    func showProblems(links problems: [LinkProblem], lint: [LintIssue]) {
         clearLinkProblems()
         guard let layout = textView.textLayoutManager, let content = layout.textContentManager else { return }
         let length = (textView.string as NSString).length
+        let shownLint = lint.filter { $0.range.map { NSMaxRange($0) <= length && $0.length > 0 } ?? false }
+        for issue in shownLint {
+            // Suggestions: a quiet dotted underline under links' (which are drawn after, on top).
+            guard let range = issue.range, let textRange = content.textRange(for: range) else { continue }
+            layout.addRenderingAttribute(.underlineStyle, value: NSUnderlineStyle([.single, .patternDot]).rawValue, for: textRange)
+            layout.addRenderingAttribute(.underlineColor, value: NSColor.tertiaryLabelColor, for: textRange)
+        }
+        textView.lintIssues = shownLint
         let shown = problems.filter { $0.range.map { NSMaxRange($0) <= length && $0.length > 0 } ?? false }
         for problem in shown {
             guard let range = problem.range, let textRange = content.textRange(for: range) else { continue }
@@ -717,10 +738,12 @@ final class EditorViewController: NSViewController, NSTextViewDelegate, NSTextLa
     }
 
     func clearLinkProblems() {
-        guard !textView.linkProblems.isEmpty, let layout = textView.textLayoutManager, let content = layout.textContentManager else { return }
+        guard !textView.linkProblems.isEmpty || !textView.lintIssues.isEmpty,
+              let layout = textView.textLayoutManager, let content = layout.textContentManager else { return }
         layout.removeRenderingAttribute(.underlineStyle, for: content.documentRange)
         layout.removeRenderingAttribute(.underlineColor, for: content.documentRange)
         textView.linkProblems = []
+        textView.lintIssues = []
     }
 
     @objc private func viewportChanged() {

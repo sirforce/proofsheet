@@ -321,9 +321,20 @@ final class DocumentViewController: NSSplitViewController {
     }
 
     /// Checks links after the same short pause as the preview, off the main thread.
+    /// Lint runs in folder windows (Settings: In folder windows) or everywhere (Always).
+    var lintsMarkdown: Bool {
+        switch ProofsheetSettings.load().editorLint {
+        case "always": true
+        case "folders": host is FolderWindowController
+        default: false
+        }
+    }
+
     func scheduleLinkCheck() {
         linkTask?.cancel()
-        guard isEditing, markdownDocument?.isEditing == true, ProofsheetSettings.load().editorCheckLinks, let scope = linkScope() else {
+        let checkLinks = ProofsheetSettings.load().editorCheckLinks
+        let lint = lintsMarkdown
+        guard isEditing, markdownDocument?.isEditing == true, checkLinks || lint, let scope = linkScope() else {
             editor.clearLinkProblems()
             return
         }
@@ -331,10 +342,28 @@ final class DocumentViewController: NSSplitViewController {
         linkTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled else { return }
-            let result = await Task.detached(priority: .utility) { LinkChecker(root: scope.root).check(path: scope.path, source: text) }.value
+            let (links, issues) = await Task.detached(priority: .utility) { () -> ([LinkProblem], [LintIssue]) in
+                let links = checkLinks ? LinkChecker(root: scope.root).check(path: scope.path, source: text).problems : []
+                let issues = lint ? MarkdownLint.lint(text, configuration: LintConfiguration.load(from: scope.root)) : []
+                return (links, issues)
+            }.value
             guard let self, !Task.isCancelled, Array(editor.text.utf16) == Array(text.utf16) else { return }
-            editor.showLinkProblems(result.problems)
+            editor.showProblems(links: links, lint: issues)
         }
+    }
+
+    /// Fix… for a style issue: lints the current text again and applies that rule's fix on that
+    /// line (only its characters), as one Undo. Enters Edit mode first.
+    @discardableResult
+    func applyLintFix(rule: String, line: Int) -> Bool {
+        if !isEditing { enterEditMode() }
+        guard isEditing, markdownDocument?.isEditing == true, editor.textView.isEditable, let scope = linkScope() else { NSSound.beep(); return false }
+        let issues = MarkdownLint.lint(editor.text, configuration: LintConfiguration.load(from: scope.root))
+        guard let fix = issues.first(where: { $0.rule == rule && $0.line == line })?.fix else { NSSound.beep(); return false }
+        editor.textView.replace(fix.range, with: fix.replacement, select: NSRange(location: fix.range.location + (fix.replacement as NSString).length, length: 0),
+                                actionName: String(localized: "Fix Style"))
+        window?.makeFirstResponder(editor.textView)
+        return true
     }
 
     /// Fix…: replaces exactly the link's destination with the suggested one, as one Undo.

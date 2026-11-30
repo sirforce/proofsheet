@@ -94,7 +94,7 @@ enum FixtureCorpus {
         let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)
         var files: [URL] = []
         while let url = enumerator?.nextObject() as? URL {
-            if url.path.contains("/Reference/") { continue }
+            if url.path.contains("/Reference/") || url.path.contains("/markdownlint/") { continue } // markdownlint: lint fixtures only
             if url.pathExtension == "md" { files.append(url) }
         }
         return files.sorted { $0.path < $1.path }

@@ -1,0 +1,1 @@
+markdownlint v0.42.2 test documents (MIT). Fetched by scripts/fetch-markdownlint-fixtures.sh; test-only.
