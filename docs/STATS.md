@@ -1,44 +1,45 @@
 # Project stats
 
-Generated 2026-11-29 by `scripts/project-stats.py` (first-party code only; vendored assets listed separately).
+Generated 2026-11-30 by `scripts/project-stats.py` (first-party code only; vendored assets listed separately).
 
 ## At a glance
 
 | | |
 | --- | --- |
-| First-party code (non-blank lines, excl. docs/config) | **13,710** |
-| Swift | 11,828 lines in 81 files |
-| Automated test cases (unit + integration, executed) | **204** (107 test functions, 8 parameterized → 105 cases) |
-| UI tests (XCUITest, real app) | **38** |
+| First-party code (non-blank lines, excl. docs/config) | **18,824** |
+| Swift | 16,940 lines in 103 files |
+| Automated test cases (unit + integration, executed) | **234** (137 test functions, 8 parameterized → 105 cases) |
+| UI tests (XCUITest, real app) | **52** |
 | GitHub parity | **99.5%** of 737 documents · headings 96.7% |
-| Markdown fixtures | 744 (+ 1474 GitHub reference files) |
+| Markdown fixtures | 751 (+ 1474 GitHub reference files) |
 | Visual snapshot baselines | 64 (light + dark) |
 | XSS payloads neutralized | 32 + 4 security fixtures + whole-corpus check |
 | Mermaid diagram types verified | 22 |
 | Save crash test (process killed mid-save) | 150 kills per run, 0 partial files |
 | Library soak (10 min) | ~111,000 verified saves, ~886,000 edits, 0 corrupted |
 | Overnight UI soak (8 h, real app) | 101,518 actions, 4,054 saves verified byte for byte, 0 failures; 480 bytes leaked (TextKit) |
+| Folders (2,000 files): scan · Find in Folder · link check | 63 ms · 15–21 ms · 1.4 s (budgets 500 ms · 200 ms · 2 s) |
 | Keystroke to screen, 1 MB file with coloring | p95 14.3 ms (budget 16 ms, Debug build) |
 | Languages recognized for highlighting | 1,358 names/aliases → 198 grammars |
 | Emoji shortcodes | 1,913 Unicode + 23 GitHub-only |
 | Third-party npm packages bundled (all license-tracked) | 132 |
-| Commits · phases · documented decisions | 18 · 7 · 65 |
-| App bundle · DMG | 32.2 MB · 14.2 MB |
+| Commits · phases · documented decisions | 34 · 8 · 70 |
+| App bundle · DMG | 32.2 MB · — |
 
 ## Lines of code
 
 | Area | Files | Non-blank lines | Total lines |
 | --- | ---: | ---: | ---: |
-| Viewer app (Swift) | 20 | 3,518 | 3,898 |
+| Viewer app (Swift) | 29 | 5,896 | 6,536 |
 | Quick Look extensions (Swift) | 2 | 324 | 352 |
-| RenderKit framework (Swift) | 31 | 4,751 | 5,240 |
+| RenderKit framework (Swift) | 38 | 6,554 | 7,216 |
 | Page runtime (JavaScript) | 1 | 695 | 751 |
 | Page styles (CSS) | 1 | 164 | 188 |
-| Unit & integration tests (Swift) | 21 | 2,142 | 2,333 |
-| UI tests (Swift) | 7 | 1,093 | 1,187 |
-| Build & tooling scripts | 13 | 1,023 | 1,099 |
-| Project & config (yml, xcconfig, plist, entitlements) | 10 | 517 | 531 |
-| Documentation (Markdown) | 16 | 1,188 | 1,566 |
+| Unit & integration tests (Swift) | 26 | 2,703 | 2,945 |
+| UI tests (Swift) | 8 | 1,463 | 1,594 |
+| Build & tooling scripts | 13 | 1,025 | 1,101 |
+| Project & config (yml, xcconfig, plist, entitlements) | 10 | 529 | 543 |
+| Documentation (Markdown) | 17 | 1,629 | 2,129 |
 
 ## Fixtures
 
@@ -46,6 +47,7 @@ Generated 2026-11-29 by `scripts/project-stats.py` (first-party code only; vendo
 | --- | ---: |
 | encoding | 5 |
 | features | 26 |
+| folder | 7 |
 | mermaid | 23 |
 | perf | 2 |
 | quicklook | 1 |
