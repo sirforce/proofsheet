@@ -21,9 +21,9 @@ The quality bar: a Mac user pressing Space on a `.md` file in Finder should assu
 
 ### Non-goals (v1)
 
-- Editing Markdown. This is a viewer, like Preview is for PDFs. Editing is handed to an external editor (section 7). A built-in native Edit mode is specified but deferred (section 18); full WYSIWYG editing is out of scope.
-- GitHub-specific rendering that requires GitHub's servers: `@mentions` and `#123` issue links resolved against a repo, GeoJSON/TopoJSON maps, STL 3D models. These render as plain text or plain code blocks.
-- Other formats (`.mdx`, AsciiDoc, reStructuredText).
+- Editing Markdown. This is a viewer, like Preview is for PDFs. Editing is handed to an external editor (section 7). A built-in native Edit mode is specified but deferred (section 18; shipped in 1.1). Full WYSIWYG editing is out of scope; it may come in a later version, not 1.2 (section 19.19).
+- GitHub-specific rendering that requires GitHub's servers: `@mentions` and `#123` issue links resolved against a repo (deferred, not in 1.2), GeoJSON/TopoJSON maps, STL 3D models. These render as plain text or plain code blocks.
+- Other formats (`.mdx`, AsciiDoc, reStructuredText). MDX is confirmed out of scope for 1.2 and later (section 17).
 - Intel Macs (see section 2).
 
 ## 2. Platform and toolchain
@@ -509,7 +509,18 @@ At the end of each phase, report: what was built, test results, budget measureme
 
 ### Phase 7 (deferred): Edit mode
 
-Not part of v1. Build only after the owner has used the viewer and asks for it; the full requirements are in section 18.
+Not part of v1. Build only after the owner has used the viewer and asks for it; the full requirements are in section 18. Shipped as 1.1.
+
+### Phases 8–11: version 1.2 and later
+
+Requirements are in section 19. Each phase ends with the same report as phases 1–6.
+
+| Phase | Scope | Exit criteria |
+| --- | --- | --- |
+| 8. Folders | Folder windows and Files sidebar, `.gitignore` subset, find and replace in folder, link checking, paste and drop images, table editing (19.1–19.4) | 19.18 tests for these sections pass; 2,000-file budgets met; byte-fidelity gate green |
+| 9. Writing help | Editor outline and section moves, front matter properties, word count, link completion, lint (19.5–19.9) | 19.18 tests pass; lint matches markdownlint fixtures for the listed rules |
+| 10. Content in and out | Export as HTML, Copy as Rich Text, Word and EPUB export (19.10–19.12) | HTML snapshot and determinism tests; `epubcheck` passes; DOCX spike decided |
+| 11. Mac integration | Spotlight import extension, App Intents and Quick Actions, Compare With… and the git reader (19.13–19.15) | Spikes recorded; `mdimport` shows attributes; git reader agrees with `git cat-file` |
 
 ## 17. Platform constraints, risks and open decisions
 
@@ -539,6 +550,14 @@ Decided on Nov 29, 2026:
 - Deployment floor: macOS 26 Tahoe. Built primarily for personal use; shared publicly if others benefit.
 - Editors: VS Code and Cursor, opened at the current reading position. WYSIWYG editing is not built (see phase 7 for the scoped alternative).
 - Built-in editing: deferred until the viewer has been in use for a while. Requirements are captured in section 18 so it can be revisited without re-deciding the fundamentals.
+
+Decided on Nov 30, 2026:
+
+- Version 1.2 and later: folders, link checking, image paste, tables, writing help, content in and out, and Mac integration are specified in section 19.
+- WYSIWYG editing: a later version, not 1.2.
+- `@mentions` and `#123` issue links: deferred.
+- Obsidian `[[wikilinks]]` and callouts beyond GitHub's five alert types: out of scope. They would break GitHub parity.
+- MDX (`.mdx`): out of scope. Its JSX components can't be rendered faithfully without running the site's code; Astro and similar sites still benefit from front matter properties, folders and link checking.
 
 Still open:
 
@@ -629,3 +648,370 @@ All macOS automatic text substitutions are off in the editor and cannot be enabl
 - **Soak test:** 8 hours of scripted editing with no leaks (Instruments) and no corrupted saves.
 - **Native feel review:** menus, shortcuts and behaviors checked against TextEdit and Xcode; nothing behaves like a web page.
 - **Ship gate:** any byte-fidelity failure in any test blocks release.
+
+## 19. Version 1.2 and later: folders, writing help, content in and out, Mac integration
+
+Status: **specified, not started.** Decided by the owner on Nov 30, 2026. Built as phases 8–11 (section 16), one release each or combined as the owner chooses.
+
+Everything in section 18 still holds. In particular:
+
+- **Byte fidelity (18.1, 18.2):** no feature in this section rewrites text the user didn't explicitly ask it to change. Every text change is one named Undo action, limited to the range the command names.
+- **Offline (section 1 goal 6):** nothing in this section makes a network request.
+- **Sandbox (section 10, 18.6):** no new entitlements. Folders are reached through `files.user-selected.read-write` and `files.bookmarks.app-scope`, both already present. No shell commands, helper tools or AppleScript.
+- **Dependencies:** none are added. Where a library would be the obvious choice (YAML, markdownlint, pandoc, git), the spec names an in-house approach. If an item can't meet its bar in-house, stop and ask the owner (CLAUDE.md).
+
+### 19.1 Folders (phase 8)
+
+Most Markdown lives in folders: a repository's `docs/`, a notes folder, a site's `src/content/`.
+
+**Opening a folder**
+- File ▸ Open… accepts folders, and so does dropping a folder on the Dock icon.
+- A folder window has a third sidebar mode, **Files**, beside Contents (TOC). It shows a file tree of Markdown files (`.md`, `.markdown`, `.mdown`, `.mkd`) and the folders that contain them.
+- Selecting a file shows it in the same window, with its own viewer state: scroll, zoom, Edit mode.
+- Edit mode works per file. Unsaved changes in one file are kept when another is selected, and the file shows the standard edited dot in the tree.
+- Recent folders appear in File ▸ Open Recent, restored through app-scope security-scoped bookmarks.
+- Each file still opens as its own `NSDocument`. The folder window is a container. There is no project file and nothing is written into the folder.
+
+**What the tree skips by default**
+- Hidden files and folders (`.git`, `.obsidian`), `node_modules`, `.build`, `DerivedData`, `Pods` and `vendor`.
+- If the folder has a `.gitignore`, its patterns are honored, read-only and with the subset described in 19.1.1. View ▸ Show Ignored Files reveals the rest.
+
+**Live tree**
+- The tree follows changes on disk through `NSFilePresenter` on the folder: create, rename, move and delete.
+- Renaming or moving a file from inside Proofsheet uses the standard File ▸ Rename / Move To. It does not offer to update links that point at the file. Link updates are a separate, explicit command (19.2, Fix).
+
+**Limits**
+- The tree lists up to 20,000 Markdown files. Above that, it shows the first 20,000 alphabetically and a notice.
+- The folder scan runs off the main thread. Opening a folder must show the tree within 500 ms for 2,000 files.
+
+#### 19.1.1 `.gitignore` subset
+
+Supported:
+- Blank lines and `#` comments.
+- Negation `!`.
+- Trailing `/` (directories only), a leading `/` (anchored), `*`, `**` and `?`.
+- Character classes `[abc]`.
+- Nested `.gitignore` files in subfolders.
+
+Not supported:
+- `.git/info/exclude` and the global excludes file.
+- Unsupported syntax makes that line inert; it never hides extra files.
+
+#### 19.1.2 Search across files
+
+- **Entry points:** Edit ▸ Find ▸ Find in Folder… (⇧⌘F) opens a search field at the top of the Files sidebar.
+- **Options:** the same as the find bar: Contains / Starts With / Whole Word, Ignore Case, and Regular Expression.
+- **Results** are grouped by file, showing the line with the match highlighted and up to 3 matches per file before "N more". Clicking a result opens the file and selects the match: in the source in Edit mode, in the rendered page otherwise (the nearest block, through `blockLines`).
+- **Scope:** Rendered text (default) or Source.
+  - **Rendered** searches what the reader sees: no markup, and link text but not URLs.
+  - **Source** searches the raw text, including front matter.
+- **Replace in Folder:**
+  - Available only in Source scope.
+  - Shows every change in a preview list with checkboxes before anything is written.
+  - Writes each file through `SafeSave`, with backups and verification.
+  - Each changed file that is open gets its own Undo; files that aren't open get an entry in a "Replace in Folder" log in the window, with a Revert button that restores the backups.
+  - Files that can't round-trip (18.1 fail safe) are listed as skipped, with the reason.
+- **Performance:** first results in ≤ 200 ms for 2,000 files totaling 20 MB on an M-series Mac. Searching runs off the main thread and is cancelled when the query changes. An in-memory index is built after the folder opens and updated by the presenter. Nothing is written to disk.
+
+### 19.2 Link checking (phase 8)
+
+Broken links are a common problem in READMEs and docs, and Proofsheet already computes GitHub's heading anchors.
+
+**What is checked**
+
+| Link | Rule | Example problem |
+| --- | --- | --- |
+| Relative file link `[x](docs/setup.md)` | Target exists | Missing file |
+| Case of the path | Matches the file name on disk exactly | `Setup.md` vs `setup.md`: works on macOS (case-insensitive APFS), breaks on github.com and Linux. Reported as a **warning** |
+| Anchor in the same file `[x](#install)` | Matches a heading anchor (GitHub's slug rules, `GitHubFilters.slug`), a `name`/`id` in raw HTML, or `#L10`-style line anchors (always accepted) | Heading renamed |
+| Anchor in another file `[x](setup.md#install)` | Target exists and has the anchor | — |
+| Image `![x](img/a.png)`, `<img src>` | Target exists; case matches | Missing image |
+| Reference links `[x][ref]` | Definition exists. Unused definitions are a **note** | Typo in the reference label |
+| Path leaving the opened scope (`../../x.md`) | Checked only if readable; otherwise "not checked (outside the folder)" | — |
+| Web links `https://…` | **Not fetched** (offline). Listed under "Web links (not checked)" with a count | — |
+| `mailto:`, other schemes | Ignored | — |
+
+**Where results appear**
+- **In the editor:** a dotted underline (warning or error color, system colors) on the link's destination. The tooltip and the VoiceOver custom rotor "Link Problems" give the reason.
+- **In the viewer:** not shown inline, because the page stays as GitHub would render it.
+- **Window ▸ Link Report (⌥⌘L):** a panel listing problems for the current file, or for the whole folder in a folder window. Rows show file, line, link text, destination, problem and severity; selecting one jumps to it. Export is available as Markdown or CSV.
+- **Fix:**
+  - **Fix…** is offered only when there is exactly one likely target (a case-only mismatch, a renamed heading with one close match, a file moved within the folder).
+  - It shows the replacement and changes only the link destination text, as one Undo. It is never automatic.
+- **When checks run:** on open, then incrementally after edits (the same ~150 ms pause as the preview), off the main thread.
+
+**Performance:** checking a 2,000-file folder finishes in ≤ 2 s.
+
+### 19.3 Images: paste and drop (phase 8)
+
+Pasting or dropping an image into the editor saves the image file next to the document and inserts a Markdown image at the cursor.
+
+**Folder and naming**
+
+| Item | Rule |
+| --- | --- |
+| Destination folder | 1. The folder most images in this file already use (`images/`, `assets/`, `img/`, or a sibling `<name>.assets/`). 2. Otherwise Settings ▸ Editing ▸ Image folder, default `images`, relative to the document |
+| Access | First use for a document outside a granted folder: an `NSOpenPanel` pre-selected on the document's folder, with the message "Allow Proofsheet to save images in this folder." The grant is stored as a security-scoped bookmark. If it is cancelled, nothing is written |
+| File name | Dropped file: its own name. Pasted bitmap: `image-YYYYMMDD-HHMMSS.png` (from the user's clock at paste time; this is file naming, not render output). Spaces become `-`; characters outside `[A-Za-z0-9._-]` are removed |
+| Collisions | Never overwrite. If identical bytes already exist under that name, reuse it; otherwise add `-2`, `-3`, … |
+| Format | Dropped files are copied byte for byte. Pasted bitmaps: PNG, or JPEG at 0.9 for photos over 2 MP (Settings: Always PNG / Automatic). HEIC is kept as HEIC only if the user chooses "Keep original format" |
+| Inserted text | `![alt](images/name.png)`. Alt text is the file name without extension and dashes. The path is relative, uses `/` and is percent-encoded where Markdown needs it (spaces as `%20`) |
+| Undo | Undo removes the inserted text. The image file stays on disk (Proofsheet never deletes user files automatically). The Link Report lists images in the folder that no Markdown file references, as notes |
+
+**Other inputs**
+- Dropping a non-image file inserts a link `[name](path)` and copies the file only if the user holds ⌥ (the standard copy modifier). Otherwise it links to the file where it is, if the path is inside the granted folder.
+- Dragging an image from a web browser: the image data is saved locally. Proofsheet makes no request to fetch it.
+
+**Preview:** the new image appears in the preview on the next refresh. No extra security exception is needed, since the scheme handler already serves files under the document's folder.
+
+### 19.4 Tables (phase 8)
+
+The editor recognizes a GFM table when the cursor is inside one: a header row, a delimiter row, and body rows, using cmark-gfm's own table detection so the editor and renderer agree.
+
+**Navigation**
+- Tab and ⇧Tab move to the next or previous cell and select its content.
+- Tab in the last cell adds a row (one Undo).
+- Return in a cell moves to the same column in the next row, or adds a row at the end. ⌥Return inserts a `<br>` inside the cell.
+
+**Format ▸ Table ▸**
+- Insert Table… (rows × columns, header).
+- Insert Row Above/Below, Insert Column Left/Right, Delete Row, Delete Column.
+- Align Column Left/Center/Right (edits the delimiter row only).
+- **Align Columns:** pads cells with spaces so the pipes line up.
+
+**Rules**
+- Commands change only the table under the cursor, are one Undo each, and are explicit; tables are never reformatted while typing.
+- Align Columns measures display width using East Asian Width, counting emoji as 2 and ignoring zero-width characters. It keeps escaped pipes `\|` and pipes inside code spans as cell content. It keeps each line's ending and the table's leading and trailing pipe style.
+- Tables that cmark-gfm doesn't treat as tables (a missing delimiter row) get no table behavior.
+
+### 19.5 Outline in the editor (phase 9)
+
+- In Edit mode the Contents sidebar follows the editor cursor, as it follows the scroll position in the viewer.
+- **Move Section Up/Down** (Format ▸ Section, ⌃⌘↑ / ⌃⌘↓) moves the heading under the cursor and everything up to the next heading of the same or higher level, as one Undo.
+  - The bytes of the moved section are unchanged. Exactly one line ending is moved at the boundary.
+  - The file's final-newline state stays as it was. If the last section has no final newline, moving it adds the file's dominant ending between the sections and removes the one that becomes final.
+  - Dragging a heading in the sidebar does the same.
+- **Fold Section** (⌥⌘←/→, and a disclosure triangle in the gutter): display only. Folded text stays in the document and is saved unchanged. Find opens a fold that contains a match.
+
+### 19.6 Front matter properties (phase 9)
+
+- **Properties** (View ▸ Show Properties, ⌥⌘P in Edit mode) is a panel above the editor. It shows YAML front matter as key/value rows, using the existing in-house `FrontMatter` parser (no YAML dependency).
+- **Editable rows:** top-level scalar values (strings, numbers, booleans, dates) and flat lists of scalars (`tags: [a, b]` or a block list). Editing a row replaces only that value's characters in the source and keeps its quoting style:
+  - quotes are added only if the new value needs them;
+  - flow or block list style is kept;
+  - the line ending is kept.
+- **Read-only rows:** nested maps, multi-line strings (`|`, `>`), anchors and aliases, and tags. They are shown read-only with "Edit in source".
+- Adding a property appends `key: value` at the end of the front matter with the file's line ending.
+- TOML front matter (`+++`, used by Hugo) is shown read-only in v1.2.
+- Astro, Jekyll, Hugo and Obsidian fields have no special meaning: a key is a key.
+
+### 19.7 Word count and reading time (phase 9)
+
+- A count in the window's status area (View ▸ Show Word Count) and in Document Info: words, characters (with and without spaces), and reading time.
+- **What is counted:**
+  - Rendered prose, counted with the NaturalLanguage framework's `NLTokenizer(.word)`, so CJK text is counted correctly.
+  - Code blocks and front matter are excluded and shown separately, as "+ N lines of code".
+  - With a selection, the counts are for the selection.
+- **Reading time:** words ÷ 230 per minute, rounded up; settable in Settings.
+- Updates follow the preview refresh (no work per keystroke).
+
+### 19.8 Link entry (phase 9)
+
+- Typing `](` or `[x](`, or pressing ⌘K with an empty link, opens a completion list (standard `NSTextView` completion). It offers:
+  - `#anchors` from this document's headings;
+  - Markdown files in the granted folder, showing relative paths;
+  - after `file.md#`, that file's anchors;
+  - images in the image folder (after `![`).
+- Paths are inserted relative, with `/` separators and percent-encoding (19.3). Nothing is inserted except the chosen completion.
+
+### 19.9 Markdown lint (phase 9)
+
+An in-house rule set modeled on markdownlint (the rule IDs are reused so people recognize them; no JavaScript, no dependency).
+
+**Default rules**
+
+| ID | Rule | Default |
+| --- | --- | --- |
+| MD001 | Heading levels increase by one | On |
+| MD003 | Consistent heading style (ATX/setext) | On |
+| MD004 | Consistent bullet marker | On |
+| MD009 | Trailing spaces other than a 2-space hard break | On |
+| MD010 | Hard tabs | Off |
+| MD012 | Multiple consecutive blank lines | On |
+| MD022/MD031/MD032 | Blank lines around headings, fences, lists | On |
+| MD024 | Duplicate headings among siblings | On |
+| MD025 | More than one H1 | On |
+| MD034 | Bare URLs | Off |
+| MD040 | Fenced code without a language | On |
+| MD042 | Empty links | On |
+| MD045 | Images without alt text (also an accessibility check) | On |
+| MD047 | File should end with a newline | Off (adding one is a byte change the user must choose) |
+
+**Configuration and display**
+- If the folder contains `.markdownlint.json`, `.markdownlint.jsonc` or `.markdownlint.yaml`, rule on/off settings are read from it. Unknown rules and options are ignored and listed once in the report.
+- Problems are shown as subtle underlines (system colors) and in the Link Report panel, renamed **Issues** with Links / Style tabs.
+- Never fixed automatically.
+  - "Fix" on a single issue is explicit, shows the change, is one Undo, and touches only that issue's range.
+  - There is no Fix All.
+- Lint is off by default for files outside a folder window, and on in folder windows (Settings).
+
+### 19.10 Export as HTML (phase 10)
+
+- File ▸ Export As ▸ HTML… writes one self-contained file to any user-chosen location (the save panel already grants access).
+- **Contents:**
+  - the rendered HTML;
+  - GitHub's CSS inlined, with light and dark themes via `prefers-color-scheme`, or "Light only" in the accessory view;
+  - images embedded as `data:` URIs (option: link relative instead);
+  - Mermaid diagrams as inline SVG, already rendered;
+  - math as MathJax SVG, already rendered;
+  - code already highlighted.
+- **No JavaScript** in the exported file. It is static, so the security of the exported file doesn't depend on the viewer.
+- The `<title>` is the front matter `title`, or the first H1, or the file name. It is deterministic: no timestamps in the output.
+- Remote images: embedded only if remote images are allowed and already loaded in the viewer; otherwise kept as remote `<img>` tags.
+
+### 19.11 Copy as rich text (phase 10)
+
+- **Edit ▸ Copy as Rich Text (⌥⌘C)** from the preview selection, or from the editor selection (the rendered form of the selected source).
+- **The pasteboard receives:**
+  - `public.html`: sanitized, with inline styles so Mail, Pages, Notes and Slack keep formatting without the stylesheet;
+  - `public.rtf` (via `NSAttributedString`);
+  - `public.utf8-plain-text`: the rendered text;
+  - `net.daringfireball.markdown`: the source.
+- Mermaid diagrams and math are copied as images (PNG at 2×, with alt text). Task boxes become ☐/☑.
+- Plain ⌘C in the preview keeps the standard behavior (system copy of the web selection).
+
+### 19.12 Export as Word and EPUB (phase 10)
+
+No pandoc (GPL, and the sandbox forbids running a user-installed binary) and no new dependency.
+
+**Word (.docx)**
+- Rendered HTML → `NSAttributedString` (HTML import) → `NSAttributedString.DocumentType.officeOpenXML` (AppKit's own writer).
+- Headings map to Word heading styles, so Word's navigation pane works.
+- Code uses a monospaced font.
+- Diagrams and math become images.
+- Tables are exported as Word tables where AppKit's writer supports them.
+- **Spike first:** verify table and heading-style fidelity on macOS 27 and record the result in DECISIONS.md. If AppKit's writer drops table structure, the owner decides between "tables as images" and dropping DOCX.
+
+**EPUB 3**
+- Written in-house: XHTML chapters split at H1 (or H2 when there is a single H1), CSS, embedded images, a navigation document from the TOC, and metadata from front matter (`title`, `author`, `lang`, `date`).
+- Packaged with a small stored (uncompressed) ZIP writer in RenderKit, with the `mimetype` entry first, as EPUB requires.
+- Must pass `epubcheck`. It runs as a test-time tool only, Java at build time, like esbuild; it is not shipped.
+
+**Both formats:** deterministic output (fixed timestamps in ZIP entries and metadata, except a `date` the user supplied), so exporting twice gives identical bytes.
+
+### 19.13 Spotlight (phase 11)
+
+macOS already indexes `.md` files as plain text. Proofsheet adds structured metadata, so Markdown files can be found by title, heading and tag.
+
+**What is indexed**
+- **Title:** front matter `title`, or the first H1 (`kMDItemTitle`).
+- **Headings:** in `kMDItemHeadline`, or the closest attribute available.
+- **Keywords:** front matter `tags`/`keywords` (`kMDItemKeywords`).
+- **Authors:** `author`/`authors` (`kMDItemAuthors`).
+- **Description:** `description` (`kMDItemDescription`).
+- **Text:** the rendered text without markup (`kMDItemTextContent`).
+- **Word count.**
+
+**How it is indexed**
+- A Spotlight import extension (`CSImportExtension`), a new extension target in the same app, sandboxed with the same rules as the Quick Look extensions.
+- **Spike first:** confirm on macOS 27 that a third-party importer for `net.daringfireball.markdown` runs alongside or in place of the system text importer, and that `mdimport -t -d1` shows the attributes. Record it in DECISIONS.md.
+- No network access, and no indexing outside what Spotlight hands the extension.
+
+**Performance:** ≤ 20 ms per typical README, with front matter and headings only (no rendering of Mermaid or math).
+
+### 19.14 Shortcuts and Quick Actions (phase 11)
+
+**App Intents (Shortcuts, Spotlight actions, Siri)**
+
+| Intent | Input → output |
+| --- | --- |
+| Convert Markdown to PDF | Markdown file(s) → PDF file(s), using the print settings: paper, margins, headers/footers |
+| Convert Markdown to HTML | → self-contained HTML (19.10) |
+| Convert Markdown to Word / EPUB | → .docx / .epub (19.12) |
+| Get Markdown Headings | → list of text (level, title, anchor) |
+| Get Front Matter | → dictionary |
+| Check Markdown Links | → list of problems (19.2) |
+| Count Words | → number |
+
+**Rules**
+- Intents run in the app process with the sandbox's file access. Files come from Shortcuts' file parameters; outputs are returned as files, never written beside the input unless the user's shortcut does so.
+- **Finder Quick Actions:** "Convert to PDF with Proofsheet" and "Convert to HTML with Proofsheet", using App Intents' Finder integration on macOS 26+. Spike first: if App Intents can't appear in Finder's Quick Actions on 26/27, use a Services menu entry (`NSServices`) instead, and record which in DECISIONS.md.
+- Shortcuts runs these without opening a window, and they need no network. Mermaid and math render offscreen through the existing print path.
+
+### 19.15 Compare and diff (phase 11)
+
+- **File ▸ Compare With…** compares the current file with any file the user chooses, in the existing Compare window (Myers line diff).
+- Compare also lists the file's **Versions** (`NSFileVersion`) and, when the file is in a git repository, **the last committed version (HEAD)**.
+- **Rendered comparison:** a toggle in the Compare window shows both versions rendered side by side.
+  - Changed blocks are tinted (inserted, deleted, modified), matched through `blockLines`. Scrolling is linked.
+  - The rendered pages use the normal sanitizer and CSP. The tint is CSS added by the runtime, not document HTML.
+- **Git HEAD without git:** an in-house, read-only reader in RenderKit:
+  - finds `.git` (directory, or a `gitdir:` file for worktrees and submodules);
+  - resolves `HEAD`, packed and loose refs;
+  - reads the tree path to the file;
+  - reads loose objects (zlib through the Compression framework) and pack files (v2 index, OFS/REF deltas).
+  - It never writes inside `.git` and never runs `git`.
+  - If anything is unsupported (SHA-256 repositories, partial clones, missing objects, LFS pointers), "Last commit" is hidden with a one-line reason in the tooltip.
+  - Requires read access to the repository root: in a folder window this is already granted; for a single file it is requested once with an `NSOpenPanel` pre-selected on the repository root.
+- **Tests:** the reader is checked against `git cat-file` output (test-time only) for loose objects, packs, deltas and worktrees on generated fixture repositories.
+
+### 19.16 Settings additions
+
+| Tab | Setting | Default |
+| --- | --- | --- |
+| General | Show Files sidebar for folders | On |
+| General | Show ignored files | Off |
+| Editing | Image folder | `images` |
+| Editing | Pasted image format: Automatic / Always PNG / Keep original | Automatic |
+| Editing | Check links | On |
+| Editing | Lint Markdown: Off / In folders / Always | In folders |
+| Editing | Reading speed (words per minute) | 230 |
+| Export | HTML: embed images / light and dark | On / On |
+
+### 19.17 Accessibility
+
+- **Files sidebar:** an outline with standard VoiceOver behavior.
+- **Search and Issues lists:** tables whose rows read "file, line, text".
+- **Link and lint underlines:** exposed through a custom rotor and as part of the text attributes; they never rely on color alone (dotted vs. dashed patterns).
+- **Table navigation and section moves:** announce the new position ("Row 3, column 2"; "Moved Install above Usage").
+- **Exported HTML and EPUB:** keep heading structure, alt text, `lang`, and table header cells. MathJax's assistive MathML is kept in HTML exports.
+
+### 19.18 Testing and acceptance
+
+**Byte fidelity, for every new command**
+- The 18.7 single-edit diff test: running the command changes exactly the lines it names.
+- The round-trip corpus stays byte-identical when the command isn't used.
+
+**Unit tests (RenderKit, UI-free)**
+- `.gitignore` matching against `git check-ignore` output, which is generated at test time.
+- The link checker on a fixture folder with every row of 19.2, including case-only mismatches.
+- Image naming and collisions.
+- Table alignment widths: CJK, emoji, combining characters and zero-width characters.
+- Moving a section with all final-newline and line-ending variants.
+- Editing front matter values with each quoting and list style.
+- Word counts compared with `NLTokenizer` reference counts.
+- The lint rules on markdownlint's own test cases (MIT, vendored as fixtures with license recorded).
+
+**Export tests**
+- HTML contains no `<script>`, renders identically to the viewer in a snapshot test, and gives identical bytes when exported twice.
+- EPUB passes `epubcheck`.
+- DOCX opens with `textutil -info` and shows heading styles.
+
+**Git reader**
+- Agrees byte for byte with `git cat-file -p` on generated repositories: loose, packed, deltified, worktree.
+
+**UI tests**
+- Open a folder, select files, keep unsaved edits across file switches, find in folder, replace in folder with preview and Revert, drop and paste images (into an edit copy), table Tab navigation, Link Report jump.
+- The Shortcuts intents, run through `AppIntents` test hooks.
+
+**Performance:** the 19.1 and 19.2 budgets on a generated 2,000-file folder.
+
+**Ship gate:** any byte-fidelity failure, any file written outside a user-granted location, or any network request blocks release.
+
+### 19.19 Not in scope for 1.2
+
+- **WYSIWYG editing:** a later version, not 1.2. The source-plus-preview model stays.
+- **`@mentions` and `#123` issue links resolved against GitHub:** deferred. They need the network.
+- **Fetching web links to check them:** deferred (it would be the only network feature besides remote images). If added later, it is an explicit command with a disclosure.
+- **MDX (`.mdx`):** out of scope (owner decision, Nov 30, 2026).
+- **Obsidian wikilinks and callouts:** out of scope (owner decision, Nov 30, 2026).
