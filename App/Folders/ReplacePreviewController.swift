@@ -20,12 +20,18 @@ final class ReplacePreviewController: NSWindowController, NSOutlineViewDataSourc
     private var chosen: Set<String>
     private let outline = NSOutlineView()
     private let summary = NSTextField(labelWithString: "")
+    /// A sheet shows no window title: the title and what the changes are for, above the list.
+    private let heading = NSTextField(labelWithString: "")
+    private let explanation = NSTextField(wrappingLabelWithString: "")
     private let replaceButton = NSButton(title: String(localized: "Replace"), target: nil, action: nil)
     private var cancelTitle = String(localized: "Cancel")
     private var completion: (([FolderReplacement]) -> Void)?
 
     init(plan: [String: [FolderReplacement]], order: [String], title: String = String(localized: "Replace in Folder"),
-         confirm: String = String(localized: "Replace"), cancel: String = String(localized: "Cancel")) {
+         message: String? = nil, confirm: String = String(localized: "Replace"), cancel: String = String(localized: "Cancel")) {
+        heading.stringValue = title
+        explanation.stringValue = message ?? ""
+        explanation.isHidden = message == nil
         replaceButton.title = confirm
         cancelTitle = cancel
         files = order.compactMap { path in plan[path].map { FileItem(path: path, changes: $0) } }
@@ -69,12 +75,22 @@ final class ReplacePreviewController: NSWindowController, NSOutlineViewDataSourc
         replaceButton.setAccessibilityIdentifier("ConfirmReplace")
         summary.textColor = .secondaryLabelColor
         let buttons = NSStackView(views: [summary, NSView(), cancel, replaceButton])
-        for view in [scroll, buttons] as [NSView] {
+        heading.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
+        explanation.textColor = .secondaryLabelColor
+        let header = NSStackView(views: [heading, explanation])
+        header.orientation = .vertical
+        header.alignment = .leading
+        header.spacing = 4
+        for view in [header, scroll, buttons] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(view)
         }
         NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: content.topAnchor, constant: 16),
+            header.topAnchor.constraint(equalTo: content.topAnchor, constant: 16),
+            header.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 16),
+            header.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -16),
+            explanation.widthAnchor.constraint(equalTo: header.widthAnchor),
+            scroll.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 12),
             scroll.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 16),
             scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -16),
             buttons.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 12),

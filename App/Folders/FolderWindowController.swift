@@ -98,6 +98,7 @@ final class FolderWindowController: HostWindowController {
             guard let self else { return }
             showFile(rootURL.appending(path: link.path)) { viewer in viewer.reveal(line: link.line, range: link.range) }
         }
+        filesPane.files.undoManagerForFiles = fileUndoManager
         filesPane.files.onNewFile = { [weak self] folder in self?.newFile(in: folder) }
         filesPane.files.onNewFolder = { [weak self] folder in self?.newFolder(in: folder) }
         filesPane.files.onRename = { [weak self] path, name in self?.rename(path, to: name) }
@@ -539,6 +540,10 @@ final class FolderWindowController: HostWindowController {
 
     // MARK: File management (spec §21.1, §21.2)
 
+    /// Undo for file operations, separate from the documents' own: registered on the window's
+    /// undo manager they marked the file being shown as edited. ⌘Z in Files reaches it (as in Finder).
+    let fileUndoManager = UndoManager()
+
     /// Folders made in this window (shown even while empty).
     private var emptyFolders: Set<String> = []
     /// Work waiting for the next scan (select or rename what was just made).
@@ -565,8 +570,8 @@ final class FolderWindowController: HostWindowController {
         do {
             try coordinatedCreate(at: url(path)) { try Data().write(to: $0, options: .withoutOverwriting) }
         } catch { presentError(error); return }
-        window?.undoManager?.registerUndo(withTarget: self) { $0.trash([path], registerUndo: false) }
-        window?.undoManager?.setActionName(String(localized: "New File"))
+        fileUndoManager.registerUndo(withTarget: self) { $0.trash([path], registerUndo: false) }
+        fileUndoManager.setActionName(String(localized: "New File"))
         afterScan.append { [weak self] in
             self?.showFile(self?.url(path) ?? URL(fileURLWithPath: "/"), focusDocument: false)
             self?.filesPane.files.beginRename(path: path)
@@ -581,8 +586,8 @@ final class FolderWindowController: HostWindowController {
             try FileManager.default.createDirectory(at: url(path), withIntermediateDirectories: false)
         } catch { presentError(error); return }
         emptyFolders.insert(path)
-        window?.undoManager?.registerUndo(withTarget: self) { $0.trash([path], registerUndo: false) }
-        window?.undoManager?.setActionName(String(localized: "New Folder"))
+        fileUndoManager.registerUndo(withTarget: self) { $0.trash([path], registerUndo: false) }
+        fileUndoManager.setActionName(String(localized: "New Folder"))
         afterScan.append { [weak self] in self?.filesPane.files.beginRename(path: path) }
         rescan()
     }
@@ -634,8 +639,8 @@ final class FolderWindowController: HostWindowController {
             }
             if registerUndo {
                 let reverse = moves.reversed().map { LinkUpdater.Move(from: $0.to, to: $0.from) }
-                window?.undoManager?.registerUndo(withTarget: self) { $0.performMoves(reverse, actionName: actionName) }
-                window?.undoManager?.setActionName(actionName)
+                fileUndoManager.registerUndo(withTarget: self) { $0.performMoves(reverse, actionName: actionName) }
+                fileUndoManager.setActionName(actionName)
             }
             if let first = moves.first, !fileManager.isDirectory(url(first.to)) {
                 afterScan.append { self.filesPane.files.select(first.to) }  // cleared by the next scan
@@ -678,19 +683,22 @@ final class FolderWindowController: HostWindowController {
                     none.beginSheetModal(for: window, completionHandler: nil)
                     return
                 }
-                self.offerLinkUpdates(updates, sources: Dictionary(documents.map { ($0.path, $0.source) }, uniquingKeysWith: { a, _ in a }))
+                self.offerLinkUpdates(updates, sources: Dictionary(documents.map { ($0.path, $0.source) }, uniquingKeysWith: { a, _ in a }),
+                                      message: String(AttributedString(localized: "^[\(updates.count) link](inflect: true) to “\((path as NSString).lastPathComponent)” will point to “\((target as NSString).lastPathComponent)”.").characters))
             }
         }
     }
 
-    private func offerLinkUpdates(_ updates: [LinkUpdater.Update], sources: [String: String]) {
+    private func offerLinkUpdates(_ updates: [LinkUpdater.Update], sources: [String: String], message: String? = nil) {
         guard !updates.isEmpty, let window else { return }
+        // Each row shows the link's destination, old → new (the line around it is in the editor).
         let replacements = updates.map { update in
             FolderReplacement(path: update.newPath, line: update.line, range: update.range, replacement: update.new,
-                              before: update.lineText, after: update.lineText.replacingOccurrences(of: update.old, with: update.new))
+                              before: update.old, after: update.new)
         }
         let plan = Dictionary(grouping: replacements, by: \.path)
-        let preview = ReplacePreviewController(plan: plan, order: plan.keys.sorted(), title: String(localized: "Update Links"),
+        let text = message ?? String(AttributedString(localized: "Found ^[\(updates.count) link](inflect: true) to the old place. Update to follow the move?").characters)
+        let preview = ReplacePreviewController(plan: plan, order: plan.keys.sorted(), title: String(localized: "Update Links"), message: text,
                                                confirm: String(localized: "Update Links"), cancel: String(localized: "Don't Update"))
         replacePreview = preview
         if AppDelegate.isUITesting { searchPane.search.testingExtras["linkUpdates"] = "linkUpdates=\(updates.count)" }
@@ -714,11 +722,11 @@ final class FolderWindowController: HostWindowController {
             }
         }
         if registerUndo, !restored.isEmpty {
-            window?.undoManager?.registerUndo(withTarget: self) { controller in
+            fileUndoManager.registerUndo(withTarget: self) { controller in
                 for item in restored { try? FileManager.default.moveItem(at: item.trashed, to: controller.url(item.original)) }
                 controller.rescan()
             }
-            window?.undoManager?.setActionName(String(localized: "Move to Trash"))
+            fileUndoManager.setActionName(String(localized: "Move to Trash"))
         }
         // A file shown here that went to the Trash: show the placeholder.
         if let active = activeDocument?.markdownDocument?.fileURL, paths.contains(where: { active.standardizedFileURL.path(percentEncoded: false).hasPrefix(url($0).standardizedFileURL.path(percentEncoded: false)) }) {

@@ -248,6 +248,8 @@ final class FolderUITests: XCTestCase {
         XCTAssertEqual(folderState("linkUpdates", { $0 == "1" }), "1", "README links to notes.md")
         let confirm = app.buttons["ConfirmReplace"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), "a preview comes before any link changes")
+        let readmeLabel = files.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "README.md")).firstMatch.label
+        XCTAssertFalse(readmeLabel.contains("edited"), "nothing is changed before the preview is confirmed: \(readmeLabel)")
         confirm.click()
         let readme = Data(base64Encoded: folderState("bytes:README.md", { !$0.isEmpty })).map { String(decoding: $0, as: UTF8.self) } ?? ""
         XCTAssertTrue(readme.contains("- [Notes](journal.md)"), readme)
@@ -576,6 +578,10 @@ final class FolderUITests: XCTestCase {
         while Date() < deadline, !((compare.value as? String ?? "").hasPrefix("tints=")) { RunLoop.current.run(until: Date().addingTimeInterval(0.2)) }
         let tints = compare.value as? String ?? ""
         XCTAssertTrue(tints.hasPrefix("tints=") && tints != "tints=0/0", "changed blocks are tinted: \(tints)")
+        let left = app.descendants(matching: .any)["CompareRenderedLeft"], right = app.descendants(matching: .any)["CompareRenderedRight"]
+        XCTAssertGreaterThan(left.frame.width, 200, "both versions are shown side by side")
+        XCTAssertGreaterThan(right.frame.width, 200)
+        XCTAssertEqual(left.frame.width, right.frame.width, accuracy: 20)
     }
 
     // MARK: Spotlight (spec §19.13)

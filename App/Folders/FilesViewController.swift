@@ -73,6 +73,11 @@ final class FilesViewController: NSViewController, NSOutlineViewDataSource, NSOu
     var onRename: ((String, String) -> Void)?
     var onTrash: (([String]) -> Void)?
     var onMove: (([String], String) -> Void)?
+    /// Undo for file operations (the folder window's own), used while the list has focus.
+    var undoManagerForFiles: UndoManager? {
+        get { outline.filesUndoManager }
+        set { outline.filesUndoManager = newValue }
+    }
     /// Redirect Links to a file (spec §21.10).
     var onRedirectLinks: ((String) -> Void)?
 
@@ -492,7 +497,28 @@ private final class FileCell: NSTableCellView {
 
 /// The Files list: Return moves to the document (arrow keys keep browsing), ⌘⌫ moves to the
 /// Trash, and a second click on a selected name renames it (as in Finder).
-final class FilesOutlineView: NSOutlineView {
+final class FilesOutlineView: NSOutlineView, NSMenuItemValidation {
+    weak var filesUndoManager: UndoManager?
+    override var undoManager: UndoManager? { filesUndoManager ?? super.undoManager }
+
+    // Edit ▸ Undo/Redo while the list has focus: file operations (the window's undo manager is
+    // the shown document's).
+    @objc func undo(_ sender: Any?) { if let filesUndoManager, filesUndoManager.canUndo { filesUndoManager.undo() } else { NSSound.beep() } }
+    @objc func redo(_ sender: Any?) { if let filesUndoManager, filesUndoManager.canRedo { filesUndoManager.redo() } else { NSSound.beep() } }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        guard let filesUndoManager else { return true }
+        switch item.action {
+        case NSSelectorFromString("undo:"):
+            item.title = filesUndoManager.undoMenuItemTitle
+            return filesUndoManager.canUndo
+        case NSSelectorFromString("redo:"):
+            item.title = filesUndoManager.redoMenuItemTitle
+            return filesUndoManager.canRedo
+        default:
+            return true
+        }
+    }
     var onReturn: (() -> Void)?
     var onDelete: (() -> Void)?
     var onClickSelectedName: ((Int) -> Void)?

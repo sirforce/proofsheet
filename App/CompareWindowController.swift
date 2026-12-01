@@ -245,8 +245,16 @@ final class CompareWindowController: NSWindowController, NSTableViewDataSource, 
             rightRenderer = right
             renderedView = split
         }
-        if let renderedView { show(renderedView) }
-        renderedView?.setPosition((renderedView?.bounds.width ?? 1000) / 2, ofDividerAt: 0)
+        if let renderedView {
+            show(renderedView)
+            // Halves once it has a width (set before layout, the divider went to 0 and hid one side).
+            renderedView.superview?.layoutSubtreeIfNeeded()
+            renderedView.setPosition(renderedView.bounds.width / 2, ofDividerAt: 0)
+            DispatchQueue.main.async { [weak renderedView] in
+                guard let renderedView, let first = renderedView.arrangedSubviews.first, first.frame.width < 40 else { return }
+                renderedView.setPosition(renderedView.bounds.width / 2, ofDividerAt: 0)
+            }
+        }
         Task { await loadRendered() }
     }
 
