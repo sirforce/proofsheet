@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — 1.3 (phases 10–12: content in and out, Mac integration, workspace)
+## 1.3.0 — 2026-12-01 (phases 10–12: content in and out, Mac integration, workspace)
 
 **Export and copy, with nothing lost on the way out.** File ▸ Export As now offers PDF, HTML, EPUB and Word.
 
