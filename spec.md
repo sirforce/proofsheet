@@ -1241,3 +1241,9 @@ Everything in sections 18 and 19 still holds: byte fidelity (only the text a com
 
 **Ship gate:** the same as 19.18.
 
+### 21.10 Extras (owner request, Dec 1, 2026)
+
+- **Redirect Links to a File:** the Files pane's context menu on a file offers **Redirect Links to “name”…**: choose another file in the folder, and every link to the first file (with its `#anchor` and `?query` kept) is rewritten to point at the second, from each linking file's folder. Shown in the same preview as link updates (21.2) before anything is written; written as Replace in Folder writes (open files in their editor, one Undo each; others saved safely, revertible from the log). For links left behind when a file moved outside Proofsheet.
+- **Show Only Changed Files:** in the Files pane's sort menu (also View ▸ Sort Files By), when the folder is in a git repository: only files git status marks (21.4), their folders, and the Deleted group. Off by default, per window.
+- **Export Markdown Folder (Shortcuts):** a ninth action taking a folder and a format (PDF or EPUB), returning one document made exactly as File ▸ Export Folder As makes it (21.8), from the files on disk in name order with folders first, ignored files left out.
+- **Soak:** the overnight UI soak (18.7) also ticks task boxes, pastes spreadsheet cells and types emoji shortcodes, and is re-run for 1.3.0.

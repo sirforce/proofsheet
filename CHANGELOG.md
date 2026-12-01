@@ -27,7 +27,9 @@
 - **Tick task boxes** in the preview while editing: one character changes in the source.
 - **Emoji autocomplete:** type `:` and two letters for a list of shortcodes with their emoji.
 - **Paste as Table:** cells copied from Numbers, Excel or Google Sheets paste as an aligned Markdown table; Edit ▸ Paste as Table converts tab-separated or CSV text. Paste and Match Style keeps the text as is.
-- **Export Folder As PDF or EPUB:** the whole folder as one document, a page or chapter per file, links between files working inside it, with bookmarks per file and heading.
+- **Export Folder As PDF or EPUB:** the whole folder as one document, a page or chapter per file, links between files working inside it, with bookmarks per file and heading. Also a Shortcuts action, **Export Markdown Folder**.
+- **Redirect Links to a file:** right-click a file in Files to point every link to it at another file (for links left behind when files moved outside Proofsheet), with the same preview.
+- **Show Only Changed Files:** in the Files sort menu, for folders in a git repository.
 
 ## 1.2.0 — 2026-11-30
 

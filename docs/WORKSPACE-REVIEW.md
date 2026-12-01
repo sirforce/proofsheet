@@ -18,6 +18,11 @@ Phase 12 (spec section 21) checked against the spec. ✅ = verified (automated w
 | 21.7 | Paste as Table from TSV (default for spreadsheets) or CSV; escapes; aligned; one Undo; plain paste keeps text | ✅ `TablePasteTests`, `testPastingSpreadsheetCellsMakesATable`; 👤 copy cells from Numbers and Excel |
 | 21.8 | Export Folder As PDF (page per file, bookmarks per file and heading) and EPUB (chapter per file, EPUBCheck); links within the document; images embedded; deterministic | ✅ `FolderExportTests` (4), `testExportFolderAsPDFAndEPUB` |
 
+| 21.10 | Redirect Links to a file, previewed, no file moved | ✅ `LinkUpdaterTests.redirectingLinksLeavesEveryFileWhereItIs`, `FolderUITests.testRedirectLinksToAnotherFile` |
+| 21.10 | Show Only Changed Files (git repositories) | ✅ `testGitStatusMarksInFiles` (filter on and off) |
+| 21.10 | Export Markdown Folder (Shortcuts, PDF and EPUB) | ✅ `PrintUITests.testShortcutsActionsRun` (9/9 actions); in the App Intents metadata; 👤 build a shortcut with a folder |
+| 21.10 | Soak: task boxes, table paste, emoji | ✅ 2-minute smoke run (137 actions, 5 verified saves); overnight run below |
+
 ## Decisions and deviations (DECISIONS.md)
 
 - Rename isn't on Return (Return moves into the document, owner request in 1.2); spec 21.1 corrected.
