@@ -630,6 +630,15 @@ struct SourceLines {
     /// definition elsewhere in the document.
     func find(destination: String, near line: Int) -> NSRange? {
         let candidates = [destination, destination.removingPercentEncoding].compactMap { $0 }
+        // The whole destination first ("(docs/" must not match inside "(docs/a.md").
+        for candidate in candidates {
+            for (open, close) in [("(", ")"), ("(", " "), ("(", "\t"), ("(<", ">")] {
+                if let range = find(text: open + candidate + close, near: line) {
+                    let start = (open as NSString).length
+                    return NSRange(location: range.location + start, length: (candidate as NSString).length)
+                }
+            }
+        }
         for candidate in candidates {
             if let range = find(text: "(" + candidate, near: line) {
                 return NSRange(location: range.location + 1, length: range.length - 1)

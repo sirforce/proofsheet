@@ -204,3 +204,28 @@ public enum FolderScanner {
         return all
     }
 }
+
+extension FolderTree {
+    /// The tree with these folders present even if empty (folders the user just made; the
+    /// scanner only lists folders that hold Markdown files).
+    public func inserting(folders: [String]) -> FolderTree {
+        var copy = self
+        for folder in folders.sorted() {
+            let parts = folder.split(separator: "/").map(String.init)
+            guard !parts.isEmpty else { continue }
+            func insert(into node: inout Node, depth: Int) {
+                let path = parts[0...depth].joined(separator: "/")
+                if let index = node.children.firstIndex(where: { $0.relativePath == path }) {
+                    if depth + 1 < parts.count { insert(into: &node.children[index], depth: depth + 1) }
+                } else {
+                    var child = Node(name: parts[depth], relativePath: path, isDirectory: true, isIgnored: false, children: [])
+                    if depth + 1 < parts.count { insert(into: &child, depth: depth + 1) }
+                    node.children.append(child)
+                    node.children.sort { $0.isDirectory != $1.isDirectory ? $0.isDirectory : $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+                }
+            }
+            insert(into: &copy.root, depth: 0)
+        }
+        return copy
+    }
+}

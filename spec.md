@@ -1180,7 +1180,7 @@ Everything in sections 18 and 19 still holds: byte fidelity (only the text a com
 
 ### 21.1 File management in folder windows
 
-- **Files pane:** New File (⌘N in a folder window makes a Markdown file in the selected folder, named in place), New Folder, Rename (Return or click on a selected name), Move to Trash (⌘⌫), and drag a file or folder onto another folder to move it.
+- **Files pane:** New File (⌘N in a folder window makes a Markdown file in the selected folder, named in place), New Folder, Rename (from the context menu, or a second click on a selected name; Return still moves focus into the document, as the owner asked in 1.2), Move to Trash (⌘⌫), and drag a file or folder onto another folder to move it.
 - **Undo:** each operation is one Undo (Edit menu and ⌘Z in Files): rename back, move back, put back from the Trash.
 - **Rules:** never overwrite (a clash asks for another name); names that would hide a file (leading dot) or break links (slashes, colons) are refused with the reason; files open in Edit mode with unsaved changes move with their document (`NSDocument` keeps the new URL).
 

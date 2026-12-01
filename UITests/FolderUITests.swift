@@ -229,6 +229,46 @@ final class FolderUITests: XCTestCase {
         XCTAssertEqual(written(), original, "Revert puts the file back byte for byte")
     }
 
+    // MARK: File management (spec §21.1, §21.2)
+
+    /// Renaming a file offers to update the links to it, previewed, and writes only those links.
+    @MainActor
+    func testRenameUpdatesLinksAfterAPreview() throws {
+        _ = launch("-ProofsheetEditFolderCopy")
+        XCTAssertTrue(waitForTitle(containing: "README"))
+        app.typeKey("f", modifierFlags: [.command, .shift]) // the Search pane carries the testing state
+        XCTAssertTrue(app.searchFields["FolderSearchField"].waitForExistence(timeout: 5))
+        row("notes.md").rightClick()
+        app.menuItems["Rename"].click()
+        let field = files.textFields["RenameField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("journal\r") // the stem is selected; the extension stays
+        XCTAssertTrue(row("journal.md").waitForExistence(timeout: 10))
+        XCTAssertFalse(row("notes.md").exists)
+        XCTAssertEqual(folderState("linkUpdates", { $0 == "1" }), "1", "README links to notes.md")
+        let confirm = app.buttons["ConfirmReplace"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "a preview comes before any link changes")
+        confirm.click()
+        let readme = Data(base64Encoded: folderState("bytes:README.md", { !$0.isEmpty })).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        XCTAssertTrue(readme.contains("- [Notes](journal.md)"), readme)
+        XCTAssertTrue(readme.contains("- [Guide](docs/guide.md)"), "other links are untouched")
+    }
+
+    /// Move to Trash (⌘⌫) and Undo puts the file back.
+    @MainActor
+    func testTrashAndUndo() throws {
+        _ = launch("-ProofsheetEditFolderCopy")
+        XCTAssertTrue(waitForTitle(containing: "README"))
+        row("notes.md").click()
+        XCTAssertTrue(waitForTitle(containing: "notes"))
+        files.typeKey(.delete, modifierFlags: .command)
+        let gone = NSPredicate(format: "exists == false")
+        expectation(for: gone, evaluatedWith: row("notes.md"))
+        waitForExpectations(timeout: 10)
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue(row("notes.md").waitForExistence(timeout: 10), "Undo restores it from the Trash")
+    }
+
     /// The Search pane (spec §20.3): dismissing a result, excluding files, inline previews of a
     /// replacement, and Replace This Match writing just that change.
     @MainActor

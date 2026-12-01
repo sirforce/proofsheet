@@ -235,6 +235,15 @@ public struct FolderReplacement: Sendable, Equatable, Identifiable {
     public var before: String
     public var after: String
     public var id: String { "\(path)#\(range.location)" }
+
+    public init(path: String, line: Int, range: NSRange, replacement: String, before: String, after: String) {
+        self.path = path
+        self.line = line
+        self.range = range
+        self.replacement = replacement
+        self.before = before
+        self.after = after
+    }
 }
 
 public enum FolderReplace {

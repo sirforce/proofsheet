@@ -21,13 +21,17 @@ final class ReplacePreviewController: NSWindowController, NSOutlineViewDataSourc
     private let outline = NSOutlineView()
     private let summary = NSTextField(labelWithString: "")
     private let replaceButton = NSButton(title: String(localized: "Replace"), target: nil, action: nil)
+    private var cancelTitle = String(localized: "Cancel")
     private var completion: (([FolderReplacement]) -> Void)?
 
-    init(plan: [String: [FolderReplacement]], order: [String]) {
+    init(plan: [String: [FolderReplacement]], order: [String], title: String = String(localized: "Replace in Folder"),
+         confirm: String = String(localized: "Replace"), cancel: String = String(localized: "Cancel")) {
+        replaceButton.title = confirm
+        cancelTitle = cancel
         files = order.compactMap { path in plan[path].map { FileItem(path: path, changes: $0) } }
         chosen = Set(files.flatMap { $0.changes.map(\.id) })
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 620, height: 460), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
-        panel.title = String(localized: "Replace in Folder")
+        panel.title = title
         panel.isReleasedWhenClosed = false
         super.init(window: panel)
         build()
@@ -57,7 +61,7 @@ final class ReplacePreviewController: NSWindowController, NSOutlineViewDataSourc
         scroll.hasVerticalScroller = true
         scroll.borderType = .lineBorder
 
-        let cancel = NSButton(title: String(localized: "Cancel"), target: self, action: #selector(cancel(_:)))
+        let cancel = NSButton(title: cancelTitle, target: self, action: #selector(cancel(_:)))
         cancel.keyEquivalent = "\u{1b}"
         replaceButton.target = self
         replaceButton.action = #selector(confirm(_:))

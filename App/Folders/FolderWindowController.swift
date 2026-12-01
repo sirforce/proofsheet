@@ -94,6 +94,11 @@ final class FolderWindowController: HostWindowController {
             guard let self, let viewer = activeDocument else { return }
             window?.makeFirstResponder(viewer.isEditing ? viewer.editor.textView : viewer.content.renderer?.webView)
         }
+        filesPane.files.onNewFile = { [weak self] folder in self?.newFile(in: folder) }
+        filesPane.files.onNewFolder = { [weak self] folder in self?.newFolder(in: folder) }
+        filesPane.files.onRename = { [weak self] path, name in self?.rename(path, to: name) }
+        filesPane.files.onTrash = { [weak self] paths in self?.trash(paths) }
+        filesPane.files.onMove = { [weak self] paths, folder in self?.move(paths, into: folder) }
         filesPane.files.isEdited = { [weak self] path in
             guard let self else { return false }
             let url = rootURL.appending(path: path).standardizedFileURL
@@ -385,7 +390,192 @@ final class FolderWindowController: HostWindowController {
         guard let tree else { return }
         let settings = ProofsheetSettings.load()
         let order = FolderTree.SortOrder(rawValue: settings.filesSortOrder) ?? .name
-        filesPane.files.update(tree.sorted(by: order, foldersFirst: settings.filesFoldersFirst))
+        let existing = emptyFolders.filter { FileManager.default.fileExists(atPath: rootURL.appending(path: $0).path(percentEncoded: false)) }
+        emptyFolders = existing
+        filesPane.files.update(tree.inserting(folders: Array(existing)).sorted(by: order, foldersFirst: settings.filesFoldersFirst))
+        let pending = afterScan
+        afterScan = []
+        pending.forEach { $0() }
+    }
+
+    // MARK: File management (spec §21.1, §21.2)
+
+    /// Folders made in this window (shown even while empty).
+    private var emptyFolders: Set<String> = []
+    /// Work waiting for the next scan (select or rename what was just made).
+    private var afterScan: [() -> Void] = []
+
+    private func url(_ path: String) -> URL { path.isEmpty ? rootURL : rootURL.appending(path: path) }
+
+    private func uniqueName(_ base: String, ext: String?, in folder: String) -> String {
+        let fileManager = FileManager.default
+        func candidate(_ n: Int) -> String { (n == 1 ? base : "\(base) \(n)") + (ext.map { ".\($0)" } ?? "") }
+        var n = 1
+        while fileManager.fileExists(atPath: url(folder).appending(path: candidate(n)).path(percentEncoded: false)) { n += 1 }
+        return candidate(n)
+    }
+
+    private func joined(_ folder: String, _ name: String) -> String { folder.isEmpty ? name : folder + "/" + name }
+
+    /// ⌘N in a folder window makes a Markdown file in the selected folder (spec §21.1).
+    @objc func newDocument(_ sender: Any?) { newFile(in: filesPane.files.selectedFolder) }
+
+    func newFile(in folder: String) {
+        let name = uniqueName(String(localized: "Untitled"), ext: "md", in: folder)
+        let path = joined(folder, name)
+        do {
+            try coordinatedCreate(at: url(path)) { try Data().write(to: $0, options: .withoutOverwriting) }
+        } catch { presentError(error); return }
+        window?.undoManager?.registerUndo(withTarget: self) { $0.trash([path], registerUndo: false) }
+        window?.undoManager?.setActionName(String(localized: "New File"))
+        afterScan.append { [weak self] in
+            self?.showFile(self?.url(path) ?? URL(fileURLWithPath: "/"), focusDocument: false)
+            self?.filesPane.files.beginRename(path: path)
+        }
+        rescan()
+    }
+
+    func newFolder(in folder: String) {
+        let name = uniqueName(String(localized: "untitled folder"), ext: nil, in: folder)
+        let path = joined(folder, name)
+        do {
+            try FileManager.default.createDirectory(at: url(path), withIntermediateDirectories: false)
+        } catch { presentError(error); return }
+        emptyFolders.insert(path)
+        window?.undoManager?.registerUndo(withTarget: self) { $0.trash([path], registerUndo: false) }
+        window?.undoManager?.setActionName(String(localized: "New Folder"))
+        afterScan.append { [weak self] in self?.filesPane.files.beginRename(path: path) }
+        rescan()
+    }
+
+    /// A new name in the same folder; refused when it would hide the file, leave the folder or clash.
+    func rename(_ path: String, to name: String) {
+        guard !name.contains("/"), !name.contains(":"), !name.hasPrefix(".") else {
+            let alert = NSAlert()
+            alert.messageText = String(localized: "“\(name)” can't be used as a name.")
+            alert.informativeText = String(localized: "Names can't contain “/” or “:”, or start with a dot (that would hide the file).")
+            if let window { alert.beginSheetModal(for: window) } else { alert.runModal() }
+            showTree()
+            return
+        }
+        let destination = joined((path as NSString).deletingLastPathComponent, name)
+        performMoves([.init(from: path, to: destination)], actionName: String(localized: "Rename"))
+    }
+
+    func move(_ paths: [String], into folder: String) {
+        let moves = paths.map { LinkUpdater.Move(from: $0, to: joined(folder, ($0 as NSString).lastPathComponent)) }
+        performMoves(moves, actionName: String(localized: "Move"))
+    }
+
+    /// Moves files or folders (rename is a move), then offers to update the links to them, and
+    /// in them, across the folder (spec §21.2). One Undo moves them back (and offers the links again).
+    private func performMoves(_ moves: [LinkUpdater.Move], actionName: String, registerUndo: Bool = true) {
+        let fileManager = FileManager.default
+        for move in moves where fileManager.fileExists(atPath: url(move.to).path(percentEncoded: false)) && move.from.lowercased() != move.to.lowercased() {
+            let alert = NSAlert()
+            alert.messageText = String(localized: "“\((move.to as NSString).lastPathComponent)” already exists.")
+            alert.informativeText = String(localized: "Choose another name; nothing was moved.")
+            if let window { alert.beginSheetModal(for: window) } else { alert.runModal() }
+            showTree()
+            return
+        }
+        Task { @MainActor in
+            // Plan with every file's current text (editors included) before anything moves.
+            let documents = await currentDocuments().map { (path: $0.path, source: $0.source) }
+            let updates = LinkUpdater.plan(documents: documents, moves: moves)
+            do {
+                for move in moves { try coordinatedMove(from: url(move.from), to: url(move.to)) }
+            } catch {
+                presentError(error)
+                rescan()
+                return
+            }
+            for move in moves {
+                if emptyFolders.remove(move.from) != nil { emptyFolders.insert(move.to) }
+            }
+            if registerUndo {
+                let reverse = moves.reversed().map { LinkUpdater.Move(from: $0.to, to: $0.from) }
+                window?.undoManager?.registerUndo(withTarget: self) { $0.performMoves(reverse, actionName: actionName) }
+                window?.undoManager?.setActionName(actionName)
+            }
+            if let first = moves.first, !fileManager.isDirectory(url(first.to)) {
+                afterScan.append { self.filesPane.files.select(first.to) }  // cleared by the next scan
+            }
+            rescan()
+            offerLinkUpdates(updates, sources: Dictionary(documents.map { (LinkUpdater.mapped($0.path, moves), $0.source) }, uniquingKeysWith: { a, _ in a }))
+        }
+    }
+
+    private func offerLinkUpdates(_ updates: [LinkUpdater.Update], sources: [String: String]) {
+        guard !updates.isEmpty, let window else { return }
+        let replacements = updates.map { update in
+            FolderReplacement(path: update.newPath, line: update.line, range: update.range, replacement: update.new,
+                              before: update.lineText, after: update.lineText.replacingOccurrences(of: update.old, with: update.new))
+        }
+        let plan = Dictionary(grouping: replacements, by: \.path)
+        let preview = ReplacePreviewController(plan: plan, order: plan.keys.sorted(), title: String(localized: "Update Links"),
+                                               confirm: String(localized: "Update Links"), cancel: String(localized: "Don't Update"))
+        replacePreview = preview
+        if AppDelegate.isUITesting { searchPane.search.testingExtra = "linkUpdates=\(updates.count)" }
+        preview.begin(for: window) { [weak self] chosen in
+            self?.replacePreview = nil
+            guard !chosen.isEmpty else { return }
+            self?.applyReplacements(chosen, sources: sources)
+        }
+    }
+
+    func trash(_ paths: [String], registerUndo: Bool = true) {
+        var restored: [(trashed: URL, original: String)] = []
+        for path in paths {
+            do {
+                var result: NSURL?
+                try FileManager.default.trashItem(at: url(path), resultingItemURL: &result)
+                if let result { restored.append((result as URL, path)) }
+                emptyFolders.remove(path)
+            } catch {
+                presentError(error)
+            }
+        }
+        if registerUndo, !restored.isEmpty {
+            window?.undoManager?.registerUndo(withTarget: self) { controller in
+                for item in restored { try? FileManager.default.moveItem(at: item.trashed, to: controller.url(item.original)) }
+                controller.rescan()
+            }
+            window?.undoManager?.setActionName(String(localized: "Move to Trash"))
+        }
+        // A file shown here that went to the Trash: show the placeholder.
+        if let active = activeDocument?.markdownDocument?.fileURL, paths.contains(where: { active.standardizedFileURL.path(percentEncoded: false).hasPrefix(url($0).standardizedFileURL.path(percentEncoded: false)) }) {
+            placeholder.message = String(localized: "Select a Markdown file.")
+            show(nil, placeholder: placeholder)
+        }
+        rescan()
+    }
+
+    /// Moves through file coordination, so an open document (NSDocument) follows its file.
+    private func coordinatedMove(from source: URL, to destination: URL) throws {
+        var coordinationError: NSError?
+        var moveError: (any Error)?
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        coordinator.coordinate(writingItemAt: source, options: .forMoving, writingItemAt: destination, options: .forReplacing,
+                               error: &coordinationError) { from, to in
+            coordinator.item(at: from, willMoveTo: to)
+            do {
+                try FileManager.default.moveItem(at: from, to: to)
+                coordinator.item(at: from, didMoveTo: to)
+            } catch {
+                moveError = error
+            }
+        }
+        if let error = coordinationError ?? moveError { throw error }
+    }
+
+    private func coordinatedCreate(at destination: URL, _ write: (URL) throws -> Void) throws {
+        var coordinationError: NSError?
+        var writeError: (any Error)?
+        NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: destination, options: [], error: &coordinationError) { url in
+            do { try write(url) } catch { writeError = error }
+        }
+        if let error = coordinationError ?? writeError { throw error }
     }
 
     @objc func sortFiles(_ sender: NSMenuItem) {
@@ -988,5 +1178,12 @@ final class ProofsheetDocumentController: NSDocumentController {
         guard arguments.contains("-ProofsheetEditFolderCopy") || arguments.contains("-ProofsheetEditCopy") else { return false }
         let path = url.standardizedFileURL.path(percentEncoded: false)
         return arguments.contains { URL(fileURLWithPath: $0).standardizedFileURL.path(percentEncoded: false) == path }
+    }
+}
+
+private extension FileManager {
+    func isDirectory(_ url: URL) -> Bool {
+        var directory: ObjCBool = false
+        return fileExists(atPath: url.path(percentEncoded: false), isDirectory: &directory) && directory.boolValue
     }
 }

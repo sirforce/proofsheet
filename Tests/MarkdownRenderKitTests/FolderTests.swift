@@ -145,6 +145,21 @@ import Testing
         #expect(limited.filePaths == ["A.markdown", "b.md"]) // first two alphabetically
     }
 
+    @Test func newEmptyFoldersAreShownWhereTheyBelong() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "insert-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: root) }
+        for file in ["b.md", "docs/z.md"] {
+            let url = root.appending(path: file)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: url)
+        }
+        let tree = FolderScanner.scan(root).inserting(folders: ["docs/new", "archive", "docs"])
+        #expect(tree.root.children.map(\.name) == ["archive", "docs", "b.md"])
+        let docs = try #require(tree.root.children.first { $0.name == "docs" })
+        #expect(docs.children.map(\.relativePath) == ["docs/new", "docs/z.md"])
+        #expect(tree.filePaths == ["docs/z.md", "b.md"], "folders add no files")
+    }
+
     @Test func sortsByNameDateOrSizeWithOrWithoutFoldersFirst() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "sort-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: root) }
