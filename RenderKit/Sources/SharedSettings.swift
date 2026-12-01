@@ -75,6 +75,8 @@ public struct ProofsheetSettings: Sendable, Equatable {
     // Folders (1.2, spec §19.1, §19.16)
     public var showFilesSidebarForFolders = true
     public var showIgnoredFiles = false
+    /// Spotlight (spec §19.13): opened folders and files are searchable in Spotlight.
+    public var spotlightIndexing = true
     /// Underline links that may not work on github.com while editing (spec §19.2).
     public var editorCheckLinks = true
     /// Folder for pasted and dropped images, relative to the document (spec §19.3).
@@ -124,6 +126,7 @@ public struct ProofsheetSettings: Sendable, Equatable {
         static let editorInvisibles = "editorShowInvisibles"
         static let filesSidebar = "showFilesSidebarForFolders"
         static let ignoredFiles = "showIgnoredFiles"
+        static let spotlightIndexing = "spotlightIndexing"
         static let checkLinks = "editorCheckLinks"
         static let imageFolder = "editorImageFolder"
         static let imageFormat = "editorPastedImageFormat"
@@ -164,6 +167,7 @@ public struct ProofsheetSettings: Sendable, Equatable {
         settings.editorShowInvisibles = defaults.bool(forKey: Key.editorInvisibles)
         if defaults.object(forKey: Key.filesSidebar) != nil { settings.showFilesSidebarForFolders = defaults.bool(forKey: Key.filesSidebar) }
         settings.showIgnoredFiles = defaults.bool(forKey: Key.ignoredFiles)
+        if defaults.object(forKey: Key.spotlightIndexing) != nil { settings.spotlightIndexing = defaults.bool(forKey: Key.spotlightIndexing) }
         if defaults.object(forKey: Key.checkLinks) != nil { settings.editorCheckLinks = defaults.bool(forKey: Key.checkLinks) }
         if let folder = defaults.string(forKey: Key.imageFolder), !folder.isEmpty { settings.editorImageFolder = folder }
         if let format = defaults.string(forKey: Key.imageFormat), ["automatic", "png", "original"].contains(format) { settings.editorPastedImageFormat = format }
@@ -204,6 +208,7 @@ public struct ProofsheetSettings: Sendable, Equatable {
         defaults.set(editorShowInvisibles, forKey: Key.editorInvisibles)
         defaults.set(showFilesSidebarForFolders, forKey: Key.filesSidebar)
         defaults.set(showIgnoredFiles, forKey: Key.ignoredFiles)
+        defaults.set(spotlightIndexing, forKey: Key.spotlightIndexing)
         defaults.set(editorCheckLinks, forKey: Key.checkLinks)
         defaults.set(editorImageFolder, forKey: Key.imageFolder)
         defaults.set(editorPastedImageFormat, forKey: Key.imageFormat)

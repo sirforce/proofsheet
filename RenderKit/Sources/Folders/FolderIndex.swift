@@ -20,8 +20,10 @@ public actor FolderIndex {
         self.root = root
     }
 
-    /// Brings the index in line with the folder's current file list.
-    public func update(paths: [String]) {
+    /// Brings the index in line with the folder's current file list. Returns the documents that
+    /// were added or changed, and the paths that left the index (Spotlight follows both).
+    @discardableResult
+    public func update(paths: [String]) -> (changed: [SearchDocument], removed: [String]) {
         let root = self.root
         var stale: [(String, Int, Date)] = []
         var kept: [String: Entry] = [:]
@@ -44,11 +46,17 @@ public actor FolderIndex {
             guard let data = try? Data(contentsOf: root.appending(path: path)), let text = TextDecoding.decode(data) else { return }
             prepared.set(index, SearchDocument(path: path, source: text))
         }
+        var changed: [SearchDocument] = []
         for (index, (path, size, modified)) in stale.enumerated() {
-            if let document = prepared.value(index) { kept[path] = Entry(size: size, modified: modified, document: document) }
+            if let document = prepared.value(index) {
+                kept[path] = Entry(size: size, modified: modified, document: document)
+                changed.append(document)
+            }
         }
+        let removed = entries.keys.filter { kept[$0] == nil }.sorted()
         entries = kept
         order = paths.filter { kept[$0] != nil }
+        return (changed, removed)
     }
 
     /// The indexed files in tree order.

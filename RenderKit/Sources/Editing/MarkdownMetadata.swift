@@ -12,7 +12,28 @@ public struct MarkdownMetadata: Sendable, Equatable {
     public var text: String
     public var words: Int
 
+    /// From a document the folder index already prepared (no second parse).
+    public static func extract(from document: SearchDocument) -> MarkdownMetadata {
+        var metadata = frontMatter(of: document.source)
+        metadata.headings = document.headings.map(\.text)
+        metadata.title = metadata.title ?? document.headings.first { $0.level == 1 }?.text
+        metadata.text = document.text
+        metadata.words = WordCount.count(markdown: document.source).words
+        return metadata
+    }
+
     public static func extract(from source: String) -> MarkdownMetadata {
+        var metadata = frontMatter(of: source)
+        let lines = RenderedText.lines(of: source)
+        metadata.headings = lines.filter { $0.headingLevel > 0 }.map(\.text)
+        metadata.title = metadata.title ?? lines.first { $0.headingLevel == 1 }?.text
+        metadata.text = lines.map(\.text).joined(separator: "\n")
+        metadata.words = WordCount.count(markdown: source).words
+        return metadata
+    }
+
+    /// Title, keywords, authors and description from front matter (the rest left empty).
+    static func frontMatter(of source: String) -> MarkdownMetadata {
         var scalars: [String: String] = [:]
         var lists: [String: [String]] = [:]
         if let matter = FrontMatterProperties.read(source) {
@@ -34,13 +55,8 @@ public struct MarkdownMetadata: Sendable, Equatable {
             }
             return []
         }
-        let lines = RenderedText.lines(of: source)
-        let headings = lines.filter { $0.headingLevel > 0 }.map(\.text)
-        let firstH1 = lines.first { $0.headingLevel == 1 }?.text
-        let text = lines.map(\.text).joined(separator: "\n")
-        let title = scalars["title"].flatMap { $0.isEmpty ? nil : $0 } ?? firstH1
-        return MarkdownMetadata(title: title, headings: headings, keywords: list(["tags", "keywords"]),
+        return MarkdownMetadata(title: scalars["title"].flatMap { $0.isEmpty ? nil : $0 }, headings: [], keywords: list(["tags", "keywords"]),
                                 authors: list(["author", "authors"]), description: scalars["description"].flatMap { $0.isEmpty ? nil : $0 },
-                                text: text, words: WordCount.count(markdown: source).words)
+                                text: "", words: 0)
     }
 }

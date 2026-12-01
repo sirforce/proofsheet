@@ -351,6 +351,18 @@ final class FolderUITests: XCTestCase {
         XCTAssertEqual(app.windows.count, 2, "a window of its own")
     }
 
+    // MARK: Spotlight (spec §19.13)
+
+    /// Opening a folder makes its Markdown files searchable in Spotlight by title (Core Spotlight,
+    /// in a separate index for UI tests).
+    @MainActor
+    func testOpenedFolderIsSearchableInSpotlight() throws {
+        _ = launch("-ProofsheetOpenFolder")
+        XCTAssertTrue(waitForTitle(containing: "README"))
+        app.typeKey("f", modifierFlags: [.command, .shift]) // the testing hook lives in the Search pane
+        XCTAssertEqual(folderState("spotlight", { $0 == "1" }, timeout: 30), "1", "README's title \"Sample Project\" is found by a Spotlight query")
+    }
+
     // MARK: Back and forward (spec §20.5)
 
     @MainActor

@@ -1,4 +1,5 @@
 import AppKit
+import CoreSpotlight
 import MarkdownRenderKit
 import os
 
@@ -142,6 +143,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // MARK: First launch (spec §15)
+
+    /// A Spotlight result (spec §19.13): open the file in Proofsheet.
+    func application(_ application: NSApplication, continue userActivity: NSUserActivity,
+                     restorationHandler: @escaping ([any NSUserActivityRestoring]) -> Void) -> Bool {
+        guard userActivity.activityType == CSSearchableItemActionType,
+              let identifier = userActivity.userInfo?[CSSearchableItemActivityIdentifier] as? String else { return false }
+        SpotlightIndexer.shared.open(identifier: identifier)
+        return true
+    }
 
     private func showWelcomeIfNeeded() {
         let key = "didShowWelcome"

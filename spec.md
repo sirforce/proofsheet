@@ -918,10 +918,11 @@ macOS already indexes `.md` files as plain text. Proofsheet adds structured meta
 - **Text:** the rendered text without markup (`kMDItemTextContent`).
 - **Word count.**
 
-**How it is indexed**
-- A Spotlight import extension (`CSImportExtension`), a new extension target in the same app, sandboxed with the same rules as the Quick Look extensions.
-- **Spike first:** confirm on macOS 27 that a third-party importer for `net.daringfireball.markdown` runs alongside or in place of the system text importer, and that `mdimport -t -d1` shows the attributes. Record it in DECISIONS.md.
-- No network access, and no indexing outside what Spotlight hands the extension.
+**How it is indexed** (owner decision, Dec 1, 2026, after the spike in DECISIONS.md: macOS 27 doesn't call a third-party import extension for Markdown)
+- **From the app, with Core Spotlight:** Proofsheet adds the Markdown files of folders the user opens, and files opened on their own, to its searchable index. Results appear in Spotlight under Proofsheet and open in it.
+- Only new or changed files are indexed again (the folder index already has their text and headings); deleted files are removed.
+- **Settings ▸ General:** "Make opened folders searchable in Spotlight" (on by default) and "Remove from Spotlight", which deletes everything Proofsheet added.
+- No network access; nothing outside folders and files the user opened.
 
 **Performance:** ≤ 20 ms per typical README, with front matter and headings only (no rendering of Mermaid or math).
 

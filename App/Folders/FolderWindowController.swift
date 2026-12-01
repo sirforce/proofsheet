@@ -10,7 +10,7 @@ import os
 final class FolderWindowController: HostWindowController {
     private static let logger = MarkdownRenderKit.logger(category: "folders")
     /// Folder windows aren't owned by a document, so the class keeps them alive.
-    private static var openWindows: [FolderWindowController] = []
+    private(set) static var openWindows: [FolderWindowController] = []
 
     let rootURL: URL
     private let filesPane = FilesPaneController()
@@ -437,7 +437,9 @@ final class FolderWindowController: HostWindowController {
         let previous = indexTask
         indexTask = Task { @MainActor [weak self] in
             await previous?.value
-            await index.update(paths: paths)
+            let update = await index.update(paths: paths)
+            if let self { SpotlightIndexer.shared.folderChanged(root: rootURL, changed: update.changed, removed: update.removed) }
+            if AppDelegate.isUITesting, let self { observeSpotlightForTesting() }
             guard let self, searchPaneVisible, !searchPane.search.query.text.isEmpty else { return }
             runSearch(searchPane.search.request) // results follow changes on disk
         }
@@ -525,6 +527,25 @@ final class FolderWindowController: HostWindowController {
     }
 
     override var issuesTitle: String { rootURL.lastPathComponent }
+
+    // MARK: Spotlight (spec §19.13), UI testing
+
+    private var spotlightObservation: NSObjectProtocol?
+
+    /// Reports whether the folder's README is searchable by its title in Spotlight.
+    private func observeSpotlightForTesting() {
+        guard spotlightObservation == nil else { return }
+        spotlightObservation = NotificationCenter.default.addObserver(forName: SpotlightIndexer.didIndex, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(1))
+                    let found = await SpotlightIndexer.shared.countItems(titled: "Sample Project")
+                    self.searchPane.search.testingExtra = "spotlight=\(found)"
+                }
+            }
+        }
+    }
 
     // MARK: Open Quickly (spec §20.4)
 

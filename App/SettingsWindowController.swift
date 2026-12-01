@@ -134,6 +134,17 @@ struct GeneralSettingsView: View {
             Toggle("Show the Files sidebar in folder windows", isOn: $model.settings.showFilesSidebarForFolders)
             Toggle("Show ignored files in folders (.gitignore, hidden, dependencies)", isOn: $model.settings.showIgnoredFiles)
             Toggle("Reload automatically when the file changes", isOn: $model.settings.reloadAutomatically)
+            LabeledContent("Spotlight:") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Toggle("Make opened folders and files searchable in Spotlight", isOn: $model.settings.spotlightIndexing)
+                        .onChange(of: model.settings.spotlightIndexing) { _, on in if !on { SpotlightIndexer.shared.removeAll() } }
+                    Button("Remove from Spotlight") { SpotlightIndexer.shared.removeAll() }
+                        .help("Removes everything Proofsheet added to Spotlight. Files are still found by name.")
+                    Text("Titles, headings, tags and text of Markdown files you open; results open in Proofsheet.")
+                        .font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
 
             Divider()
 

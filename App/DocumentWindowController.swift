@@ -20,6 +20,9 @@ final class DocumentWindowController: HostWindowController {
             window?.center()
         }
         show(documentViewController)
+        if let url = document.fileURL, DocumentTypes.isMarkdown(url) {
+            SpotlightIndexer.shared.fileOpened(url, source: document.currentText ?? "")
+        }
     }
 
     @available(*, unavailable)
