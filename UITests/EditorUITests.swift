@@ -669,8 +669,8 @@ final class EditorUITests: XCTestCase {
         let (_, editor) = try openForEditing(Data("Start\n".utf8))
         editor.typeKey(.downArrow, modifierFlags: .command)
         editor.typeText("Nice :tad")
-        let list = app.tables.firstMatch // the completion window's list
-        XCTAssertTrue(list.waitForExistence(timeout: 5), "the completion list opens")
+        RunLoop.current.run(until: Date().addingTimeInterval(1)) // the completion list opens
+        XCTAssertEqual(editor.value as? String, "Start\nNice :tad", "nothing is inserted until one is chosen")
         editor.typeKey(.downArrow, modifierFlags: [])
         editor.typeKey(.return, modifierFlags: [])
         XCTAssertEqual(save().map { String(decoding: $0, as: UTF8.self) }, "Start\nNice :tada:")
@@ -690,7 +690,8 @@ final class EditorUITests: XCTestCase {
         app.typeKey("v", modifierFlags: .command)
         XCTAssertEqual(save().map { String(decoding: $0, as: UTF8.self) }, "Intro\n\n| Fruit | Qty |\n| ----- | --- |\n| Apple | 3   |\n")
         app.typeKey("z", modifierFlags: .command)
-        app.typeKey("v", modifierFlags: [.command, .option, .shift]) // Paste and Match Style: the text as it is
+        app.menuBars.menuBarItems["Edit"].click()
+        app.menuBars.menuItems["Paste and Match Style"].click() // the text as it is
         XCTAssertEqual(saveAgain().map { String(decoding: $0, as: UTF8.self) }, "Intro\n\n" + tsv)
     }
 

@@ -476,7 +476,7 @@ final class FolderWindowController: HostWindowController {
             if asEPUB {
                 let epub = try await FolderExport.exportEPUB(root: rootURL, documents: documents, metadata: ExportMetadata(title: name))
                 try epub.write(to: destination, options: .atomic)
-                if AppDelegate.isUITesting { searchPane.search.testingExtra = "folderExport=epub:\(documents.count)files" }
+                if AppDelegate.isUITesting { searchPane.search.testingExtras["folderExport"] = "folderExport=epub:\(documents.count)files" }
             } else {
                 let combined = FolderExport.combine(documents)
                 let (info, options) = PrintSettingsStore.settings(for: nil, base: .shared)
@@ -486,7 +486,7 @@ final class FolderWindowController: HostWindowController {
                 guard await job.prepare() else { NSSound.beep(); return }
                 let result = try await PDFExporter.export(job, to: destination, documentTitle: name, files: combined.files)
                 Self.logger.info("Exported folder PDF: \(result.pageCount, privacy: .public) pages, \(result.outlineEntries, privacy: .public) bookmarks")
-                if AppDelegate.isUITesting { searchPane.search.testingExtra = "folderExport=pdf:pages:\(result.pageCount),outline:\(result.outlineEntries)" }
+                if AppDelegate.isUITesting { searchPane.search.testingExtras["folderExport"] = "folderExport=pdf:pages:\(result.pageCount),outline:\(result.outlineEntries)" }
             }
         } catch {
             presentError(error)
@@ -654,7 +654,7 @@ final class FolderWindowController: HostWindowController {
         let preview = ReplacePreviewController(plan: plan, order: plan.keys.sorted(), title: String(localized: "Update Links"),
                                                confirm: String(localized: "Update Links"), cancel: String(localized: "Don't Update"))
         replacePreview = preview
-        if AppDelegate.isUITesting { searchPane.search.testingExtra = "linkUpdates=\(updates.count)" }
+        if AppDelegate.isUITesting { searchPane.search.testingExtras["linkUpdates"] = "linkUpdates=\(updates.count)" }
         preview.begin(for: window) { [weak self] chosen in
             self?.replacePreview = nil
             guard !chosen.isEmpty else { return }
@@ -870,7 +870,7 @@ final class FolderWindowController: HostWindowController {
                 Task { @MainActor in
                     try? await Task.sleep(for: .seconds(1))
                     let found = await SpotlightIndexer.shared.countItems(titled: "Sample Project")
-                    self.searchPane.search.testingExtra = "spotlight=\(found)"
+                    self.searchPane.search.testingExtras["spotlight"] = "spotlight=\(found)"
                 }
             }
         }
@@ -1034,7 +1034,7 @@ final class FolderWindowController: HostWindowController {
     /// UI testing: the bytes now on disk for files Replace in Folder touched.
     private func reportWrittenBytes(_ files: [(URL, Data)]) {
         guard AppDelegate.isUITesting else { return }
-        searchPane.search.testingExtra = files.map { "bytes:\($0.0.lastPathComponent)=\($0.1.base64EncodedString())" }.joined(separator: " ")
+        searchPane.search.testingExtras["bytes"] = files.map { "bytes:\($0.0.lastPathComponent)=\($0.1.base64EncodedString())" }.joined(separator: " ")
     }
 
     // MARK: Link Report for the whole folder (spec §19.2)

@@ -500,7 +500,9 @@ final class FolderSearchViewController: NSViewController, NSOutlineViewDataSourc
     // MARK: Testing hook
 
     private var lastLog: String?
-    var testingExtra: String = "" { didSet { updateTestingState() } }
+    /// UI testing: extra state by key (each writer owns its key, so one never hides another).
+    var testingExtras: [String: String] = [:] { didSet { updateTestingState() } }
+    private var testingExtra: String { testingExtras.sorted { $0.key < $1.key }.map(\.value).joined(separator: " ") }
     private lazy var testingState: NSView = {
         let view = NSView(frame: NSRect(x: 0, y: 0, width: 1, height: 1))
         view.setAccessibilityElement(true)

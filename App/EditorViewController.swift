@@ -264,7 +264,9 @@ final class EditorTextView: NSTextView, @MainActor NSAccessibilityCustomRotorIte
     /// Typing `](` opens the completion list; so does `:` and a second letter (emoji).
     override func didChangeText() {
         super.didChangeText()
-        if !isCompletingEmoji, let emoji = emojiContext, (emoji.partial as NSString).length == 2 {
+        // Each keystroke ends NSTextView's completion session; open it again with the longer
+        // shortcode (nothing is inserted until one is chosen).
+        if !isCompletingEmoji, emojiContext != nil {
             isCompletingEmoji = true
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
@@ -469,6 +471,9 @@ final class EditorTextView: NSTextView, @MainActor NSAccessibilityCustomRotorIte
             return isEditable
         case #selector(pasteAsTable(_:)):
             return isEditable && pasteboardTable != nil
+        case #selector(pasteAsPlainText(_:)):
+            // A plain-text view: AppKit would disable Paste and Match Style; here it pastes the text as is.
+            return isEditable && NSPasteboard.general.string(forType: .string) != nil
         case #selector(moveSectionUp(_:)), #selector(moveSectionDown(_:)):
             return isEditable && MarkdownSections.section(containing: selectedRange().location, in: string) != nil
         case #selector(insertTableRowAbove(_:)), #selector(insertTableRowBelow(_:)), #selector(insertTableColumnLeft(_:)),
