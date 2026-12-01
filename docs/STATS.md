@@ -6,12 +6,12 @@ Generated 2026-11-30 by `scripts/project-stats.py` (first-party code only; vendo
 
 | | |
 | --- | --- |
-| First-party code (non-blank lines, excl. docs/config) | **24,901** |
-| Swift | 22,930 lines in 125 files |
-| Automated test cases (unit + integration, executed) | **264** (167 test functions, 8 parameterized → 105 cases) |
-| UI tests (XCUITest, real app) | **71** |
+| First-party code (non-blank lines, excl. docs/config) | **27,058** |
+| Swift | 24,900 lines in 139 files |
+| Automated test cases (unit + integration, executed) | **280** (183 test functions, 8 parameterized → 105 cases) |
+| UI tests (XCUITest, real app) | **76** |
 | GitHub parity | **99.5%** of 737 documents · headings 96.7% |
-| Markdown fixtures | 760 (+ 1474 GitHub reference files, 437 markdownlint test documents) |
+| Markdown fixtures | 761 (+ 1474 GitHub reference files, 437 markdownlint test documents) |
 | Visual snapshot baselines | 64 (light + dark) |
 | XSS payloads neutralized | 32 + 4 security fixtures + whole-corpus check |
 | Mermaid diagram types verified | 22 |
@@ -24,29 +24,30 @@ Generated 2026-11-30 by `scripts/project-stats.py` (first-party code only; vendo
 | Languages recognized for highlighting | 1,358 names/aliases → 198 grammars |
 | Emoji shortcodes | 1,913 Unicode + 23 GitHub-only |
 | Third-party npm packages bundled (all license-tracked) | 132 |
-| Commits · phases · documented decisions | 57 · 10 (1–9, 9b) · 80 |
+| Commits · phases · documented decisions | 63 · 10 (1–9, 9b) · 85 |
 | App bundle · DMG | 33.9 MB · 13.8 MB |
 
 ## Lines of code
 
 | Area | Files | Non-blank lines | Total lines |
 | --- | ---: | ---: | ---: |
-| Viewer app (Swift) | 35 | 9,059 | 10,033 |
+| Viewer app (Swift) | 35 | 9,261 | 10,248 |
 | Quick Look extensions (Swift) | 2 | 324 | 352 |
-| RenderKit framework (Swift) | 46 | 8,155 | 8,935 |
-| Page runtime (JavaScript) | 1 | 750 | 808 |
+| RenderKit framework (Swift) | 55 | 9,449 | 10,322 |
+| Page runtime (JavaScript) | 1 | 920 | 984 |
 | Page styles (CSS) | 1 | 176 | 201 |
-| Unit & integration tests (Swift) | 34 | 3,306 | 3,604 |
-| UI tests (Swift) | 8 | 2,086 | 2,270 |
-| Build & tooling scripts | 14 | 1,045 | 1,121 |
+| Unit & integration tests (Swift) | 39 | 3,708 | 4,038 |
+| UI tests (Swift) | 8 | 2,158 | 2,347 |
+| Build & tooling scripts | 15 | 1,062 | 1,138 |
 | Project & config (yml, xcconfig, plist, entitlements) | 10 | 529 | 543 |
-| Documentation (Markdown) | 19 | 1,933 | 2,521 |
+| Documentation (Markdown) | 20 | 1,980 | 2,587 |
 
 ## Fixtures
 
 | Group | Files |
 | --- | ---: |
 | encoding | 5 |
+| export | 1 |
 | features | 26 |
 | folder | 8 |
 | marketing-folder | 8 |

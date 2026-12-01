@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — 1.3 (phase 10: content in and out)
+
+**Export and copy, with nothing lost on the way out.** File ▸ Export As now offers PDF, HTML, EPUB and Word.
+
+- **Export as HTML:** one static, self-contained file. Highlighted code, Mermaid diagrams and math are already drawn (inline SVG); GitHub's styles are inlined with light and dark appearance (or light only); images are embedded (or linked). No scripts at all, and a strict content security policy, so the file is safe wherever it's opened. Defaults in the new **Settings ▸ Export** tab.
+- **Copy as Rich Text (⌥⌘C):** from the preview or the editor selection. Paste into Mail, Pages, Notes or Slack with headings, tables, code fonts and quotes intact; diagrams and math arrive as sharp images with alt text; task boxes as ☐/☑. The pasteboard also carries plain text and the Markdown source.
+- **Export as EPUB:** an EPUB 3 book with chapters split at H1 (or H2), a table of contents, images, and title, author, language and date from front matter. Passes W3C EPUBCheck with no errors or warnings.
+- **Export as Word:** a real Word document, written by Proofsheet itself: Word heading styles (the navigation pane works), numbered and bulleted lists, native tables with header rows, embedded images, diagrams and math as images, code in a monospaced font, working links.
+- Every export is deterministic: exporting the same document twice gives identical bytes.
+
 ## 1.2.0 — 2026-11-30
 
 **Folders: open a whole docs folder or repository in one window.** File ▸ Open accepts folders (also Open Recent and the Dock icon).
