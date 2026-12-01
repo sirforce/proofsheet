@@ -67,11 +67,9 @@ class PaneViewController: NSViewController {
     }
 }
 
-/// The Files pane: the folder's files, or the Search pane while Find in Folder is open.
+/// The Files pane: the folder's files.
 final class FilesPaneController: PaneViewController {
     let files = FilesViewController()
-    let search = FolderSearchViewController()
-    private(set) var isSearching = false
 
     init() {
         super.init(title: String(localized: "Files"), identifier: "FilesPane")
@@ -107,20 +105,27 @@ final class FilesPaneController: PaneViewController {
         return menu
     }
 
-    func showSearch() {
-        loadViewIfNeeded()
-        isSearching = true
-        container.show(search)
-        setPaneTitle(String(localized: "Search"))
-        accessory?.isHidden = true
-        search.focus()
+}
+
+/// The Search pane (Find and Replace in Folder): its own pane between Files and Contents, so
+/// Files stays in view while searching (owner decision, Nov 30, 2026).
+final class SearchPaneController: PaneViewController {
+    let search = FolderSearchViewController()
+
+    init() {
+        super.init(title: String(localized: "Search"), identifier: "SearchPane")
     }
 
-    func hideSearch() {
-        isSearching = false
-        container.show(files)
-        setPaneTitle(String(localized: "Files"))
-        accessory?.isHidden = false
+    override func loadView() {
+        super.loadView()
+        container.show(search)
+    }
+
+    /// A collapsed pane takes its controls out of the window, so VoiceOver (and Tab) can't land
+    /// in them; the search keeps its state for when it opens again.
+    func setActive(_ active: Bool) {
+        loadViewIfNeeded()
+        container.show(active ? search : nil)
     }
 }
 

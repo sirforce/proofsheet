@@ -15,6 +15,8 @@ final class FolderWindowController: HostWindowController {
     let rootURL: URL
     private let filesPane = FilesPaneController()
     private let contentsPane = ContentsPaneController()
+    private let searchPane = SearchPaneController()
+    private var stackSearchItem: NSSplitViewItem?
     /// Stacked layout: Files above Contents in the sidebar, with a divider between them.
     private let stack = NSSplitViewController()
     private var stackFilesItem: NSSplitViewItem?
@@ -97,14 +99,14 @@ final class FolderWindowController: HostWindowController {
             let url = rootURL.appending(path: path).standardizedFileURL
             return viewers.contains { $0.markdownDocument?.fileURL?.standardizedFileURL == url && $0.markdownDocument?.isDocumentEdited == true }
         }
-        filesPane.search.onQueryChange = { [weak self] request in self?.runSearch(request) }
-        filesPane.search.onSelectMatch = { [weak self] path, match in self?.showMatch(path: path, match: match) }
-        filesPane.search.onOpenInNewWindow = { [weak self] path, match in self?.showMatchInNewWindow(path: path, match: match) }
-        filesPane.search.onReplace = { [weak self] query, template in self?.prepareReplace(query, template: template) }
-        filesPane.search.onReplaceOne = { [weak self] path, match, template in self?.replaceOne(path: path, match: match, template: template) }
-        filesPane.search.onRevert = { [weak self] id in self?.revertReplace(id) }
-        filesPane.search.onClose = { [weak self] in
-            self?.filesPane.hideSearch()
+        searchPane.search.onQueryChange = { [weak self] request in self?.runSearch(request) }
+        searchPane.search.onSelectMatch = { [weak self] path, match in self?.showMatch(path: path, match: match) }
+        searchPane.search.onOpenInNewWindow = { [weak self] path, match in self?.showMatchInNewWindow(path: path, match: match) }
+        searchPane.search.onReplace = { [weak self] query, template in self?.prepareReplace(query, template: template) }
+        searchPane.search.onReplaceOne = { [weak self] path, match, template in self?.replaceOne(path: path, match: match, template: template) }
+        searchPane.search.onRevert = { [weak self] id in self?.revertReplace(id) }
+        searchPane.search.onClose = { [weak self] in
+            self?.hideSearchPane()
             self?.searchCancel?.cancel()
         }
         placeholder.message = String(localized: "Select a Markdown file.")
@@ -277,35 +279,73 @@ final class FolderWindowController: HostWindowController {
 
     private var settingsLayout: String { ProofsheetSettings.load().folderPaneLayout }
 
+    /// The left column is a stack: Files, Search (when open), and Contents unless Contents has
+    /// its own column (side by side).
     private func applyPaneLayout() {
+        let searchWasOpen = searchPaneVisible
         if let contentsColumn { splitViewController.removeSplitViewItem(contentsColumn) }
         contentsColumn = nil
         for item in stack.splitViewItems { stack.removeSplitViewItem(item) }
         stackFilesItem = nil
         stackContentsItem = nil
+        stack.splitView.isVertical = false
+        let files = NSSplitViewItem(viewController: filesPane)
+        files.canCollapse = true
+        files.minimumThickness = 120
+        let search = NSSplitViewItem(viewController: searchPane)
+        search.canCollapse = true
+        search.minimumThickness = 220
+        search.isCollapsed = !searchWasOpen
+        searchPane.setActive(searchWasOpen)
+        stack.addSplitViewItem(files)
+        stack.addSplitViewItem(search)
+        stackFilesItem = files
+        stackSearchItem = search
         if settingsLayout == "columns" {
-            sidebarHost.show(filesPane)
             let item = NSSplitViewItem(contentListWithViewController: contentsPane)
             item.canCollapse = true
             item.minimumThickness = 160
             item.maximumThickness = 420
             splitViewController.insertSplitViewItem(item, at: 1)
             contentsColumn = item
+            stack.splitView.autosaveName = "ProofsheetFolderPanes.columns"
         } else {
-            stack.splitView.isVertical = false
-            let files = NSSplitViewItem(viewController: filesPane)
-            files.canCollapse = true
-            files.minimumThickness = 120
             let contents = NSSplitViewItem(viewController: contentsPane)
             contents.canCollapse = true
             contents.minimumThickness = 80
-            stack.addSplitViewItem(files)
             stack.addSplitViewItem(contents)
-            stack.splitView.autosaveName = "ProofsheetFolderPanes"
-            stackFilesItem = files
             stackContentsItem = contents
-            sidebarHost.show(stack)
+            stack.splitView.autosaveName = "ProofsheetFolderPanes.3"
         }
+        sidebarHost.show(stack)
+    }
+
+    private var searchPaneVisible: Bool { !sidebarItem.isCollapsed && stackSearchItem?.isCollapsed == false }
+
+    /// Panes in the left column that are showing.
+    private var visibleStackPanes: Int { stack.splitViewItems.filter { !$0.isCollapsed }.count }
+
+    /// Opening Search at a sliver isn't useful: if it opens under 300 pt, Files gets about a
+    /// third of the column, Search about half, Contents the rest (or Search the rest beside Files).
+    private func giveSearchRoom() {
+        let splitView = stack.splitView
+        splitView.layoutSubtreeIfNeeded()
+        guard searchPane.view.frame.height < 300 else { return }
+        let height = splitView.bounds.height
+        if stackContentsItem != nil {
+            splitView.setPosition(height * 0.32, ofDividerAt: 0)
+            splitView.setPosition(height * 0.82, ofDividerAt: 1)
+        } else {
+            splitView.setPosition(height * 0.38, ofDividerAt: 0)
+        }
+    }
+
+    private func hideSearchPane() {
+        guard let stackSearchItem, !stackSearchItem.isCollapsed else { return }
+        stackSearchItem.animator().isCollapsed = true
+        searchPane.setActive(false)
+        searchCancel?.cancel()
+        if let viewer = activeDocument { window?.makeFirstResponder(viewer.isEditing ? viewer.editor.textView : viewer.content.renderer?.webView) }
     }
 
     @objc func toggleSideBySide(_ sender: Any?) {
@@ -317,20 +357,17 @@ final class FolderWindowController: HostWindowController {
     }
 
     @objc func toggleFilesPane(_ sender: Any?) {
-        if let stackFilesItem, let stackContentsItem {
-            if sidebarItem.isCollapsed { sidebarItem.animator().isCollapsed = false; stackFilesItem.isCollapsed = false; return }
-            // Hiding the last visible pane hides the sidebar instead.
-            if !stackFilesItem.isCollapsed, stackContentsItem.isCollapsed { sidebarItem.animator().isCollapsed = true; return }
-            stackFilesItem.animator().isCollapsed.toggle()
-        } else {
-            sidebarItem.animator().isCollapsed.toggle()
-        }
+        guard let stackFilesItem else { return }
+        if sidebarItem.isCollapsed { sidebarItem.animator().isCollapsed = false; stackFilesItem.isCollapsed = false; return }
+        // Hiding the last visible pane hides the sidebar instead.
+        if !stackFilesItem.isCollapsed, visibleStackPanes == 1 { sidebarItem.animator().isCollapsed = true; return }
+        stackFilesItem.animator().isCollapsed.toggle()
     }
 
     @objc func toggleContentsPane(_ sender: Any?) {
-        if let stackFilesItem, let stackContentsItem {
+        if let stackContentsItem {
             if sidebarItem.isCollapsed { sidebarItem.animator().isCollapsed = false; stackContentsItem.isCollapsed = false; return }
-            if !stackContentsItem.isCollapsed, stackFilesItem.isCollapsed { sidebarItem.animator().isCollapsed = true; return }
+            if !stackContentsItem.isCollapsed, visibleStackPanes == 1 { sidebarItem.animator().isCollapsed = true; return }
             stackContentsItem.animator().isCollapsed.toggle()
         } else {
             contentsColumn?.animator().isCollapsed.toggle()
@@ -388,7 +425,11 @@ final class FolderWindowController: HostWindowController {
 
     @objc func showFindInFolder(_ sender: Any?) {
         if sidebarItem.isCollapsed { sidebarItem.animator().isCollapsed = false }
-        filesPane.showSearch()
+        let wasCollapsed = stackSearchItem?.isCollapsed ?? false
+        stackSearchItem?.isCollapsed = false
+        searchPane.setActive(true)
+        if wasCollapsed { giveSearchRoom() }
+        searchPane.search.focus()
     }
 
     private func updateIndex(paths: [String]) {
@@ -397,8 +438,8 @@ final class FolderWindowController: HostWindowController {
         indexTask = Task { @MainActor [weak self] in
             await previous?.value
             await index.update(paths: paths)
-            guard let self, filesPane.isSearching, !filesPane.search.query.text.isEmpty else { return }
-            runSearch(filesPane.search.request) // results follow changes on disk
+            guard let self, searchPaneVisible, !searchPane.search.query.text.isEmpty else { return }
+            runSearch(searchPane.search.request) // results follow changes on disk
         }
     }
 
@@ -429,10 +470,10 @@ final class FolderWindowController: HostWindowController {
         searchCancel?.cancel()
         searchTask?.cancel()
         let query = request.query
-        guard !query.text.isEmpty else { filesPane.search.show([]); return }
+        guard !query.text.isEmpty else { searchPane.search.show([]); return }
         let cancel = CancelFlag()
         searchCancel = cancel
-        filesPane.search.showSearching()
+        searchPane.search.showSearching()
         searchTask = Task { @MainActor [weak self] in
             guard let self else { return }
             let documents = await searchedDocuments(request.filter)
@@ -449,8 +490,8 @@ final class FolderWindowController: HostWindowController {
             }.value
             guard !cancel.isCancelled else { return }
             switch outcome {
-            case .success(let (results, previews)): filesPane.search.show(results, previews: previews)
-            case .failure(let error): filesPane.search.show([], error: (error as? FolderQuery.InvalidPattern)?.message ?? error.localizedDescription)
+            case .success(let (results, previews)): searchPane.search.show(results, previews: previews)
+            case .failure(let error): searchPane.search.show([], error: (error as? FolderQuery.InvalidPattern)?.message ?? error.localizedDescription)
             }
         }
     }
@@ -515,7 +556,7 @@ final class FolderWindowController: HostWindowController {
             openInNewWindow(path: item.path) { viewer in viewer.go(to: item) }
         case .reveal:
             if sidebarItem.isCollapsed { sidebarItem.animator().isCollapsed = false }
-            if filesPane.isSearching { filesPane.hideSearch() }
+            stackFilesItem?.isCollapsed = false
             filesPane.files.select(item.path)
             filesPane.files.focus()
         }
@@ -528,7 +569,7 @@ final class FolderWindowController: HostWindowController {
 
     override func showAllInSearch(_ text: String) {
         showFindInFolder(nil)
-        filesPane.search.search(for: text)
+        searchPane.search.search(for: text)
     }
 
     private func showMatch(path: String, match: FolderMatch) {
@@ -543,7 +584,7 @@ final class FolderWindowController: HostWindowController {
         guard query.scope == .source, let window else { return }
         Task { @MainActor [weak self] in
             guard let self else { return }
-            let documents = await searchedDocuments(filesPane.search.request.filter)
+            let documents = await searchedDocuments(searchPane.search.request.filter)
             let plan: [String: [FolderReplacement]]
             do { plan = try FolderReplace.plan(documents, query: query, template: template) } catch { NSSound.beep(); return }
             guard !plan.isEmpty else { NSSound.beep(); return }
@@ -561,7 +602,7 @@ final class FolderWindowController: HostWindowController {
     /// Replace This Match: one change, written like Replace All (and in the log).
     private func replaceOne(path: String, match: FolderMatch, template: String) {
         guard let location = match.sourceRange?.location else { NSSound.beep(); return }
-        let query = filesPane.search.query
+        let query = searchPane.search.query
         Task { @MainActor [weak self] in
             guard let self else { return }
             let documents = await currentDocuments().filter { $0.path == path }
@@ -611,7 +652,7 @@ final class FolderWindowController: HostWindowController {
         var text = String(AttributedString(localized: "Replaced \(count) in ^[\(written.count + inEditors) file](inflect: true).").characters)
         if inEditors > 0 { text += " " + String(localized: "Open files: use Undo.") }
         if !skipped.isEmpty { text += " " + String(localized: "Skipped (changed or not editable): \(skipped.joined(separator: ", ")).") }
-        filesPane.search.addLogEntry(id: id, text: text, canRevert: !written.isEmpty)
+        searchPane.search.addLogEntry(id: id, text: text, canRevert: !written.isEmpty)
         reportWrittenBytes(written.map { ($0.url, $0.written) })
         rescan()
     }
@@ -635,7 +676,7 @@ final class FolderWindowController: HostWindowController {
         }
         var text = String(AttributedString(localized: "Reverted ^[\(reverted) file](inflect: true).").characters)
         if !changed.isEmpty { text += " " + String(localized: "Not reverted (changed since): \(changed.joined(separator: ", ")).") }
-        filesPane.search.markReverted(id: id, text: text)
+        searchPane.search.markReverted(id: id, text: text)
         reportWrittenBytes(entries.map { ($0.url, (try? Data(contentsOf: $0.url)) ?? Data()) })
         rescan()
     }
@@ -643,7 +684,7 @@ final class FolderWindowController: HostWindowController {
     /// UI testing: the bytes now on disk for files Replace in Folder touched.
     private func reportWrittenBytes(_ files: [(URL, Data)]) {
         guard AppDelegate.isUITesting else { return }
-        filesPane.search.testingExtra = files.map { "bytes:\($0.0.lastPathComponent)=\($0.1.base64EncodedString())" }.joined(separator: " ")
+        searchPane.search.testingExtra = files.map { "bytes:\($0.0.lastPathComponent)=\($0.1.base64EncodedString())" }.joined(separator: " ")
     }
 
     // MARK: Link Report for the whole folder (spec §19.2)
@@ -904,6 +945,13 @@ final class ProofsheetDocumentController: NSDocumentController {
 
     override func openDocument(withContentsOf url: URL, display displayDocument: Bool,
                                completionHandler: @escaping (NSDocument?, Bool, (any Error)?) -> Void) {
+        // UI tests that work on a copy pass the original path too; AppKit would open it as a
+        // document (it reads "-Key value" pairs as settings and opens the leftover path), giving a
+        // second window on the repository's own fixtures. Only the copy is opened.
+        if AppDelegate.isUITesting, Self.isCopiedLaunchArgument(url) {
+            completionHandler(nil, false, nil)
+            return
+        }
         let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])).map { $0.isDirectory == true && $0.isPackage != true } ?? false
         guard isDirectory else {
             super.openDocument(withContentsOf: url, display: displayDocument, completionHandler: completionHandler)
@@ -912,5 +960,12 @@ final class ProofsheetDocumentController: NSDocumentController {
         FolderWindowController.open(url)
         noteNewRecentDocumentURL(url)
         completionHandler(nil, false, nil)
+    }
+
+    private static func isCopiedLaunchArgument(_ url: URL) -> Bool {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard arguments.contains("-ProofsheetEditFolderCopy") || arguments.contains("-ProofsheetEditCopy") else { return false }
+        let path = url.standardizedFileURL.path(percentEncoded: false)
+        return arguments.contains { URL(fileURLWithPath: $0).standardizedFileURL.path(percentEncoded: false) == path }
     }
 }

@@ -164,6 +164,7 @@ final class FolderUITests: XCTestCase {
         app.typeKey("f", modifierFlags: [.command, .shift])
         let field = app.searchFields["FolderSearchField"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(files.exists, "Search is its own pane: Files stays in view")
         field.typeText("endpoints")
         // Rendered text: the heading counts; the README's link URL (#endpoints) doesn't.
         XCTAssertEqual(folderState("files", { $0 != "-" }), "docs/api/index.md")
@@ -178,6 +179,17 @@ final class FolderUITests: XCTestCase {
         XCTAssertTrue(match.waitForExistence(timeout: 5))
         match.click()
         XCTAssertTrue(waitForTitle(containing: "index"), "clicking a match opens its file")
+        XCTAssertTrue(files.exists)
+
+        // Clearing the field and pressing Esc closes the Search pane; Files remains.
+        field.click()
+        field.typeKey("a", modifierFlags: .command)
+        field.typeKey(.delete, modifierFlags: [])
+        field.typeKey(.escape, modifierFlags: []) // empty field: Esc closes the pane
+        let gone = NSPredicate(format: "exists == false") // a closed pane takes its controls out of the window
+        expectation(for: gone, evaluatedWith: field)
+        waitForExpectations(timeout: 5)
+        XCTAssertTrue(files.exists)
     }
 
     /// Replace in Folder previews every change, writes exactly them, and can be reverted.

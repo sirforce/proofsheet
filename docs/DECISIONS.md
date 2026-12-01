@@ -2,6 +2,14 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-30 · Owner decision: Search gets its own pane
+
+Testing preview 8, the owner asked why Search hid Files. It was a design choice (spec 20.3 followed VS Code, where Search replaces the sidebar), not a technical limit. Of three options (its own pane in the left column, a right-side pane, sidebar tabs) the owner chose **its own pane**: Files, Search and Contents stack in the left column (Contents keeps its own column side by side). ⇧⌘F shows it and focuses the field; Esc in an empty field or ✕ hides it. Clicking a result keeps the file's row visible in Files. Pane sizes are remembered per layout (new autosave names, so older two-pane layouts reset once).
+
+- **It opens with room:** if Search would open under 300 pt, Files gets about a third of the column and Search about half; after that, the user's sizes are remembered.
+- **A collapsed Search pane takes its controls out of the window**, so VoiceOver and Tab can't land in a hidden pane; the search keeps its state.
+- **Test-harness bug found on the way (since phase 8):** folder tests launch with `-ProofsheetUITesting -ProofsheetEditFolderCopy <path>`. AppKit reads `-Key value` pairs as settings, pairs the two flags with each other, and opens the leftover path as a document, so a second window showed the repository's original fixture folder beside the copy. It went unnoticed until every folder window had a search field. In UI-testing copy mode the document controller now ignores that path.
+
 ## 2026-11-30 · Phase 9b release gate
 
 - **Keystroke latency failed the gate (p95 24.6 ms, budget 16).** An A/B against the commit before groups 2–5, under the same machine load, measured 11.6–14.6 ms, so this was a regression, not load. Cause: the UI-testing hook for back/forward (`cursor=`) counted lines across the whole 1 MB text on every selection change. It ran only in UI-testing mode, which is exactly what the gate measures; shipping builds never had it. The hook now updates in the 80 ms outline follow using the editor's cached line starts, and the history uses the same. After the fix: 12.4–13.4 ms. The comparison also shows the cursor marker adds no measurable latency (spec §20.6).

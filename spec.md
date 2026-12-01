@@ -1091,7 +1091,7 @@ This replaces the find bar of 18.4 and the separate regular-expression panel.
 - The toolbar search field leaves the default toolbar but stays available in Customize Toolbar.
 - Edit ▸ Find ▸ Find and Replace with Regular Expressions opens the bar with Replace and .* on.
 
-**Search pane (folder windows).** Find in Folder (⇧⌘F) becomes a full-height **Search** pane in place of Files while it's open, like VS Code's.
+**Search pane (folder windows).** Find in Folder (⇧⌘F) opens a **Search** pane of its own between Files and Contents (in the left column when they're side by side), so Files stays in view; Esc in an empty field or its ✕ hides it. (Owner decision, Nov 30, 2026: originally it replaced Files, like VS Code's.)
 
 - **Query:** a field with the same toggles, plus a **Rendered / Source** switch (19.1.2).
 - **Narrowing:** "Files to include" and "Files to exclude" fields take folder paths and globs (`docs/**`, `*.draft.md`).
