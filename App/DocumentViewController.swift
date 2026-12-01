@@ -76,9 +76,6 @@ final class DocumentViewController: NSSplitViewController {
         editor.onSelectionChange = { [weak self] in
             self?.scheduleOutlineFollow()
             self?.scheduleWordCount()
-            if AppDelegate.isUITesting, let self {
-                content.lastCursorLine = Self.line(ofOffset: editor.textView.selectedRange().location, in: editor.text)
-            }
         }
         editor.properties.onSetScalar = { [weak self] property, value in
             self?.editFrontMatter { matter in
@@ -423,6 +420,7 @@ final class DocumentViewController: NSSplitViewController {
             let heading = content.headings.last { ($0.sourceLine ?? .max) <= line && $0.level <= 4 }
             tableOfContents.highlight(heading?.anchor)
             markCursorInPreview()
+            if AppDelegate.isUITesting { content.lastCursorLine = line }
         }
     }
 
@@ -616,7 +614,7 @@ final class DocumentViewController: NSSplitViewController {
         if editing {
             let cursor = editor.textView.selectedRange().location
             place.cursor = cursor
-            place.cursorLine = Self.line(ofOffset: cursor, in: editor.text)
+            place.cursorLine = editor.line(at: cursor)
             place.topLine = editor.topVisibleLine() ?? Double(place.cursorLine ?? 1)
         } else {
             place.topLine = content.topSourceLine ?? 1
@@ -641,18 +639,6 @@ final class DocumentViewController: NSSplitViewController {
         } else {
             pendingTopLine = place.topLine
         }
-    }
-
-    static func line(ofOffset offset: Int, in text: String) -> Int {
-        let units = text.utf16
-        var line = 1
-        var index = 0
-        for unit in units {
-            if index >= offset { break }
-            if unit == 0x0A { line += 1 }
-            index += 1
-        }
-        return line
     }
 
     /// Go ▸ Go to Line… (⌘L).

@@ -30,14 +30,14 @@ Phase 9b (spec §20) checked against the spec. ✅ = verified (automated where a
 | View ▸ Edit / Close Editor | ⇧⌘E |
 | View ▸ Show Cursor in Preview | — |
 
-No shortcut assigned twice: ⏳ `ReleaseGateUITests.testNoShortcutClashesAndKeyControlsAreLabeled`.
+No shortcut assigned twice: ✅ `ReleaseGateUITests.testNoShortcutClashesAndKeyControlsAreLabeled` (now also checks the find bar's labeled Regex toggle).
 
 ## Performance (Apple M2 Max)
 
 | Metric | Budget | Measured |
 | --- | --- | --- |
 | Open Quickly, worst keystroke, 2,000 files / 6,000 headings | 50 ms | ~3 ms optimized; 90–140 ms in the unoptimized Debug build (search runs off the main thread) |
-| Keystroke to screen with the cursor marker on, 1 MB file | 16 ms | ⏳ full UI run |
+| Keystroke to screen with the cursor marker on, 1 MB file | 16 ms | p95 12.4–13.4 ms; the build before the marker measured 11.6–14.6 ms under the same load, so the marker adds no measurable latency |
 
 ## Accessibility
 
@@ -60,5 +60,5 @@ No shortcut assigned twice: ⏳ `ReleaseGateUITests.testNoShortcutClashesAndKeyC
 | Check | Status |
 | --- | --- |
 | Unit and integration tests | ✅ 170 passed |
-| UI tests, full suite | ⏳ |
+| UI tests, full suite | 69 of 71 passed on the full run. Two failed and were fixed: keystroke latency (a UI-testing hook counted lines across the whole file on every keystroke; never in shipping builds) and the shortcut/label check (still expected the old find panel). Both pass on rerun, with the whole release-gate suite; no crashes; print queue empty |
 | Byte fidelity: Close Editor (Don't Save writes nothing), recovery (never writes the file), Replace This Match (one change, safe save, Revert) | ✅ checked byte for byte in the tests above |

@@ -137,10 +137,13 @@ final class ReleaseGateUITests: XCTestCase {
         XCTAssertEqual(editor.label, "Markdown source")
         app.typeKey("i", modifierFlags: [.command, .shift])
         XCTAssertTrue(app.windows.matching(NSPredicate(format: "title BEGINSWITH 'Info'")).firstMatch.waitForExistence(timeout: 5))
+        // Find and Replace with Regular Expressions: the find bar with Replace and .* on (spec §20.3).
         app.typeKey("f", modifierFlags: [.command, .option, .shift])
-        let find = app.windows["Find and Replace"]
-        XCTAssertTrue(find.waitForExistence(timeout: 5))
-        XCTAssertTrue(find.textFields["RegexFindField"].exists)
-        XCTAssertTrue(find.checkBoxes["Regular Expression"].exists)
+        XCTAssertTrue(app.searchFields["FindBarField"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["FindBarReplaceField"].firstMatch.exists)
+        let regex = app.descendants(matching: .any)["FindBarRegex"].firstMatch
+        XCTAssertTrue(regex.exists)
+        XCTAssertEqual(regex.label, "Regular Expression", "toggles are labeled for VoiceOver")
+        XCTAssertEqual(regex.value as? Int, 1, "the regex toggle is on")
     }
 }

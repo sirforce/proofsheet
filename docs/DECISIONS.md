@@ -2,6 +2,12 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-30 · Phase 9b release gate
+
+- **Keystroke latency failed the gate (p95 24.6 ms, budget 16).** An A/B against the commit before groups 2–5, under the same machine load, measured 11.6–14.6 ms, so this was a regression, not load. Cause: the UI-testing hook for back/forward (`cursor=`) counted lines across the whole 1 MB text on every selection change. It ran only in UI-testing mode, which is exactly what the gate measures; shipping builds never had it. The hook now updates in the 80 ms outline follow using the editor's cached line starts, and the history uses the same. After the fix: 12.4–13.4 ms. The comparison also shows the cursor marker adds no measurable latency (spec §20.6).
+- **The shortcut and label check still expected the old find panel**; it now checks the find bar (Replace shown, Regex on and labeled).
+- **Counting failures:** searching the log for `error:` also matched system log noise and hid the second failure at first. The gate now counts `Test Case … failed` lines.
+
 ## 2026-11-30 · Phase 9b: back and forward
 
 - **The model stores only where you left**, not where you are: each jump puts the current place (file, top source line, and in Edit mode the cursor) on the Back list, and Back/Forward capture the current place as they go. Positions are always current without tracking every scroll. Consecutive places on the same line (or the same cursor line while editing) merge. 100 places per list. Places in deleted files are skipped with a beep and dropped.
