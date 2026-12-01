@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — 1.3 (phases 10 and 11: content in and out, Mac integration)
+## Unreleased — 1.3 (phases 10–12: content in and out, Mac integration, workspace)
 
 **Export and copy, with nothing lost on the way out.** File ▸ Export As now offers PDF, HTML, EPUB and Word.
 
@@ -16,6 +16,18 @@
 - **Shortcuts:** Convert Markdown to PDF, HTML, Word or EPUB; Get Markdown Headings; Get Front Matter; Check Markdown Links; Count Markdown Words. They run without opening a window and return files.
 - **Finder:** right-click Markdown files ▸ Quick Actions (or Services) ▸ **Convert to PDF / HTML with Proofsheet**.
 - **Compare With… (File menu):** compare the current text with the **last git commit**, a saved **Version**, or any other file, line by line or **rendered side by side** with changed blocks tinted and linked scrolling. Proofsheet reads the repository itself (it never runs git or changes anything in it).
+
+**Workspace and polish (phase 12):**
+
+- **Manage files in the folder window:** New File (⌘N) and New Folder, named in place; Rename from the context menu or a second click; Move to Trash (⌘⌫); drag a file or folder onto another folder. Each is one Undo, and open documents follow their files.
+- **Links follow renames and moves:** after a rename or move, Proofsheet lists every link that needs to change (links to the files and relative links inside them) and updates them when you confirm.
+- **Linked From:** the end of the Contents pane lists the files that link to the current one, with the line; click to go there.
+- **Git status in Files:** modified (M), added or untracked (U) and deleted files, with a dot on folders that hold changes. Read directly from the repository; Proofsheet never runs git.
+- **Copy buttons** on code blocks, and **Copy Link to Heading** (`#anchor`, or `path/file.md#anchor` for other files) from a heading's link icon, its context menu or the Contents pane.
+- **Tick task boxes** in the preview while editing: one character changes in the source.
+- **Emoji autocomplete:** type `:` and two letters for a list of shortcodes with their emoji.
+- **Paste as Table:** cells copied from Numbers, Excel or Google Sheets paste as an aligned Markdown table; Edit ▸ Paste as Table converts tab-separated or CSV text. Paste and Match Style keeps the text as is.
+- **Export Folder As PDF or EPUB:** the whole folder as one document, a page or chapter per file, links between files working inside it, with bookmarks per file and heading.
 
 ## 1.2.0 — 2026-11-30
 

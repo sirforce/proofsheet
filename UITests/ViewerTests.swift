@@ -458,7 +458,7 @@ final class PrintUITests: XCTestCase {
         let (window, _) = try open("long.md")
         app.menuBars.menuBarItems["File"].click()
         app.menuBars.menuItems["Export As"].click()
-        app.menuBars.menuItems["EPUB…"].click()
+        app.menuBars.menuItems["Export As"].menuItems["EPUB…"].click() // Export Folder As has one too
         let state = window.descendants(matching: .any)["ViewerState"]
         let deadline = Date().addingTimeInterval(20)
         while !((state.value as? String)?.contains("export=epub:") ?? false) && Date() < deadline {
@@ -491,7 +491,7 @@ final class PrintUITests: XCTestCase {
         let (window, _) = try open("long.md")
         app.menuBars.menuBarItems["File"].click()
         app.menuBars.menuItems["Export As"].click()
-        app.menuBars.menuItems["PDF…"].click()
+        app.menuBars.menuItems["Export As"].menuItems["PDF…"].click() // Export Folder As has one too
         // UI-testing mode exports without the (system-hosted) save panel and reports the result.
         let state = window.descendants(matching: .any)["ViewerState"]
         let deadline = Date().addingTimeInterval(20)

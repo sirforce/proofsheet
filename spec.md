@@ -660,7 +660,7 @@ All macOS automatic text substitutions are off in the editor and cannot be enabl
 
 ## 19. Version 1.2 and later: folders, writing help, content in and out, Mac integration
 
-Status: **phases 8, 9 and 9b built and released as 1.2.0; phase 10 built** (Nov 30, 2026; reviews in docs/FOLDERS-REVIEW.md, docs/WRITING-REVIEW.md, docs/NAVIGATION-REVIEW.md and docs/EXPORT-REVIEW.md); phase 9b in section 20; phases 10 and 11 built for 1.3 (owner decision, Dec 1, 2026: 1.3.0 ships when both are built; reviews in docs/EXPORT-REVIEW.md and docs/MAC-INTEGRATION-REVIEW.md). Decided by the owner on Nov 30, 2026. Built as phases 8–11 (section 16), one release each or combined as the owner chooses.
+Status: **phases 8, 9 and 9b built and released as 1.2.0; phase 10 built** (Nov 30, 2026; reviews in docs/FOLDERS-REVIEW.md, docs/WRITING-REVIEW.md, docs/NAVIGATION-REVIEW.md and docs/EXPORT-REVIEW.md); phase 9b in section 20; phases 10, 11 and 12 built for 1.3 (owner decision, Dec 1, 2026: 1.3.0 ships when all three are built; reviews in docs/EXPORT-REVIEW.md, docs/MAC-INTEGRATION-REVIEW.md and docs/WORKSPACE-REVIEW.md). Decided by the owner on Nov 30, 2026. Built as phases 8–11 (section 16), one release each or combined as the owner chooses.
 
 Everything in section 18 still holds. In particular:
 
@@ -1174,7 +1174,7 @@ Each window keeps a history of places, like a browser.
 
 ## 21. Phase 12: workspace and polish (1.3)
 
-Status: **specified Dec 1, 2026** (owner's choices from a review of obvious additions within the current scope). Released with phases 10 and 11 as 1.3.
+Status: **built Dec 1, 2026** (owner's choices from a review of obvious additions within the current scope; review in docs/WORKSPACE-REVIEW.md). Released with phases 10 and 11 as 1.3.
 
 Everything in sections 18 and 19 still holds: byte fidelity (only the text a command names changes, one Undo each), offline, no new entitlements, no new dependencies.
 

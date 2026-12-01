@@ -132,7 +132,7 @@ stats = {
     "vendored": {"components": vendor, "npm_packages_in_bundles": npm_packages, "grammar_license_notices": grammar_notices,
                  "linguist_language_names": len(linguist["lookup"]), "shiki_grammars": len(linguist["shiki"]),
                  "shiki_chunks": shiki_chunks, "emoji_shortcodes": len(emoji), "github_custom_emoji": len(custom_emoji)},
-    "history": {"commits": int(commits), "first_commit": first, "last_commit": last, "phases": 9,
+    "history": {"commits": int(commits), "first_commit": first, "last_commit": last, "phases": 13,
                 "documented_decisions": decisions},
     "release": {"app_bundle_bytes": app_bytes, "dmg_bytes": dmg_bytes, "architecture": "arm64",
                 "deployment_target": "macOS 26", "primary_os": "macOS 27"},
@@ -177,7 +177,7 @@ Generated {stats['generated']} by `scripts/project-stats.py` (first-party code o
 | Languages recognized for highlighting | {len(linguist['lookup']):,} names/aliases → {len(linguist['shiki'])} grammars |
 | Emoji shortcodes | {len(emoji):,} Unicode + {len(custom_emoji)} GitHub-only |
 | Third-party npm packages bundled (all license-tracked) | {npm_packages} |
-| Commits · phases · documented decisions | {commits} · 10 (1–9, 9b) · {decisions} |
+| Commits · phases · documented decisions | {commits} · 13 (1–12, 9b) · {decisions} |
 | App bundle · DMG | {mb(app_bytes)} · {mb(dmg_bytes)} |
 
 ## Lines of code
