@@ -39,6 +39,8 @@ targets:
         codeSign: true
       - target: MarkdownThumbnail
         embed: true
+      - target: MarkdownSpotlight
+        embed: true
         codeSign: true
 
   MarkdownPreview:
@@ -76,6 +78,24 @@ targets:
       - target: MarkdownRenderKit
         embed: false
       - sdk: QuickLookThumbnailing.framework
+
+  MarkdownSpotlight:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: SpotlightExtension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).SpotlightExtension
+        PRODUCT_NAME: MarkdownSpotlight
+        INFOPLIST_FILE: SpotlightExtension/Info.plist
+        CODE_SIGN_ENTITLEMENTS: SpotlightExtension/MarkdownSpotlight.entitlements
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks @executable_path/../../../../Frameworks"
+        SKIP_INSTALL: YES
+    dependencies:
+      - target: MarkdownRenderKit
+        embed: false
+      - sdk: CoreSpotlight.framework
 
   MarkdownRenderKit:
     type: framework

@@ -2,6 +2,14 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-12-01 · Phase 11 spike: Spotlight importer (spec §19.13)
+
+Built a `CSImportExtension` (`MarkdownSpotlight.appex`, sandboxed, no network) declaring `CSSupportedContentTypes` = `net.daringfireball.markdown` and Proofsheet's own `markdown-variant`, filling title, headline (headings), keywords, authors, description, text content and a custom word-count attribute from front matter and one cmark parse. Dev-signed build in `~/Applications`, macOS 27.2.
+
+- **Registered and discovered:** `pluginkit` lists it (enabled with `pluginkit -e use`); `mdimport -e` lists it as a modern importer for both types; `mdbulkimport` logs it among discovered extensions.
+- **Never used for indexing:** `mdimport -t -d2` imports `.md` and even `.mdown` (our own exported type) with the system's legacy importer (`RichText.mdimporter`). `mdimport -m -y … -u …` launches the extension process but reports "Couldn't find an indexing extension for bundleID:CoreSpotlightApp" and disconnects within 3 ms; the import method's log line never appears. Ordinary indexing of new and changed `.md` and `.mdown` files in `~/Documents` (waited about a minute each, also after launching the app) leaves `kMDItemTitle`, `kMDItemKeywords`, `kMDItemHeadline`, `kMDItemAuthors` and the custom attribute empty, and the extension never runs.
+- **Conclusion:** on macOS 27.2 a third-party import extension does not run for Markdown files alongside or in place of the system importer, as far as this build can show. Not yet tried: a Developer ID (notarized) build in `/Applications`. Decision to the owner.
+
 ## 2026-11-30 · Phase 10: Export as Word, written in-house
 
 - **The pipeline:** render offscreen (as for HTML), embed local images, lay the page out once more in a light offscreen view, snapshot diagrams and math at 2× (as for Copy as Rich Text), then walk the laid-out page into blocks and runs (headings, paragraphs with bold/italic/strikethrough/code/links/super- and subscript, lists, tables with header rows and alignment, code, quotes, alerts, images, rules) and write WordprocessingML.
