@@ -64,6 +64,7 @@ enum MainMenu {
         edit.addItem(.separator())
         edit.addItem(withTitle: String(localized: "Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         edit.addItem(withTitle: String(localized: "Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(item(String(localized: "Copy as Rich Text"), #selector(DocumentViewController.copyAsRichText(_:)), "c", [.command, .option]))
         edit.addItem(withTitle: String(localized: "Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(item(String(localized: "Paste and Match Style"), #selector(NSTextView.pasteAsPlainText(_:)), "v", [.command, .option, .shift]))
         edit.addItem(item(String(localized: "Paste as Markdown"), #selector(EditorTextView.pasteAsMarkdown(_:)), "v", [.command, .control]))

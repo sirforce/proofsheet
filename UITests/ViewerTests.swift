@@ -406,6 +406,23 @@ final class PrintUITests: XCTestCase {
         sheet.buttons["Cancel"].click()
     }
 
+    /// Copy as Rich Text from the preview (spec §19.11).
+    @MainActor
+    func testCopyAsRichTextFromThePreview() throws {
+        let (window, _) = try open("long.md")
+        let page = window.webViews.firstMatch
+        page.click()
+        page.typeKey("a", modifierFlags: .command)
+        app.typeKey("c", modifierFlags: [.command, .option])
+        let state = window.descendants(matching: .any)["ViewerState"]
+        let deadline = Date().addingTimeInterval(15)
+        while !((state.value as? String)?.contains("export=copy:") ?? false) && Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        let value = state.value as? String ?? ""
+        XCTAssertTrue(value.contains("export=copy:html+rtf+utf8-plain-text+markdown:"), value)
+    }
+
     /// Export as HTML (spec §19.10): one static file, no script.
     @MainActor
     func testExportAsHTML() throws {

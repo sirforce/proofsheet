@@ -1107,6 +1107,66 @@ final class DocumentViewController: NSSplitViewController {
         }
     }
 
+    // MARK: Copy as Rich Text (spec §19.11)
+
+    @objc func copyAsRichText(_ sender: Any?) {
+        let url = markdownDocument?.fileURL
+        let allowRemote = ProofsheetSettings.load().loadRemoteImagesInViewer
+        let editorSelection = isEditing && window?.firstResponder === editor.textView ? editor.textView.selectedRange() : nil
+        Task { @MainActor in
+            let fragment: (html: String, mathStyle: String)
+            let markdown: String?
+            if let range = editorSelection {
+                // The editor: the rendered form of the selected source.
+                guard range.length > 0 else { NSSound.beep(); return }
+                let source = (editor.text as NSString).substring(with: range)
+                guard let rendered = try? await HTMLExporter.renderFragment(markdown: source, documentURL: url, allowRemoteImages: allowRemote) else { NSSound.beep(); return }
+                fragment = rendered
+                markdown = source
+            } else {
+                // The preview: the selection as rendered, plus the source of the blocks it touches.
+                guard let webView = content.renderer?.webView,
+                      let selection = try? await webView.callAsyncJavaScript("return window.Proofsheet?.copySelection() ?? null", arguments: [:], contentWorld: .page) as? [String: Any],
+                      let html = selection["html"] as? String else { NSSound.beep(); return }
+                fragment = (html, selection["mathStyle"] as? String ?? "")
+                let start = (selection["start"] as? NSNumber)?.intValue ?? 0, end = (selection["end"] as? NSNumber)?.intValue ?? 0
+                markdown = start > 0 && end >= start ? Self.lines(start...end, of: isEditing ? editor.text : (markdownDocument?.currentText ?? "")) : nil
+            }
+            guard let clipboard = await RichTextCopier.make(fragment: fragment.html, mathStyle: fragment.mathStyle, documentURL: url, markdown: markdown) else {
+                NSSound.beep()
+                return
+            }
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            let markdownType = NSPasteboard.PasteboardType("net.daringfireball.markdown")
+            var types: [NSPasteboard.PasteboardType] = [.html, .string]
+            if clipboard.rtf != nil { types.insert(.rtf, at: 1) }
+            if clipboard.markdown != nil { types.append(markdownType) }
+            pasteboard.declareTypes(types, owner: nil)
+            pasteboard.setString(clipboard.html, forType: .html)
+            if let rtf = clipboard.rtf { pasteboard.setData(rtf, forType: .rtf) }
+            pasteboard.setString(clipboard.text, forType: .string)
+            if let markdown = clipboard.markdown { pasteboard.setString(markdown, forType: markdownType) }
+            if AppDelegate.isUITesting {
+                let images = clipboard.html.components(separatedBy: "<img src=\"data:image/png").count - 1
+                let names = types.map { $0.rawValue.split(separator: ".").last.map(String.init) ?? $0.rawValue }
+                content.lastExport = "copy:\(names.joined(separator: "+")):images=\(images)"
+            }
+        }
+    }
+
+    /// Lines `range` (1-based, inclusive) of `text`, with their line endings.
+    static func lines(_ range: ClosedRange<Int>, of text: String) -> String {
+        var result = ""
+        var line = 1
+        text.enumerateSubstrings(in: text.startIndex..., options: [.byLines, .substringNotRequired]) { _, _, enclosing, stop in
+            if range.contains(line) { result += text[enclosing] }
+            if line >= range.upperBound { stop = true }
+            line += 1
+        }
+        return result
+    }
+
     // MARK: Export as HTML (spec §19.10)
 
     @objc func exportAsHTML(_ sender: Any?) {
@@ -1582,7 +1642,7 @@ final class DocumentViewController: NSSplitViewController {
         case #selector(setAppearanceLight(_:)): item.state = ProofsheetSettings.load().appearance == .light ? .on : .off; return true
         case #selector(setAppearanceDark(_:)): item.state = ProofsheetSettings.load().appearance == .dark ? .on : .off; return true
         case #selector(exportAsPDF(_:)), #selector(printWholeDocument(_:)): return lastPage != nil && activePrintJob == nil
-        case #selector(exportAsHTML(_:)): return lastPage != nil
+        case #selector(exportAsHTML(_:)), #selector(copyAsRichText(_:)): return lastPage != nil
         case #selector(openInEditor(_:)):
             item.title = EditorLauncher.menuTitle(for: markdownDocument?.fileURL)
             return markdownDocument?.fileURL != nil

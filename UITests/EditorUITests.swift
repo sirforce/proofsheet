@@ -558,6 +558,17 @@ final class EditorUITests: XCTestCase {
         XCTAssertEqual(saveAgain().map { String(decoding: $0, as: UTF8.self) }, original, "one undo restores everything")
     }
 
+    /// Copy as Rich Text from the editor (spec §19.11): the rendered selection in four flavors,
+    /// diagrams and math as images.
+    @MainActor
+    func testCopyAsRichTextFromTheEditor() throws {
+        let text = "# Copy\n\nSome **bold** and $x^2$.\n\n```mermaid\nflowchart LR\n  A --> B\n```\n"
+        let (_, editor) = try openForEditing(Data(text.utf8))
+        editor.typeKey("a", modifierFlags: .command)
+        app.typeKey("c", modifierFlags: [.command, .option])
+        XCTAssertEqual(viewerState("export", { $0.hasPrefix("copy:") }, timeout: 15), "copy:html+rtf+utf8-plain-text+markdown:images=2")
+    }
+
     /// Back returns to where you were typing before Go to Line (spec §20.5).
     @MainActor
     func testBackReturnsToTheEditPosition() throws {

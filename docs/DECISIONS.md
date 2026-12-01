@@ -2,6 +2,13 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-30 · Phase 10: Copy as Rich Text
+
+- **Inline styles from computed styles.** The fragment is laid out offscreen with the export's light CSS; each element gets, inline, the inherited properties that differ from its parent and the box properties that aren't defaults; classes and ids go. So Mail, Pages, Notes and Slack keep headings, code fonts, tables and quotes without a stylesheet, and the HTML stays compact.
+- **Diagrams and math as images** are native snapshots of their laid-out boxes at 2× (`WKWebView.takeSnapshot`), not canvas drawing: Mermaid labels use `foreignObject`, which taints a canvas. Alt text is the diagram's `aria-label` or MathJax's assistive MathML text. A test decodes each PNG and checks it is 2× its layout size and has drawn content.
+- **Four flavors:** `public.html`, `public.rtf` (AppKit's HTML import, then RTF; images don't survive RTF, the HTML flavor has them), `public.utf8-plain-text` (the rendered text, task boxes ☐/☑), and `net.daringfireball.markdown`: the editor selection as is, or for a preview selection the source lines of the top-level blocks it touches (whole blocks: the source of a partial paragraph has no exact counterpart).
+- The editor's selection is rendered offscreen first (same path as Export as HTML), so it gets highlighting, diagrams and math too.
+
 ## 2026-11-30 · Phase 10: Export as HTML
 
 - **Rendered offscreen, then made static by the page runtime.** The exporter loads the page in its own offscreen `WebRenderer` (like printing), so zoom, find highlights and folds never leak into the file. The runtime clones the article with Shiki highlighting, Mermaid SVG and MathJax SVG already in place, puts image placeholders back as `<img>` tags (the original `src` is kept on the placeholder), and strips scripts and `on…` attributes. Swift assembles the page: GitHub's CSS inlined (light and dark via `prefers-color-scheme`, or light only), Proofsheet's page CSS (so it lays out like the viewer), MathJax's own SVG stylesheet, a strict CSP (`default-src 'none'`), and a final check that refuses to write any file containing script.

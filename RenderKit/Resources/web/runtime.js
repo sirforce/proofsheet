@@ -783,6 +783,28 @@ window.Proofsheet = {
     return parts.join('\n')
   },
 
+  /** Copy as Rich Text (spec §19.11): the selection's HTML, MathJax's stylesheet, and the source
+   * lines of the top-level blocks it touches (for the Markdown flavor). */
+  copySelection() {
+    const html = this.selectionHTML()
+    if (html === null) return null
+    const mathStyle = document.getElementById('MJX-SVG-styles')?.textContent ?? ''
+    let start = 0, end = 0
+    const selection = getSelection()
+    const blocks = documentBlocks()
+    if (selection.rangeCount && sourceMap.length && blocks.length === sourceMap.length) {
+      const range = selection.getRangeAt(0)
+      let first = -1, last = -1
+      blocks.forEach((block, index) => { if (range.intersectsNode(block)) { if (first < 0) first = index; last = index } })
+      if (first >= 0 && sourceMap[first] > 0) {
+        start = sourceMap[first]
+        const next = nextBlockIndex(last)
+        end = next < sourceMap.length && sourceMap[next] > 0 ? sourceMap[next] - 1 : sourceLineCount
+      }
+    }
+    return { html, mathStyle, start, end }
+  },
+
   /** HTML of the current selection (whole blocks are kept intact by the browser's cloneContents). */
   selectionHTML() {
     const selection = getSelection()
