@@ -424,6 +424,75 @@ final class FolderWindowController: HostWindowController {
         pending.forEach { $0() }
     }
 
+    // MARK: Export Folder As (spec §21.8)
+
+    @objc func exportFolderAsPDF(_ sender: Any?) { exportFolder(asEPUB: false) }
+    @objc func exportFolderAsEPUB(_ sender: Any?) { exportFolder(asEPUB: true) }
+
+    /// The listed files in the Files pane's order, ignored files left out.
+    private var exportPaths: [String] {
+        guard let tree else { return [] }
+        let settings = ProofsheetSettings.load()
+        let sorted = tree.sorted(by: FolderTree.SortOrder(rawValue: settings.filesSortOrder) ?? .name, foldersFirst: settings.filesFoldersFirst)
+        var paths: [String] = []
+        func collect(_ node: FolderTree.Node) {
+            if node.isIgnored { return }
+            if !node.isDirectory { paths.append(node.relativePath) }
+            node.children.forEach(collect)
+        }
+        sorted.root.children.forEach(collect)
+        return paths
+    }
+
+    private func exportFolder(asEPUB: Bool) {
+        guard let window, !exportPaths.isEmpty else { NSSound.beep(); return }
+        let name = rootURL.lastPathComponent
+        let type = asEPUB ? (UTType("org.idpf.epub-container") ?? UTType(filenameExtension: "epub") ?? .data) : .pdf
+        let fileExtension = asEPUB ? "epub" : "pdf"
+        if AppDelegate.isUITesting {
+            // The sandboxed save panel can't be driven by UI tests: the app's temporary folder.
+            let destination = FileManager.default.temporaryDirectory.appending(path: "ui-folder-export-\(UUID().uuidString).\(fileExtension)")
+            Task { await exportFolder(asEPUB: asEPUB, to: destination) }
+            return
+        }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [type]
+        panel.nameFieldStringValue = name + "." + fileExtension
+        panel.directoryURL = rootURL.deletingLastPathComponent()
+        panel.isExtensionHidden = false
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let destination = panel.url, let self else { return }
+            Task { @MainActor in await self.exportFolder(asEPUB: asEPUB, to: destination) }
+        }
+    }
+
+    private func exportFolder(asEPUB: Bool, to destination: URL) async {
+        let paths = exportPaths
+        let sources = Dictionary(await currentDocuments().map { ($0.path, $0.source) }, uniquingKeysWith: { first, _ in first })
+        let documents = paths.compactMap { path in sources[path].map { (path: path, source: $0) } }
+        let name = rootURL.lastPathComponent
+        let settings = ProofsheetSettings.load()
+        do {
+            if asEPUB {
+                let epub = try await FolderExport.exportEPUB(root: rootURL, documents: documents, metadata: ExportMetadata(title: name))
+                try epub.write(to: destination, options: .atomic)
+                if AppDelegate.isUITesting { searchPane.search.testingExtra = "folderExport=epub:\(documents.count)files" }
+            } else {
+                let combined = FolderExport.combine(documents)
+                let (info, options) = PrintSettingsStore.settings(for: nil, base: .shared)
+                let job = PrintJob(content: .page(FolderExport.page(for: combined, title: name)), title: name,
+                                   documentURL: FolderExport.documentURL(in: rootURL), printInfo: info, options: options,
+                                   allowRemoteImages: settings.loadRemoteImagesInViewer)
+                guard await job.prepare() else { NSSound.beep(); return }
+                let result = try await PDFExporter.export(job, to: destination, documentTitle: name, files: combined.files)
+                Self.logger.info("Exported folder PDF: \(result.pageCount, privacy: .public) pages, \(result.outlineEntries, privacy: .public) bookmarks")
+                if AppDelegate.isUITesting { searchPane.search.testingExtra = "folderExport=pdf:pages:\(result.pageCount),outline:\(result.outlineEntries)" }
+            }
+        } catch {
+            presentError(error)
+        }
+    }
+
     // MARK: Git status in Files (spec §21.4)
 
     private var gitTask: Task<Void, Never>?

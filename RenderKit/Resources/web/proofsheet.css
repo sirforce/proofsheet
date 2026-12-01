@@ -232,3 +232,8 @@ math-renderer mjx-container svg { overflow: visible; }
 
 /* Task boxes take clicks in Edit mode (spec §21.6). */
 .ps-task-editable { cursor: pointer; }
+
+/* A folder exported as one PDF (spec §21.8): each file after the first starts a new page. */
+@media print {
+  div[id^="user-content-ps-folder-file-"]:not([id="user-content-ps-folder-file-1"]) { display: block; break-before: page; }
+}

@@ -437,7 +437,8 @@ public enum PDFExporter {
         public let outlineEntries: Int
     }
 
-    public static func export(_ job: PrintJob, to url: URL, documentTitle: String) async throws -> Result {
+    /// `files`: a folder exported as one document (spec §21.8): a bookmark per file, its headings inside.
+    public static func export(_ job: PrintJob, to url: URL, documentTitle: String, files: [FolderExport.File]? = nil) async throws -> Result {
         // WebKit prints to a temporary file in the app's own container; the finished PDF is then
         // written straight into the chosen file. A sandboxed app may write only the file the
         // user chose (not hidden siblings an atomic write would create), on any volume.
@@ -461,7 +462,12 @@ public enum PDFExporter {
         }
 
         let headings = await job.headingOutline()
-        let entries = addOutline(to: pdf, headings: headings.map { ($0.level, $0.text) })
+        let entries: Int
+        if let files {
+            entries = addOutline(to: pdf, entries: fileOutline(files: files, headings: headings.map { ($0.level, $0.text) }))
+        } else {
+            entries = addOutline(to: pdf, headings: headings.map { ($0.level, $0.text) })
+        }
         var attributes = pdf.documentAttributes ?? [:]
         attributes[PDFDocumentAttribute.titleAttribute] = documentTitle
         attributes[PDFDocumentAttribute.creatorAttribute] = MarkdownRenderKit.displayName
@@ -473,8 +479,38 @@ public enum PDFExporter {
         return Result(pageCount: pdf.pageCount, outlineEntries: entries)
     }
 
+    /// An outline entry: found in the PDF by `text` (or placed where the entry before it is),
+    /// shown as `label`.
+    struct OutlineEntry {
+        var level: Int
+        var text: String
+        var label: String
+        var atPrevious = false
+    }
+
+    /// Outline entries for a folder export: each file (labeled with its path, placed at its first
+    /// heading) holds its headings one level down. Files without headings get no bookmark.
+    static func fileOutline(files: [FolderExport.File], headings: [(level: Int, text: String)]) -> [OutlineEntry] {
+        var entries: [OutlineEntry] = []
+        var index = 0
+        for file in files {
+            let own = Array(headings[min(index, headings.count)..<min(index + file.headingCount, headings.count)])
+            index += file.headingCount
+            guard let first = own.first else { continue }
+            entries.append(OutlineEntry(level: 1, text: first.text, label: file.path))
+            for (k, heading) in own.enumerated() {
+                entries.append(OutlineEntry(level: heading.level + 1, text: heading.text, label: heading.text, atPrevious: k == 0))
+            }
+        }
+        return entries
+    }
+
     /// Builds a nested outline by finding each heading's text, in order, in the PDF.
     static func addOutline(to pdf: PDFDocument, headings: [(level: Int, text: String)]) -> Int {
+        addOutline(to: pdf, entries: headings.map { OutlineEntry(level: $0.level, text: $0.text, label: $0.text) })
+    }
+
+    static func addOutline(to pdf: PDFDocument, entries headings: [OutlineEntry]) -> Int {
         let root = PDFOutline()
         // The root must be attached to the document before children are added, or PDFKit
         // drops the outline when writing.
@@ -482,17 +518,27 @@ public enum PDFExporter {
         var stack: [(level: Int, item: PDFOutline)] = [(0, root)]
         var searchFrom: PDFSelection?
         var count = 0
+        var previous: PDFDestination?
         for heading in headings {
             let needle = heading.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
             guard !needle.isEmpty else { continue }
-            let found = pdf.findString(needle, fromSelection: searchFrom, withOptions: [.caseInsensitive])
-                ?? pdf.findString(String(needle.prefix(40)), fromSelection: searchFrom, withOptions: [.caseInsensitive])
-            guard let selection = found, let page = selection.pages.first else { continue }
-            searchFrom = selection
-            let bounds = selection.bounds(for: page)
+            let destination: PDFDestination
+            if heading.atPrevious, let previous {
+                destination = previous
+            } else {
+                // As written first (body text often mentions a heading in lower case before it).
+                let found = pdf.findString(needle, fromSelection: searchFrom, withOptions: [])
+                    ?? pdf.findString(needle, fromSelection: searchFrom, withOptions: [.caseInsensitive])
+                    ?? pdf.findString(String(needle.prefix(40)), fromSelection: searchFrom, withOptions: [.caseInsensitive])
+                guard let selection = found, let page = selection.pages.first else { continue }
+                searchFrom = selection
+                let bounds = selection.bounds(for: page)
+                destination = PDFDestination(page: page, at: CGPoint(x: 0, y: min(page.bounds(for: .mediaBox).height, bounds.maxY + 12)))
+            }
+            previous = destination
             let item = PDFOutline()
-            item.label = heading.text
-            item.destination = PDFDestination(page: page, at: CGPoint(x: 0, y: min(page.bounds(for: .mediaBox).height, bounds.maxY + 12)))
+            item.label = heading.label
+            item.destination = destination
             while let last = stack.last, last.level >= heading.level { stack.removeLast() }
             let parent = stack.last!.item
             parent.insertChild(item, at: parent.numberOfChildren)

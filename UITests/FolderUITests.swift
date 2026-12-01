@@ -309,6 +309,25 @@ final class FolderUITests: XCTestCase {
         XCTAssertTrue(link.hasPrefix("docs/guide.md#"), link)
     }
 
+    /// File ▸ Export Folder As ▸ PDF… and EPUB… (spec §21.8).
+    @MainActor
+    func testExportFolderAsPDFAndEPUB() throws {
+        _ = launch("-ProofsheetOpenFolder")
+        XCTAssertTrue(waitForTitle(containing: "README"))
+        app.typeKey("f", modifierFlags: [.command, .shift]) // the Search pane carries the testing state
+        XCTAssertTrue(app.searchFields["FolderSearchField"].waitForExistence(timeout: 5))
+        app.menuBars.menuBarItems["File"].click()
+        app.menuBars.menuItems["Export Folder As"].hover()
+        app.menuBars.menuItems["Export Folder As"].menuItems["PDF…"].click()
+        let pdf = folderState("folderExport", { $0.hasPrefix("pdf:") }, timeout: 30)
+        XCTAssertTrue(pdf.hasPrefix("pdf:pages:"), pdf)
+        app.menuBars.menuBarItems["File"].click()
+        app.menuBars.menuItems["Export Folder As"].hover()
+        app.menuBars.menuItems["Export Folder As"].menuItems["EPUB…"].click()
+        let epub = folderState("folderExport", { $0.hasPrefix("epub:") }, timeout: 30)
+        XCTAssertTrue(epub.hasPrefix("epub:") && epub != "epub:0files", epub)
+    }
+
     /// The Search pane (spec §20.3): dismissing a result, excluding files, inline previews of a
     /// replacement, and Replace This Match writing just that change.
     @MainActor

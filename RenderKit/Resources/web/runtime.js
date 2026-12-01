@@ -850,16 +850,22 @@ window.Proofsheet = {
     const blocks = [...article.children]
     const h1Count = blocks.filter((block) => headingIn(block)?.tagName === 'H1').length
     const split = h1Count > 1 ? 'H1' : 'H2'
+    // A folder exported as one book (spec §21.8): one chapter per file, at the files' markers.
+    const isFileMarker = (block) => block.matches('div[id^="user-content-ps-folder-file-"]')
+    const byFile = blocks.some(isFileMarker)
     const chapters = []
     for (const block of blocks) {
       const heading = headingIn(block)
-      if (!chapters.length || (heading && heading.tagName === split && chapters[chapters.length - 1].nodes.some((n) => n.textContent.trim()))) {
-        chapters.push({ nodes: [], title: '' })
+      const starts = byFile ? isFileMarker(block)
+        : heading && heading.tagName === split && chapters[chapters.length - 1].nodes.some((n) => n.textContent.trim())
+      if (!chapters.length || starts) {
+        chapters.push({ nodes: [], title: '', fallback: byFile && isFileMarker(block) ? (block.getAttribute('title') ?? '') : '' })
       }
       const chapter = chapters[chapters.length - 1]
       if (!chapter.title && heading) chapter.title = heading.textContent.trim()
       chapter.nodes.push(block)
     }
+    for (const chapter of chapters) if (!chapter.title) chapter.title = chapter.fallback
     const fileOf = new Map()
     chapters.forEach((chapter, index) => {
       for (const node of chapter.nodes) {
