@@ -856,9 +856,9 @@ window.Proofsheet = {
     const chapters = []
     for (const block of blocks) {
       const heading = headingIn(block)
-      const starts = byFile ? isFileMarker(block)
+      const starts = () => byFile ? isFileMarker(block)
         : heading && heading.tagName === split && chapters[chapters.length - 1].nodes.some((n) => n.textContent.trim())
-      if (!chapters.length || starts) {
+      if (!chapters.length || starts()) {
         chapters.push({ nodes: [], title: '', fallback: byFile && isFileMarker(block) ? (block.getAttribute('title') ?? '') : '' })
       }
       const chapter = chapters[chapters.length - 1]
