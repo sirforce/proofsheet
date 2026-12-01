@@ -71,6 +71,7 @@ final class DocumentWindowController: HostWindowController {
         }
         context.documents = documents
         context.recent = recent
+        context.places = recentPlaceItems(relativeTo: folder)
         context.openPaths = Set(open)
         return context
     }

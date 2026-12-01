@@ -42,11 +42,47 @@ final class ToolbarController: NSObject, NSToolbarDelegate, NSSearchFieldDelegat
         static let toggleSidebar = NSToolbarItem.Identifier("toggleTableOfContents")
         static let appearance = NSToolbarItem.Identifier("appearance")
         static let edit = NSToolbarItem.Identifier("edit")
+        static let navigation = NSToolbarItem.Identifier("navigation")
+    }
+
+    private var navigationControl: NavigationControl?
+
+    /// Back / Forward buttons follow the window's history (spec §20.5).
+    func updateNavigation(_ history: NavigationHistory) {
+        guard let control = navigationControl else { return }
+        control.setEnabled(history.canGoBack, forSegment: 0)
+        control.setEnabled(history.canGoForward, forSegment: 1)
+        control.setMenu(menu(for: Array(history.back.reversed().prefix(20)), back: true), forSegment: 0)
+        control.setMenu(menu(for: Array(history.forward.prefix(20)), back: false), forSegment: 1)
+        control.setToolTip(history.back.last.map { String(localized: "Back to \($0.title) (⌘[)") } ?? String(localized: "Back (⌘[)"), forSegment: 0)
+        control.setToolTip(history.forward.first.map { String(localized: "Forward to \($0.title) (⌘])") } ?? String(localized: "Forward (⌘])"), forSegment: 1)
+    }
+
+    private func menu(for places: [NavigationPlace], back: Bool) -> NSMenu? {
+        guard !places.isEmpty else { return nil }
+        let menu = NSMenu()
+        for (index, place) in places.enumerated() {
+            let item = NSMenuItem(title: place.title, action: #selector(navigateFromMenu(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = (back ? 1 : -1) * (index + 1)
+            item.image = NSImage(systemSymbolName: place.isEditing ? "pencil" : "doc.text", accessibilityDescription: nil)
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    @objc private func navigateFromMenu(_ sender: NSMenuItem) {
+        host?.navigate(back: sender.tag > 0, steps: abs(sender.tag))
+    }
+
+    @objc private func navigationSegment(_ sender: NSSegmentedControl) {
+        if sender.selectedSegment == 0 { host?.navigateBack(sender) } else { host?.navigateForward(sender) }
     }
 
     init(host: HostWindowController) {
         self.host = host
-        toolbar = NSToolbar(identifier: "ProofsheetDocumentToolbar")
+        // A new identifier so saved layouts pick up Back / Forward (spec §20.5).
+        toolbar = NSToolbar(identifier: "ProofsheetDocumentToolbar.2")
         super.init()
         toolbar.delegate = self
         toolbar.allowsUserCustomization = true
@@ -67,11 +103,11 @@ final class ToolbarController: NSObject, NSToolbarDelegate, NSSearchFieldDelegat
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         // Find is the find bar (⌘F, spec §20.3); the search field stays in Customize Toolbar.
-        [ID.toggleSidebar, .sidebarTrackingSeparator, ID.zoom, ID.actualSize, .flexibleSpace, ID.edit, ID.appearance, ID.share, ID.print]
+        [ID.toggleSidebar, .sidebarTrackingSeparator, ID.navigation, ID.zoom, ID.actualSize, .flexibleSpace, ID.edit, ID.appearance, ID.share, ID.print]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [ID.toggleSidebar, .sidebarTrackingSeparator, ID.zoom, ID.actualSize, ID.edit, ID.appearance, ID.share, ID.print, ID.search, ID.editor, .flexibleSpace, .space]
+        [ID.toggleSidebar, .sidebarTrackingSeparator, ID.navigation, ID.zoom, ID.actualSize, ID.edit, ID.appearance, ID.share, ID.print, ID.search, ID.editor, .flexibleSpace, .space]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
@@ -89,6 +125,25 @@ final class ToolbarController: NSObject, NSToolbarDelegate, NSSearchFieldDelegat
             group.paletteLabel = String(localized: "Zoom")
             group.toolTip = String(localized: "Zoom out or in")
             return group
+        case ID.navigation:
+            let control = NavigationControl(images: [
+                NSImage(systemSymbolName: "chevron.left", accessibilityDescription: String(localized: "Back"))!,
+                NSImage(systemSymbolName: "chevron.right", accessibilityDescription: String(localized: "Forward"))!,
+            ], trackingMode: .momentary, target: self, action: #selector(navigationSegment(_:)))
+            control.segmentStyle = .separated
+            control.setAccessibilityLabel(String(localized: "Back and Forward"))
+            control.setAccessibilityIdentifier("BackForward")
+            control.setEnabled(false, forSegment: 0)
+            control.setEnabled(false, forSegment: 1)
+            let item = NSToolbarItem(itemIdentifier: id)
+            item.view = control
+            item.label = String(localized: "Back/Forward")
+            item.paletteLabel = String(localized: "Back/Forward")
+            if flag {
+                navigationControl = control
+                if let host { updateNavigation(host.history) }
+            }
+            return item
         case ID.actualSize:
             return button(id, label: String(localized: "Actual Size"), symbol: "1.magnifyingglass", action: #selector(DocumentViewController.actualSize(_:)),
                           tip: String(localized: "Show the document at its actual size"))
@@ -179,5 +234,24 @@ extension ToolbarController: NSSharingServicePickerToolbarItemDelegate {
     func items(for pickerToolbarItem: NSSharingServicePickerToolbarItem) -> [Any] {
         guard let url = document?.markdownDocument?.fileURL else { return [] }
         return [url]
+    }
+}
+
+/// Back / Forward: press and hold (AppKit) or right-click a segment for its list of places.
+final class NavigationControl: NSSegmentedControl {
+    convenience init(images: [NSImage], trackingMode: NSSegmentedControl.SwitchTracking, target: AnyObject?, action: Selector?) {
+        self.init(frame: .zero)
+        segmentCount = images.count
+        for (index, image) in images.enumerated() { setImage(image, forSegment: index) }
+        self.trackingMode = trackingMode
+        self.target = target
+        self.action = action
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        let segment = point.x < bounds.midX ? 0 : 1
+        guard isEnabled(forSegment: segment), let menu = menu(forSegment: segment) else { super.rightMouseDown(with: event); return }
+        menu.popUp(positioning: nil, at: NSPoint(x: segment == 0 ? 0 : bounds.midX, y: isFlipped ? bounds.maxY + 4 : -4), in: self)
     }
 }

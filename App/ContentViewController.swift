@@ -9,6 +9,10 @@ final class ContentViewController: NSViewController {
     var onSectionChange: ((String?) -> Void)?
     /// Edit mode: the user scrolled the preview to this source line.
     var onSourceLine: ((Double) -> Void)?
+    /// An in-page #anchor link is about to scroll (the top line before it).
+    var onAnchorJump: ((Double?) -> Void)?
+    /// The source line at the top of the page, as of the last scroll.
+    var topSourceLine: Double? { renderer?.topSourceLine }
     /// Edit mode: the user clicked in the preview (click to type).
     var onSourceClick: ((WebRenderer.SourceClick) -> Void)?
     var onLinkActivated: ((URL, NSEvent.ModifierFlags) -> Void)?
@@ -107,6 +111,7 @@ final class ContentViewController: NSViewController {
         }
         renderer.onLinkActivated = { [weak self] url, flags in self?.onLinkActivated?(url, flags) }
         renderer.onSourceLine = { [weak self] line in self?.onSourceLine?(line) }
+        renderer.onAnchorJump = { [weak self] line in self?.onAnchorJump?(line) }
         renderer.onSourceClick = { [weak self] click in self?.onSourceClick?(click) }
         renderer.onHoverLink = { [weak self] href in self?.showStatus(href) }
         webView.translatesAutoresizingMaskIntoConstraints = false
@@ -277,6 +282,10 @@ final class ContentViewController: NSViewController {
 
     /// The marked block's source line (UI tests).
     var lastMarker: Int? { didSet { updateTestingState() } }
+    /// UI testing: back/forward list sizes ("2/1").
+    var lastHistory: String? { didSet { updateTestingState() } }
+    /// UI testing: the editor cursor's line.
+    var lastCursorLine: Int? { didSet { updateTestingState() } }
 
     /// Folded sections in the editor (UI tests).
     var lastFolds = 0 { didSet { updateTestingState() } }
@@ -299,7 +308,7 @@ final class ContentViewController: NSViewController {
     private func updateTestingState() {
         guard ProcessInfo.processInfo.arguments.contains("-ProofsheetUITesting") else { return }
         let find = lastFind.map { "\($0.index)/\($0.count)" } ?? "-"
-        testingStateView.setAccessibilityValue("zoom=\(Int((zoom * 100).rounded())) section=\(lastSection ?? "-") find=\(find) source=\(isShowingSource) appearance=\(view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? "dark" : "light") export=\(lastExport ?? "-") print=\(lastPrint ?? "-") saved=\(lastSave ?? "-") insert=\(lastInsert ?? "-") folds=\(lastFolds) marker=\(lastMarker.map(String.init) ?? "-") keys=\(keystrokeStats ?? "-") preview=\(lastPreviewMilliseconds.map(String.init) ?? "-") shortcutClashes=\(NSApp.mainMenu.map { MainMenu.duplicateShortcuts(in: $0).joined(separator: ",").replacingOccurrences(of: " ", with: "_") }.flatMap { $0.isEmpty ? nil : $0 } ?? "none")")
+        testingStateView.setAccessibilityValue("zoom=\(Int((zoom * 100).rounded())) section=\(lastSection ?? "-") find=\(find) source=\(isShowingSource) appearance=\(view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? "dark" : "light") export=\(lastExport ?? "-") print=\(lastPrint ?? "-") saved=\(lastSave ?? "-") insert=\(lastInsert ?? "-") folds=\(lastFolds) marker=\(lastMarker.map(String.init) ?? "-") history=\(lastHistory ?? "0/0") cursor=\(lastCursorLine.map(String.init) ?? "-") keys=\(keystrokeStats ?? "-") preview=\(lastPreviewMilliseconds.map(String.init) ?? "-") shortcutClashes=\(NSApp.mainMenu.map { MainMenu.duplicateShortcuts(in: $0).joined(separator: ",").replacingOccurrences(of: " ", with: "_") }.flatMap { $0.isEmpty ? nil : $0 } ?? "none")")
     }
 }
 

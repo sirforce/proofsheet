@@ -175,8 +175,13 @@ final class FolderWindowController: HostWindowController {
     // MARK: Showing files
 
     /// Shows a file of this folder, opening its document if needed.
-    func showFile(_ url: URL, fragment: String? = nil, focusDocument: Bool = true, then: ((DocumentViewController) -> Void)? = nil) {
+    func showFile(_ url: URL, fragment: String? = nil, focusDocument: Bool = true, recordsHistory: Bool = true,
+                  then: ((DocumentViewController) -> Void)? = nil) {
         let url = url.standardizedFileURL
+        // Switching files, or a jump within one, adds a place (spec §20.5).
+        if recordsHistory, then != nil || fragment != nil || activeDocument?.markdownDocument?.fileURL?.standardizedFileURL != url {
+            recordCurrentPlace()
+        }
         selectionGeneration += 1
         let generation = selectionGeneration
         if let viewer = viewers.first(where: { $0.markdownDocument?.fileURL?.standardizedFileURL == url }) {
@@ -481,7 +486,8 @@ final class FolderWindowController: HostWindowController {
             if let path = relativePath(of: url), !recent.contains(path) { recent.append(path) }
         }
         let open = Set(viewers.compactMap { $0.markdownDocument?.fileURL.flatMap { relativePath(of: $0) } })
-        return QuickOpenContext(root: rootURL, documents: documents, currentPath: current, openPaths: open, recent: recent, canShowAllInSearch: true)
+        return QuickOpenContext(root: rootURL, documents: documents, currentPath: current, openPaths: open, recent: recent,
+                                places: recentPlaceItems(relativeTo: rootURL), canShowAllInSearch: true)
     }
 
     override func quickOpenPlaceholderContext() -> QuickOpenContext {
@@ -503,6 +509,11 @@ final class FolderWindowController: HostWindowController {
             filesPane.files.select(item.path)
             filesPane.files.focus()
         }
+    }
+
+    /// Back / Forward: reopens the file if it was closed to save memory.
+    override func go(to place: NavigationPlace) {
+        showFile(URL(fileURLWithPath: place.path), recordsHistory: false) { viewer in viewer.restore(place) }
     }
 
     override func showAllInSearch(_ text: String) {

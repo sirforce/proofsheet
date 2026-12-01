@@ -63,7 +63,7 @@ public struct QuickOpenQuery: Sendable, Equatable {
 }
 
 public struct QuickOpenItem: Sendable, Equatable {
-    public enum Kind: Sendable, Equatable { case file, heading, text, line }
+    public enum Kind: Sendable, Equatable { case file, heading, text, line, place }
     public var kind: Kind
     public var path: String
     /// File name, heading text, the matching line, or "Line 42".

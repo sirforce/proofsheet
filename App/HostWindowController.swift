@@ -43,6 +43,7 @@ class HostWindowController: NSWindowController, NSWindowDelegate {
 
         toolbarController = ToolbarController(host: self)
         window?.toolbar = toolbarController?.toolbar
+        installNavigationGestures()
 
         // UI tests (screenshots): a fixed window size, as one argument "-ProofsheetWindowSize=WxH".
         // (A separate value argument would be opened by AppKit as a document: "1600x1000 could not be opened".)
@@ -63,6 +64,7 @@ class HostWindowController: NSWindowController, NSWindowDelegate {
         document?.didBecomeActive()
         toolbarController?.updateEditItem()
         activeDocumentDidChange()
+        historyDidChange()
     }
 
     /// Subclasses update the sidebar and title.
@@ -130,6 +132,7 @@ class HostWindowController: NSWindowController, NSWindowDelegate {
 
     /// Shows the problem's link in its file.
     func revealLinkProblem(_ problem: LinkProblem) {
+        recordCurrentPlace()
         activeDocument?.reveal(line: problem.line, range: problem.range)
     }
 
@@ -138,6 +141,7 @@ class HostWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func revealStyleIssue(path: String, issue: LintIssue) {
+        recordCurrentPlace()
         activeDocument?.reveal(line: issue.line, range: issue.range)
     }
 
@@ -191,6 +195,7 @@ class HostWindowController: NSWindowController, NSWindowDelegate {
 
     /// Opens a palette result.
     func openQuicklyItem(_ item: QuickOpenItem, mode: QuickOpenMode) {
+        recordCurrentPlace()
         activeDocument?.go(to: item)
     }
 
@@ -211,6 +216,8 @@ class HostWindowController: NSWindowController, NSWindowDelegate {
 
     @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(showLinkReport(_:)) { return activeDocument?.markdownDocument?.fileURL != nil || self is FolderWindowController }
+        if item.action == #selector(navigateBack(_:)) { return history.canGoBack }
+        if item.action == #selector(navigateForward(_:)) { return history.canGoForward }
         if item.action == #selector(showOpenQuickly(_:)) { return activeDocument?.markdownDocument?.fileURL != nil || self is FolderWindowController }
         if item.action == #selector(toggleTableOfContents(_:)) {
             item.title = sidebarItem.isCollapsed ? String(localized: "Show Sidebar") : String(localized: "Hide Sidebar")
@@ -252,6 +259,86 @@ class HostWindowController: NSWindowController, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         linkReport?.close()
         linkReportTask?.cancel()
+        if let navigationMonitor { NSEvent.removeMonitor(navigationMonitor) }
+        navigationMonitor = nil
+    }
+
+    // MARK: Back and forward (spec §20.5)
+
+    private(set) var history = NavigationHistory()
+    private var navigationMonitor: Any?
+
+    /// Puts where the window is now on the Back list, before a jump (or `place` instead).
+    func recordCurrentPlace(_ place: NavigationPlace? = nil) {
+        guard let place = place ?? activeDocument?.currentPlace() else { return }
+        history.leave(place)
+        historyDidChange()
+    }
+
+    // Not goBack:/goForward:, which WKWebView answers itself (its own, empty, history).
+    @objc func navigateBack(_ sender: Any?) { navigate(back: true, steps: 1) }
+    @objc func navigateForward(_ sender: Any?) { navigate(back: false, steps: 1) }
+
+    /// Back or Forward `steps` places. Places in deleted files are skipped, with a beep.
+    func navigate(back: Bool, steps: Int) {
+        var here = activeDocument?.currentPlace()
+        var steps = steps
+        while let target = back ? history.goBack(from: here, steps: steps) : history.goForward(from: here, steps: steps) {
+            if FileManager.default.fileExists(atPath: target.path) {
+                go(to: target)
+                historyDidChange()
+                return
+            }
+            NSSound.beep()
+            history.remove(path: target.path)
+            here = nil
+            steps = 1
+        }
+        NSSound.beep()
+        historyDidChange()
+    }
+
+    /// Shows a place from the history (folder windows switch files).
+    func go(to place: NavigationPlace) {
+        if let document = activeDocument, document.markdownDocument?.fileURL?.standardizedFileURL.path(percentEncoded: false) == place.path {
+            document.restore(place)
+        }
+    }
+
+    /// Recent places as Open Quickly rows, with paths relative to `root`.
+    func recentPlaceItems(relativeTo root: URL) -> [QuickOpenItem] {
+        let base = root.standardizedFileURL.path(percentEncoded: false)
+        let prefix = base.hasSuffix("/") ? base : base + "/"
+        return history.recentPlaces.compactMap { place in
+            guard place.path.hasPrefix(prefix) else { return nil }
+            let line = place.cursorLine ?? max(1, Int(place.topLine.rounded(.down)))
+            return QuickOpenItem(kind: .place, path: String(place.path.dropFirst(prefix.count)), title: place.title,
+                                 highlights: [], line: line, anchor: nil, score: 0)
+        }
+    }
+
+    func historyDidChange() {
+        toolbarController?.updateNavigation(history)
+        if AppDelegate.isUITesting { activeDocument?.content.lastHistory = "\(history.back.count)/\(history.forward.count)" }
+    }
+
+    /// Mouse back/forward buttons and swipe gestures.
+    private func installNavigationGestures() {
+        navigationMonitor = NSEvent.addLocalMonitorForEvents(matching: [.otherMouseUp, .swipe]) { [weak self] event in
+            let type = event.type, button = event.buttonNumber, deltaX = event.deltaX, windowNumber = event.windowNumber
+            let handled = MainActor.assumeIsolated { () -> Bool in
+                guard let self, windowNumber == self.window?.windowNumber else { return false }
+                switch type {
+                case .otherMouseUp where button == 3: self.navigateBack(nil)
+                case .otherMouseUp where button == 4: self.navigateForward(nil)
+                case .swipe where deltaX > 0: self.navigateBack(nil)
+                case .swipe where deltaX < 0: self.navigateForward(nil)
+                default: return false
+                }
+                return true
+            }
+            return handled ? nil : event
+        }
     }
 }
 

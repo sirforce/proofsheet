@@ -558,6 +558,26 @@ final class EditorUITests: XCTestCase {
         XCTAssertEqual(saveAgain().map { String(decoding: $0, as: UTF8.self) }, original, "one undo restores everything")
     }
 
+    /// Back returns to where you were typing before Go to Line (spec §20.5).
+    @MainActor
+    func testBackReturnsToTheEditPosition() throws {
+        let text = (1...120).map { "Line \($0) of the document." }.joined(separator: "\n") + "\n"
+        let (_, editor) = try openForEditing(Data(text.utf8))
+        editor.typeKey(.upArrow, modifierFlags: .command)
+        for _ in 0..<4 { editor.typeKey(.downArrow, modifierFlags: []) }
+        XCTAssertEqual(viewerState("cursor", { $0 == "5" }), "5")
+        app.typeKey("l", modifierFlags: .command)
+        let field = app.textFields["GoToLineField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("100\r")
+        XCTAssertEqual(viewerState("cursor", { $0 == "100" }), "100")
+        XCTAssertEqual(viewerState("history", { $0 == "1/0" }), "1/0")
+        app.typeKey("[", modifierFlags: .command)
+        XCTAssertEqual(viewerState("cursor", { $0 == "5" }), "5", "back to where the cursor was")
+        app.typeKey("]", modifierFlags: .command)
+        XCTAssertEqual(viewerState("cursor", { $0 == "100" }), "100")
+    }
+
     /// The find bar in the editor: count, next and previous, Match Case, Replace, invalid patterns.
     @MainActor
     func testFindBarInTheEditor() throws {

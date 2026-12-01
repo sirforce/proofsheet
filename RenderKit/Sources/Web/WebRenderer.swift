@@ -41,6 +41,10 @@ public final class WebRenderer: NSObject {
     public var onSectionChange: ((String?) -> Void)?
     /// Edit mode: the user scrolled the preview; the source line now at its top.
     public var onSourceLine: ((Double) -> Void)?
+    /// An in-page `#anchor` link is about to scroll; the line at the top before it (back/forward).
+    public var onAnchorJump: ((Double?) -> Void)?
+    /// The source line at the top of the page as of the last scroll (nil before any).
+    public private(set) var topSourceLine: Double?
 
     /// Edit mode: a click in the preview, as the clicked block's source lines and the rendered
     /// text around the click point.
@@ -276,6 +280,7 @@ public final class WebRenderer: NSObject {
         switch body["type"] as? String {
         case "contentLoaded":
             contentLoaded = true
+            topSourceLine = nil
             let ready = waiters.filter { !$0.wantsComplete }
             waiters.removeAll { !$0.wantsComplete }
             for waiter in ready { waiter.continuation.resume(returning: .contentLoaded) }
@@ -313,7 +318,12 @@ public final class WebRenderer: NSObject {
         case "section":
             onSectionChange?(body["anchor"] as? String)
         case "sourceLine":
-            if let line = (body["line"] as? NSNumber)?.doubleValue { onSourceLine?(line) }
+            if let line = (body["line"] as? NSNumber)?.doubleValue {
+                topSourceLine = line
+                if body["user"] as? Bool != false { onSourceLine?(line) }
+            }
+        case "anchorJump":
+            onAnchorJump?((body["line"] as? NSNumber)?.doubleValue)
         case "sourceClick":
             if let click = Self.sourceClick(from: body) { onSourceClick?(click) }
         case "hover":

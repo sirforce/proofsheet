@@ -59,6 +59,29 @@ final class ViewerTests: XCTestCase {
         attachScreenshot("document")
     }
 
+    /// Jumps within a file (Contents) add places; Back returns to where the page was.
+    @MainActor
+    func testBackReturnsAfterAJumpWithinTheFile() {
+        let window = launch("long.md")
+        XCTAssertTrue(waitForState(window, containing: "zoom=100"))
+        app.typeKey("s", modifierFlags: [.command, .control]) // Show Sidebar
+        let toc = window.outlines["TableOfContents"]
+        XCTAssertTrue(toc.waitForExistence(timeout: 5))
+        let row = toc.staticTexts["Section 20"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.click()
+        XCTAssertTrue(waitForState(window, containing: "section=section-20"), state(window))
+        XCTAssertTrue(waitForState(window, containing: "history=1/0"), state(window))
+        app.typeKey("[", modifierFlags: .command)
+        XCTAssertTrue(waitForState(window, containing: "history=0/1"), state(window))
+        let deadline = Date().addingTimeInterval(5)
+        while Date() < deadline, state(window).contains("section=section-20") { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+        XCTAssertTrue(state(window).contains("section=long-document") || state(window).contains("section=section-1 ") || state(window).contains("section=- "),
+                      "back at the top: \(state(window))")
+        app.typeKey("]", modifierFlags: .command)
+        XCTAssertTrue(waitForState(window, containing: "section=section-20"), state(window))
+    }
+
     /// Open Quickly in a single-file window searches the file's folder (spec §20.4).
     @MainActor
     func testOpenQuicklyInASingleFileWindow() {

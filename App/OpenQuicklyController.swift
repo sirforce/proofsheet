@@ -10,6 +10,8 @@ struct QuickOpenContext: Sendable {
     var openPaths: Set<String> = []
     /// Most recent first.
     var recent: [String] = []
+    /// Recent places from back/forward history (spec §20.5), most recent first.
+    var places: [QuickOpenItem] = []
     /// The Search pane is available for "Show all in Search".
     var canShowAllInSearch = false
     /// Why the folder isn't searched (access declined), shown in the palette.
@@ -312,9 +314,14 @@ final class OpenQuicklyController: NSObject, NSTextFieldDelegate, NSTableViewDat
     private func showRecent() {
         var rows: [Row] = []
         let available = Set(documentsInScope.map(\.path))
+        let places = context.places.filter { available.contains($0.path) }.prefix(8)
+        if !places.isEmpty {
+            rows.append(.header(String(localized: "Recent Places")))
+            rows += places.map(Row.item)
+        }
         let recent = context.recent.filter { available.contains($0) && $0 != context.currentPath }.prefix(10)
         if !recent.isEmpty {
-            rows.append(.header(String(localized: "Recent")))
+            rows.append(.header(String(localized: "Recent Files")))
             for path in recent {
                 rows.append(.item(QuickOpenItem(kind: .file, path: path, title: (path as NSString).lastPathComponent, highlights: [], line: nil, anchor: nil, score: 0)))
             }
@@ -543,6 +550,10 @@ private final class ResultCell: NSTableCellView {
         case .line:
             symbol = "arrow.right.to.line"
             kindName = String(localized: "Line")
+            location = item.path
+        case .place:
+            symbol = "clock.arrow.circlepath"
+            kindName = String(localized: "Recent place")
             location = item.path
         }
         if let line = item.line, item.kind != .line { location += " · " + String(localized: "line \(line)") }

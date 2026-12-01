@@ -339,6 +339,66 @@ final class FolderUITests: XCTestCase {
         XCTAssertEqual(app.windows.count, 2, "a window of its own")
     }
 
+    // MARK: Back and forward (spec §20.5)
+
+    @MainActor
+    func viewerHistory(_ expected: String) -> String {
+        let state = app.descendants(matching: .any).matching(identifier: "ViewerState").firstMatch
+        let deadline = Date().addingTimeInterval(8)
+        var value = ""
+        while Date() < deadline {
+            value = (state.value as? String ?? "").split(separator: " ").first { $0.hasPrefix("history=") }.map { String($0.dropFirst(8)) } ?? ""
+            if value == expected { return value }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return value
+    }
+
+    /// Switching files adds places; ⌘[ and ⌘] and the toolbar buttons move through them.
+    @MainActor
+    func testBackAndForwardAcrossFiles() throws {
+        let window = launch("-ProofsheetOpenFolder")
+        XCTAssertTrue(waitForTitle(containing: "README"))
+        XCTAssertTrue(row("notes.md").waitForExistence(timeout: 10))
+        row("notes.md").click()
+        XCTAssertTrue(waitForTitle(containing: "notes"))
+        XCTAssertEqual(viewerHistory("1/0"), "1/0")
+
+        // A heading in another file (Open Quickly) is another place.
+        app.typeKey("o", modifierFlags: [.command, .shift])
+        let field = app.textFields["OpenQuicklyField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("#endpoints")
+        XCTAssertEqual(quickState("selected", { $0.hasPrefix("heading:") }), "heading:docs/api/index.md:3")
+        field.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(waitForTitle(containing: "index"))
+        XCTAssertEqual(viewerHistory("2/0"), "2/0")
+
+        app.typeKey("[", modifierFlags: .command)
+        XCTAssertTrue(waitForTitle(containing: "notes"))
+        XCTAssertEqual(viewerHistory("1/1"), "1/1")
+        app.typeKey("[", modifierFlags: .command)
+        XCTAssertEqual(viewerHistory("0/2"), "0/2")
+        XCTAssertTrue(waitForTitle(containing: "README"), app.windows.allElementsBoundByIndex.map(\.title).joined(separator: " | "))
+        app.typeKey("]", modifierFlags: .command)
+        XCTAssertTrue(waitForTitle(containing: "notes"))
+
+        // The toolbar's Forward button.
+        let forward = window.descendants(matching: .any)["BackForward"].descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Forward")).firstMatch
+        XCTAssertTrue(forward.waitForExistence(timeout: 5))
+        forward.click()
+        XCTAssertTrue(waitForTitle(containing: "index"))
+        XCTAssertEqual(viewerHistory("2/0"), "2/0")
+
+        // Before typing, Open Quickly lists recent places.
+        app.typeKey("o", modifierFlags: [.command, .shift])
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeKey("a", modifierFlags: .command)
+        field.typeKey(.delete, modifierFlags: [])
+        XCTAssertEqual(quickState("selected", { $0.hasPrefix("place:") }), "place:notes.md:1")
+        field.typeKey(.escape, modifierFlags: [])
+    }
+
     // MARK: Link checking (spec §19.2)
 
     @MainActor

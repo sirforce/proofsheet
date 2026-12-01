@@ -58,7 +58,15 @@ final class DocumentViewController: NSSplitViewController {
         contentItem.minimumThickness = 320
         addSplitViewItem(contentItem)
 
-        tableOfContents.onSelectHeading = { [weak self] anchor in self?.scrollToHeading(anchor) }
+        tableOfContents.onSelectHeading = { [weak self] anchor in
+            self?.host?.recordCurrentPlace() // Back returns here (spec §20.5)
+            self?.scrollToHeading(anchor)
+        }
+        content.onAnchorJump = { [weak self] line in
+            guard let self, var place = currentPlace() else { return }
+            if !place.isEditing, let line { place.topLine = line }
+            host?.recordCurrentPlace(place)
+        }
         tableOfContents.onPrintSection = { [weak self] anchor in self?.printSection(anchor) }
         content.onSectionChange = { [weak self] anchor in
             // While editing, Contents follows the cursor instead (spec §19.5).
@@ -68,6 +76,9 @@ final class DocumentViewController: NSSplitViewController {
         editor.onSelectionChange = { [weak self] in
             self?.scheduleOutlineFollow()
             self?.scheduleWordCount()
+            if AppDelegate.isUITesting, let self {
+                content.lastCursorLine = Self.line(ofOffset: editor.textView.selectedRange().location, in: editor.text)
+            }
         }
         editor.properties.onSetScalar = { [weak self] property, value in
             self?.editFrontMatter { matter in
@@ -193,6 +204,10 @@ final class DocumentViewController: NSSplitViewController {
                 if let line = pendingRevealLine {
                     pendingRevealLine = nil
                     await content.scrollPreview(toSourceLine: Double(line))
+                }
+                if let line = pendingTopLine {
+                    pendingTopLine = nil
+                    await content.scrollPreview(toSourceLine: line)
                 }
                 if AppDelegate.isUITesting {
                     let elapsed = ContinuousClock.now - renderStart
@@ -588,6 +603,80 @@ final class DocumentViewController: NSSplitViewController {
 
     private var hasRendered = false
     private var pendingRevealLine: Int?
+    private var pendingTopLine: Double?
+
+    // MARK: Back and forward (spec §20.5)
+
+    /// Where this document is now: the line at the top, and in Edit mode the cursor.
+    func currentPlace() -> NavigationPlace? {
+        guard let url = markdownDocument?.fileURL else { return nil }
+        let path = url.standardizedFileURL.path(percentEncoded: false)
+        let editing = isEditing && editorItem?.isCollapsed == false
+        var place = NavigationPlace(path: path, topLine: 1, isEditing: editing)
+        if editing {
+            let cursor = editor.textView.selectedRange().location
+            place.cursor = cursor
+            place.cursorLine = Self.line(ofOffset: cursor, in: editor.text)
+            place.topLine = editor.topVisibleLine() ?? Double(place.cursorLine ?? 1)
+        } else {
+            place.topLine = content.topSourceLine ?? 1
+        }
+        let line = place.cursorLine ?? Int(place.topLine.rounded(.down))
+        let section = content.headings.last { ($0.sourceLine ?? .max) <= line }?.text
+        place.title = section.map { "\(url.lastPathComponent) — \($0)" } ?? url.lastPathComponent
+        return place
+    }
+
+    /// Goes back to a place in this document.
+    func restore(_ place: NavigationPlace) {
+        if place.isEditing, isEditing, editorItem?.isCollapsed == false, let cursor = place.cursor {
+            let length = (editor.text as NSString).length
+            editor.textView.setSelectedRange(NSRange(location: min(cursor, length), length: 0))
+            editor.scrollToLine(place.topLine)
+            window?.makeFirstResponder(editor.textView)
+            return
+        }
+        if hasRendered {
+            Task { await content.scrollPreview(toSourceLine: place.topLine) }
+        } else {
+            pendingTopLine = place.topLine
+        }
+    }
+
+    static func line(ofOffset offset: Int, in text: String) -> Int {
+        let units = text.utf16
+        var line = 1
+        var index = 0
+        for unit in units {
+            if index >= offset { break }
+            if unit == 0x0A { line += 1 }
+            index += 1
+        }
+        return line
+    }
+
+    /// Go ▸ Go to Line… (⌘L).
+    @objc func goToLine(_ sender: Any?) {
+        guard let window else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Go to Line")
+        let source = isEditing ? editor.text : (markdownDocument?.currentText ?? "")
+        let total = max(1, source.utf16.reduce(into: 1) { if $1 == 0x0A { $0 += 1 } })
+        alert.informativeText = String(localized: "Enter a line number (1–\(total)).")
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 200, height: 24))
+        field.placeholderString = String(localized: "Line")
+        field.setAccessibilityIdentifier("GoToLineField")
+        alert.accessoryView = field
+        alert.addButton(withTitle: String(localized: "Go"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn, let self else { return }
+            guard let line = Int(field.stringValue.trimmingCharacters(in: .whitespaces)), line >= 1 else { NSSound.beep(); return }
+            host?.recordCurrentPlace()
+            reveal(line: min(line, total))
+        }
+    }
 
     /// Shows a source line: selected in the editor in Edit mode, its block in the rendered page
     /// otherwise. `range` selects the exact match when it still fits the editor's text.

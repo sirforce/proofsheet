@@ -204,7 +204,11 @@ enum MainMenu {
 
         // Go (spec §20.4, §20.5)
         let go = submenu(String(localized: "Go"), in: main)
+        go.addItem(withTitle: String(localized: "Back"), action: #selector(HostWindowController.navigateBack(_:)), keyEquivalent: "[")
+        go.addItem(withTitle: String(localized: "Forward"), action: #selector(HostWindowController.navigateForward(_:)), keyEquivalent: "]")
+        go.addItem(.separator())
         go.addItem(item(String(localized: "Open Quickly…"), #selector(HostWindowController.showOpenQuickly(_:)), "o", [.command, .shift]))
+        go.addItem(withTitle: String(localized: "Go to Line…"), action: #selector(DocumentViewController.goToLine(_:)), keyEquivalent: "l")
 
         // Window
         let window = submenu(String(localized: "Window"), in: main)

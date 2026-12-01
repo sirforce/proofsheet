@@ -76,6 +76,8 @@ function wireLinks() {
       const target = document.getElementById('user-content-' + id) || document.getElementById(id) ||
         document.getElementsByName('user-content-' + id)[0]
       if (target) {
+        // Back returns here (spec §20.5).
+        post({ type: 'anchorJump', line: sourceMap.length ? sourceLineAtTop() : null })
         const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
         target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
       }
@@ -505,10 +507,11 @@ window.addEventListener('scroll', () => {
   requestAnimationFrame(() => {
     sectionScheduled = false
     reportSection()
-    // Only scrolling by the user drives the editor (not scrolls the host asked for).
-    if (sourceMap.length && performance.now() > programmaticScrollUntil) {
+    // Every scroll keeps the host's idea of the top line current (back/forward); only
+    // scrolling by the user drives the editor (not scrolls the host asked for).
+    if (sourceMap.length) {
       const line = sourceLineAtTop()
-      if (line !== null) post({ type: 'sourceLine', line })
+      if (line !== null) post({ type: 'sourceLine', line, user: performance.now() > programmaticScrollUntil })
     }
   })
 }, { passive: true })

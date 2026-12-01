@@ -2,6 +2,17 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-30 · Phase 9b: back and forward
+
+- **The model stores only where you left**, not where you are: each jump puts the current place (file, top source line, and in Edit mode the cursor) on the Back list, and Back/Forward capture the current place as they go. Positions are always current without tracking every scroll. Consecutive places on the same line (or the same cursor line while editing) merge. 100 places per list. Places in deleted files are skipped with a beep and dropped.
+- **The preview's top line is cached from its scroll events.** `runtime.js` now reports the top source line on every scroll, flagged user or programmatic; only user scrolls drive the editor, as before. A jump can then record its starting point synchronously, without a WebKit round trip that could race the jump. In-page `#anchor` links send `anchorJump` with the line before they scroll.
+- **Bug found: WKWebView answers `goBack:` and `goForward:` itself** (its own history, empty here). With the page focused, ⌘[ went to WebKit and did nothing. The window's actions are `navigateBack:` / `navigateForward:`.
+- **Recorded jumps:** file switches through `showFile` (Files, Open Quickly, links, Search results, Issues rows), Contents clicks, in-page heading links, Open Quickly in the same file, Go to Line, Issues rows in single-file windows. Scrolling and typing are not recorded.
+- **Edit mode is not re-entered by Back.** Going back to a place recorded while editing restores the cursor if the file is still in Edit mode, and otherwise the scroll position in the preview. Turning Edit mode on is an explicit command (spec §18.6), so Back doesn't make a file writable on its own.
+- **Gestures:** mouse buttons 4/5 and swipe events (trackpads set to swipe between pages with three fingers, Magic Mouse) go back and forward. **Two-finger scroll-swipe tracking is not implemented**: the preview (wide tables, code blocks) and the editor scroll horizontally, and taking over horizontal scrolls would break that. This is closest to the spec without harming scrolling. Revisit with edge detection if wanted.
+- **Toolbar:** Back/Forward is a two-segment control; press and hold, or right-click, for up to 20 places with their file and section. The toolbar's autosave identifier changed (`ProofsheetDocumentToolbar.2`) so saved layouts pick up the new item; earlier customizations reset once.
+- **Open Quickly's Recent Places** now come from this history.
+
 ## 2026-11-30 · Phase 9b: Open Quickly
 
 - **Matching** is a dynamic-programming fuzzy match (letters in order) over UTF-16 units: bonuses at the start, after `/`, after `- _ . space ( [ :`, and at camelCase humps; runs score higher than gaps. File results add a bonus when every letter falls in the file name, plus recency; heading results get a boost in the current file. Text is case- and diacritic-insensitive substrings, one result per line. Ties sort by path in byte order (deterministic and cheap; `localizedStandardCompare` in the sort cost more than the matching).
