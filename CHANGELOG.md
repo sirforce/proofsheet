@@ -1,12 +1,12 @@
 # Changelog
 
-## Unreleased — 1.2 (phases 8, 9 and 9b: folders, writing help, navigation)
+## 1.2.0 — 2026-11-30
 
 **Folders: open a whole docs folder or repository in one window.** File ▸ Open accepts folders (also Open Recent and the Dock icon).
 
 - **Files sidebar:** the folder's Markdown files and the folders that contain them; `.gitignore`, hidden folders and dependency folders (`node_modules`, `Pods`, …) are skipped unless View ▸ Show Ignored Files is on. The README opens first. Each file keeps its own scroll, zoom, Edit mode and unsaved edits while you switch; links to files in the folder open in the same window; the list follows changes on disk, including git and Terminal.
 - **Panes and browsing:** Files and Contents are separate panes, stacked or side by side, each resizable and hideable. Arrow through the Files list to read file after file without leaving the keyboard (Return moves into the document). Sort by name, date modified or size, with folders on top.
-- **Search pane (⇧⌘F):** searches what the reader sees (link text, not URLs or markup) or the raw source, with Match Case, Whole Word and Regular Expression toggles, and files to include or exclude (`docs/**`, `*.draft.md`). Results are grouped by file with counts; ↑↓ to move, ↩ to open, ⌥↩ in a new window, ⌘⌫ to dismiss. Unsaved edits are searched as typed.
+- **Search pane (⇧⌘F):** its own pane between Files and Contents, so Files stays in view; searches what the reader sees (link text, not URLs or markup) or the raw source, with Match Case, Whole Word and Regular Expression toggles, and files to include or exclude (`docs/**`, `*.draft.md`). Results are grouped by file with counts; ↑↓ to move, ↩ to open, ⌥↩ in a new window, ⌘⌫ to dismiss. Unsaved edits are searched as typed.
 - **Replace in Folder:** type a replacement and every result shows the change inline (old text struck through, new text beside it); Replace This Match on hover, or **Replace All…** with every change listed with a checkbox before anything is written. Open files change in their editor (one Undo each); other files are saved safely and can be reverted from the log.
 - **Link checking:** missing files and images, file names whose case differs (fine on a Mac, broken on github.com), missing headings in this or other files, undefined references and unused definitions. Underlined in the editor (dotted errors, dashed warnings) with the reason on hover; **Window ▸ Issues (⌥⌘L)** for the file or the whole folder, with **Fix…** when there's one obvious correction, and export as Markdown or CSV. Web links are listed, never fetched.
 - **Paste and drop images:** saved next to the document (in the folder its images already use, else `images/`) and linked at the cursor; never overwrites; pasted PNGs keep their exact bytes. Files inside the folder are linked where they are; files from outside are copied in.

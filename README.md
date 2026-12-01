@@ -20,7 +20,9 @@ Press <kbd>Space</kbd> on a `.md` file in Finder and see it the way GitHub shows
 - **Mermaid** (all 22 diagram types tested), **MathJax** math, **Shiki** syntax highlighting with GitHub's themes — all bundled, no network.
 - **Viewer** — table of contents, find with match count, page zoom, live reload, link handling, Show Source, Open in Editor (VS Code / Cursor at the heading you're reading).
 - **Printing and PDF** — native print sheet whose live preview is exactly what prints; margins (presets or custom, remembered per document), headers and footers, print a section or a selection. Text, header and footer stay inside each printer's printable area. Export as PDF with bookmarks, selectable text and clickable links.
-- **Edit mode (new in 1.1)** — native editor beside the live preview with linked scrolling and click to type; Format menu, syntax coloring, Show Invisibles, Paste as Markdown, regex Find and Replace. **Byte-exact saving**: a `git diff` shows only your edit — line endings, spaces, encoding and file metadata are untouched — with safe saves, Versions and a backup of the original.
+- **Folders and repositories (new in 1.2)** — open a folder: Files and Contents panes that honor `.gitignore`, a **Search** pane with Find and Replace across files (rendered text or source, include/exclude filters, every change previewed inline before anything is written), and **link checking** that catches missing files, images and headings and file-name case that would break on github.com, with one-click fixes.
+- **Writing help and navigation (new in 1.2)** — move and fold sections, front matter **Properties**, word count, **link autocomplete**, **Markdown lint** compatible with markdownlint, paste and drop images, table editing; **Open Quickly** (⇧⌘O) to any file, heading or line, browser-style **back and forward** (⌘[ ⌘]), a find bar, a cursor marker in the preview, and optional autosave with recovery copies.
+- **Edit mode** — native editor beside the live preview with linked scrolling and click to type; Format menu, syntax coloring, Show Invisibles, Paste as Markdown, regex Find and Replace. **Byte-exact saving**: a `git diff` shows only your edit — line endings, spaces, encoding and file metadata are untouched — with safe saves, Versions and a backup of the original.
 - **Changes from other apps** — keep yours, take theirs or compare side by side; nothing is merged or lost silently (editors, sync clients, `git checkout`).
 - **Light / Dark / Auto** — one remembered setting for the viewer and Quick Look; printing uses black text on white by default.
 - **Any drive** — external and network drives work fully, including images and links next to your files.
@@ -53,13 +55,21 @@ Press <kbd>Space</kbd> on a `.md` file in Finder and see it the way GitHub shows
 
 ![PDF export](docs/images/15-pdf-export.png)
 
-## Coming in 1.2: folders, writing help and navigation
+## Folders, writing help and navigation (1.2)
 
-Open a whole docs folder or repository: a **Files** sidebar that honors `.gitignore`, a **Search** pane with Find and Replace in Folder (rendered text or source, include/exclude filters, every change previewed before anything is written), **Open Quickly** (⇧⌘O) to jump to any file, heading or line, browser-style **back and forward** (⌘[ ⌘]), **link checking** with a Link Report and one-click fixes for broken links, anchors and file-name case that would break on github.com, **paste and drop images** into the editor, **table editing** (Tab between cells, Align Columns), and writing help: move and fold sections, a front matter **Properties** panel, word count and reading time, **link autocomplete**, and **Markdown lint** compatible with markdownlint. Editing gets a find bar, a cursor marker in the preview, and optional autosave with recovery copies. Details in [CHANGELOG.md](CHANGELOG.md); the full requirements are in [spec.md §19](spec.md).
+File ▸ Open accepts a folder or repository. Details in [CHANGELOG.md](CHANGELOG.md); the full requirements are in [spec.md §19–20](spec.md).
+
+![A folder window: Files and Contents panes beside the rendered README](docs/images/24-folder-window.png)
+
+| | |
+| :---: | :---: |
+| ![Search pane](docs/images/26-search-pane.png) <br> Search and Replace across files, previewed inline | ![Open Quickly](docs/images/27-open-quickly.png) <br> Open Quickly: files, headings and text |
+| ![Issues](docs/images/28-issues.png) <br> Issues: broken links and style, with fixes | ![Cursor marker](docs/images/29-cursor-marker.png) <br> The preview marks the block you're editing |
+| ![Properties](docs/images/30-properties.png) <br> Front matter as properties | ![Folder window, dark](docs/images/25-folder-dark.png) <br> Dark appearance |
 
 ## Install
 
-1. Download **Proofsheet-1.1.0.dmg** from [Releases](https://github.com/sirforce/proofsheet/releases) (signed with Developer ID and notarized by Apple).
+1. Download **Proofsheet-1.2.0.dmg** from [Releases](https://github.com/sirforce/proofsheet/releases) (signed with Developer ID and notarized by Apple).
 2. Drag **Proofsheet** to Applications and open it once — the Quick Look extensions register automatically.
 3. Press <kbd>Space</kbd> on any Markdown file in Finder.
 
