@@ -9,18 +9,25 @@ import Foundation
 final class FolderWatcher {
     private var stream: FSEventStreamRef?
     private let onChange: @MainActor () -> Void
+    private let onGitChange: (@MainActor () -> Void)?
 
-    init(url: URL, onChange: @escaping @MainActor () -> Void) {
+    /// `onGitChange`: the repository's index, HEAD or refs changed (git status, spec §21.4), when
+    /// `.git` is inside the watched folder.
+    init(url: URL, onChange: @escaping @MainActor () -> Void, onGitChange: (@MainActor () -> Void)? = nil) {
         self.onChange = onChange
+        self.onGitChange = onGitChange
         var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(),
                                            retain: nil, release: nil, copyDescription: nil)
         let callback: FSEventStreamCallback = { _, info, count, paths, _, _ in
             guard let info else { return }
             // Changes inside .git (every git command) don't change the tree.
-            let changed = unsafeBitCast(paths, to: NSArray.self) as? [String] ?? []
-            guard changed.prefix(count).contains(where: { !$0.contains("/.git/") && !$0.hasSuffix("/.git") }) else { return }
+            let changed = Array((unsafeBitCast(paths, to: NSArray.self) as? [String] ?? []).prefix(count))
+            let tree = changed.contains { !$0.contains("/.git/") && !$0.hasSuffix("/.git") }
+            let git = changed.contains { $0.hasSuffix("/.git/index") || $0.hasSuffix("/.git/HEAD") || $0.contains("/.git/refs/") || $0.hasSuffix("/.git/packed-refs") }
+            guard tree || git else { return }
             MainActor.assumeIsolated {
-                Unmanaged<FolderWatcher>.fromOpaque(info).takeUnretainedValue().onChange()
+                let watcher = Unmanaged<FolderWatcher>.fromOpaque(info).takeUnretainedValue()
+                if tree { watcher.onChange() } else { watcher.onGitChange?() }
             }
         }
         let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagWatchRoot)

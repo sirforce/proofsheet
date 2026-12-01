@@ -25,6 +25,17 @@ public struct FolderTree: Sendable, Equatable {
         public var modified: Date = .distantPast
         public var size: Int = 0
         public var id: String { relativePath }
+
+        public init(name: String, relativePath: String, isDirectory: Bool, isIgnored: Bool = false, children: [Node] = [],
+                    modified: Date = .distantPast, size: Int = 0) {
+            self.name = name
+            self.relativePath = relativePath
+            self.isDirectory = isDirectory
+            self.isIgnored = isIgnored
+            self.children = children
+            self.modified = modified
+            self.size = size
+        }
     }
 
     /// How the Files sidebar orders a folder's contents (spec §19.1; owner request).

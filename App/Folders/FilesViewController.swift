@@ -7,11 +7,51 @@ final class FilesViewController: NSViewController, NSOutlineViewDataSource, NSOu
     final class Item {
         let node: FolderTree.Node
         let children: [Item]
+        /// The "Deleted" group of git status (spec §21.4), and the deleted files in it: shown,
+        /// never opened, renamed or moved.
+        let isDeletedGroup: Bool
+        let isDeleted: Bool
         init(_ node: FolderTree.Node) {
             self.node = node
             children = node.children.map(Item.init)
+            isDeletedGroup = false
+            isDeleted = false
+        }
+        init(deleted paths: [String]) {
+            node = FolderTree.Node(name: String(localized: "Deleted"), relativePath: "", isDirectory: true)
+            children = paths.map { Item(deletedFile: $0) }
+            isDeletedGroup = true
+            isDeleted = false
+        }
+        private init(deletedFile path: String) {
+            node = FolderTree.Node(name: path, relativePath: path, isDirectory: false)
+            children = []
+            isDeletedGroup = false
+            isDeleted = true
+        }
+        var isSynthetic: Bool { isDeletedGroup || isDeleted }
+    }
+
+    /// Git status marks (spec §21.4).
+    var gitStatus = GitStatus() {
+        didSet {
+            guard gitStatus != oldValue else { return }
+            changedFolders = Set(gitStatus.states.keys.flatMap { path in
+                var folders: [String] = []
+                var folder = (path as NSString).deletingLastPathComponent
+                while !folder.isEmpty { folders.append(folder); folder = (folder as NSString).deletingLastPathComponent }
+                return folders
+            })
+            if let tree = lastTree { update(tree) }
         }
     }
+    /// UI testing: the git marks, "path:state,…" ("-" for none).
+    var testingGit = "" { didSet { outline.setAccessibilityValue(testingGit) } }
+    /// Why there are no git marks (an unsupported repository), for the pane's tooltip.
+    var gitUnavailableReason: String? { didSet { outline.toolTip = gitUnavailableReason } }
+    private var changedFolders: Set<String> = []
+    private var lastTree: FolderTree?
+    private var deletedGroup: Item?
 
     /// A file was chosen (path relative to the folder).
     var onSelectFile: ((String) -> Void)?
@@ -97,14 +137,19 @@ final class FilesViewController: NSViewController, NSOutlineViewDataSource, NSOu
     func update(_ tree: FolderTree) {
         loadViewIfNeeded()
         let expanded = Set(itemsByPath.values.filter { outline.isItemExpanded($0) }.map(\.node.relativePath))
-        let selected = (outline.item(atRow: outline.selectedRow) as? Item)?.node.relativePath
+        lastTree = tree
+        let selected = (outline.item(atRow: outline.selectedRow) as? Item).flatMap { $0.isSynthetic ? nil : $0.node.relativePath }
+        let deletedExpanded = deletedGroup.map { outline.isItemExpanded($0) } ?? false
         roots = tree.root.children.map(Item.init)
         itemsByPath = [:]
         func index(_ item: Item) { itemsByPath[item.node.relativePath] = item; item.children.forEach(index) }
         roots.forEach(index)
+        deletedGroup = gitStatus.deleted.isEmpty ? nil : Item(deleted: gitStatus.deleted)
+        if let deletedGroup { roots.append(deletedGroup) }
         suppressSelection = true
         outline.reloadData()
         for path in expanded.sorted() { if let item = itemsByPath[path] { outline.expandItem(item) } }
+        if deletedExpanded, let deletedGroup { outline.expandItem(deletedGroup) }
         if let selected { select(selected) }
         suppressSelection = false
         emptyLabel.isHidden = tree.fileCount > 0
@@ -162,13 +207,21 @@ final class FilesViewController: NSViewController, NSOutlineViewDataSource, NSOu
         let id = NSUserInterfaceItemIdentifier("FileCell")
         let cell = outlineView.makeView(withIdentifier: id, owner: self) as? FileCell ?? FileCell(identifier: id)
         let node = item.node
+        if item.isSynthetic {
+            cell.configure(name: node.name, isFolder: item.isDeletedGroup, isIgnored: false, isEdited: false,
+                           git: item.isDeleted ? .deleted : nil, deletedGroup: item.isDeletedGroup)
+            return cell
+        }
         let edited = !node.isDirectory && isEdited(node.relativePath)
-        cell.configure(name: node.name, isFolder: node.isDirectory, isIgnored: node.isIgnored, isEdited: edited)
+        let git: FileCell.GitMark? = node.isDirectory
+            ? (changedFolders.contains(node.relativePath) ? .changedInside : nil)
+            : gitStatus.states[node.relativePath].map { $0 == .modified ? .modified : ($0 == .added ? .added : .untracked) }
+        cell.configure(name: node.name, isFolder: node.isDirectory, isIgnored: node.isIgnored, isEdited: edited, git: git)
         return cell
     }
 
     func outlineViewSelectionDidChange(_ notification: Notification) {
-        guard !suppressSelection, let item = outline.item(atRow: outline.selectedRow) as? Item, !item.node.isDirectory else { return }
+        guard !suppressSelection, let item = outline.item(atRow: outline.selectedRow) as? Item, !item.node.isDirectory, !item.isSynthetic else { return }
         onSelectFile?(item.node.relativePath)
     }
 
@@ -176,7 +229,7 @@ final class FilesViewController: NSViewController, NSOutlineViewDataSource, NSOu
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let item = outline.clickedRow >= 0 ? outline.item(atRow: outline.clickedRow) as? Item : nil
+        let item = (outline.clickedRow >= 0 ? outline.item(atRow: outline.clickedRow) as? Item : nil).flatMap { $0.isSynthetic ? nil : $0 }
         let folder = item.map { $0.node.isDirectory ? $0.node.relativePath : ($0.node.relativePath as NSString).deletingLastPathComponent } ?? ""
         func add(_ title: String, _ action: Selector, _ value: Any?) {
             let entry = NSMenuItem(title: title, action: action, keyEquivalent: "")
@@ -201,14 +254,20 @@ final class FilesViewController: NSViewController, NSOutlineViewDataSource, NSOu
 
     /// The folder for New File / New Folder from the menu bar: the selection's folder.
     var selectedFolder: String {
-        guard let item = outline.item(atRow: outline.selectedRow) as? Item else { return "" }
+        guard let item = realItem(outline.selectedRow) else { return "" }
         return item.node.isDirectory ? item.node.relativePath : (item.node.relativePath as NSString).deletingLastPathComponent
     }
 
-    var selectedPath: String? { (outline.item(atRow: outline.selectedRow) as? Item)?.node.relativePath }
+    var selectedPath: String? { realItem(outline.selectedRow)?.node.relativePath }
+
+    /// A row's file or folder (nil for the git "Deleted" group and its entries).
+    private func realItem(_ row: Int) -> Item? {
+        guard row >= 0, let item = outline.item(atRow: row) as? Item, !item.isSynthetic else { return nil }
+        return item
+    }
 
     func trashSelection() {
-        let paths = outline.selectedRowIndexes.compactMap { (outline.item(atRow: $0) as? Item)?.node.relativePath }
+        let paths = outline.selectedRowIndexes.compactMap { realItem($0)?.node.relativePath }
         if paths.isEmpty { NSSound.beep() } else { onTrash?(paths) }
     }
 
@@ -224,7 +283,7 @@ final class FilesViewController: NSViewController, NSOutlineViewDataSource, NSOu
     }
 
     func beginRename(row: Int) {
-        guard row >= 0, let item = outline.item(atRow: row) as? Item,
+        guard let item = realItem(row),
               let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: true) as? NSTableCellView, let field = cell.textField else { return }
         renaming = (item.node.relativePath, field)
         field.isEditable = true
@@ -267,14 +326,14 @@ final class FilesViewController: NSViewController, NSOutlineViewDataSource, NSOu
     // MARK: Drag and drop onto folders (spec §21.1)
 
     func outlineView(_ outlineView: NSOutlineView, pasteboardWriterForItem item: Any) -> (any NSPasteboardWriting)? {
-        guard let item = item as? Item, let rootURL else { return nil }
+        guard let item = item as? Item, !item.isSynthetic, let rootURL else { return nil }
         return rootURL.appending(path: item.node.relativePath) as NSURL
     }
 
     func outlineView(_ outlineView: NSOutlineView, validateDrop info: any NSDraggingInfo, proposedItem item: Any?, proposedChildIndex index: Int) -> NSDragOperation {
         guard (info.draggingSource as? NSOutlineView) === outline else { return [] }
         let target = item as? Item
-        if let target, !target.node.isDirectory { return [] }
+        if let target, !target.node.isDirectory || target.isSynthetic { return [] }
         // Drop on a folder (or the top level), never into itself or where it already is.
         outlineView.setDropItem(target, dropChildIndex: NSOutlineViewDropOnItemIndex)
         let folder = target?.node.relativePath ?? ""
@@ -312,6 +371,8 @@ private final class FileCell: NSTableCellView {
     private let editedDot = NSImageView()
     /// Without unsaved changes the dot takes no room, so names get the full width.
     private lazy var collapsedDot = editedDot.widthAnchor.constraint(equalToConstant: 0)
+    private let gitLabel = NSTextField(labelWithString: "")
+    private lazy var collapsedGit = gitLabel.widthAnchor.constraint(equalToConstant: 0)
 
     init(identifier: NSUserInterfaceItemIdentifier) {
         super.init(frame: .zero)
@@ -322,7 +383,10 @@ private final class FileCell: NSTableCellView {
         editedDot.image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: String(localized: "Edited"))
         editedDot.symbolConfiguration = .init(pointSize: 6, weight: .regular)
         editedDot.contentTintColor = .secondaryLabelColor
-        for view in [icon, label, editedDot] as [NSView] {
+        gitLabel.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+        gitLabel.alignment = .right
+        gitLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        for view in [icon, label, editedDot, gitLabel] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -335,7 +399,9 @@ private final class FileCell: NSTableCellView {
             label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 5),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
             editedDot.leadingAnchor.constraint(greaterThanOrEqualTo: label.trailingAnchor, constant: 4),
-            editedDot.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            gitLabel.leadingAnchor.constraint(equalTo: editedDot.trailingAnchor, constant: 3),
+            gitLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            gitLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
             editedDot.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -344,17 +410,56 @@ private final class FileCell: NSTableCellView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    func configure(name: String, isFolder: Bool, isIgnored: Bool, isEdited: Bool) {
+    /// Git status (spec §21.4).
+    enum GitMark {
+        case modified, added, untracked, deleted, changedInside
+
+        var letter: String? {
+            switch self {
+            case .modified: "M"
+            case .added, .untracked: "U"
+            case .deleted: "D"
+            case .changedInside: nil
+            }
+        }
+
+        var words: String {
+            switch self {
+            case .modified: String(localized: "modified")
+            case .added: String(localized: "added")
+            case .untracked: String(localized: "untracked")
+            case .deleted: String(localized: "deleted")
+            case .changedInside: String(localized: "changes inside")
+            }
+        }
+
+        var color: NSColor {
+            switch self {
+            case .modified: .systemOrange
+            case .added, .untracked: .systemGreen
+            case .deleted: .systemRed
+            case .changedInside: .secondaryLabelColor
+            }
+        }
+    }
+
+    func configure(name: String, isFolder: Bool, isIgnored: Bool, isEdited: Bool, git: GitMark? = nil, deletedGroup: Bool = false) {
         textField?.stringValue = name
-        textField?.textColor = isIgnored ? .tertiaryLabelColor : .labelColor
-        imageView?.image = NSImage(systemSymbolName: isFolder ? "folder" : "doc.text", accessibilityDescription: nil)
-        imageView?.alphaValue = isIgnored ? 0.5 : 1
+        textField?.textColor = isIgnored || git == .deleted ? .tertiaryLabelColor : .labelColor
+        let symbol = deletedGroup ? "trash" : (isFolder ? "folder" : "doc.text")
+        imageView?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        imageView?.alphaValue = isIgnored || git == .deleted ? 0.5 : 1
         editedDot.isHidden = !isEdited
         collapsedDot.isActive = !isEdited
-        toolTip = name
+        gitLabel.stringValue = git.flatMap(\.letter) ?? (git == .changedInside ? "•" : "")
+        gitLabel.textColor = git?.color ?? .secondaryLabelColor
+        gitLabel.isHidden = git == nil
+        collapsedGit.isActive = git == nil
+        toolTip = git.map { "\(name) (\($0.words))" } ?? name
         var label = name
         if isIgnored { label += ", " + String(localized: "ignored") }
         if isEdited { label += ", " + String(localized: "edited") }
+        if let git { label += ", " + git.words }
         setAccessibilityLabel(label)
     }
 }

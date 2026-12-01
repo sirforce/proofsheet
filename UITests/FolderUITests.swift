@@ -408,30 +408,73 @@ final class FolderUITests: XCTestCase {
 
     /// Compare With… against the last commit, read by Proofsheet's own git reader, in source and
     /// rendered views. The repository lives under ~/Library/Caches (readable by the sandboxed app).
+    /// Runs git for a test repository. The real binary: /usr/bin/git runs xcrun, which refuses to
+    /// run in the (sandboxed) test runner.
+    func runGit(_ arguments: [String], in repo: URL, home: URL) throws {
+        let process = Process()
+        let candidates = ["/Applications/Xcode.app/Contents/Developer/usr/bin/git", "/Library/Developer/CommandLineTools/usr/bin/git",
+                          "/opt/homebrew/bin/git", "/usr/local/bin/git"]
+        let binary = try XCTUnwrap(candidates.first { FileManager.default.isExecutableFile(atPath: $0) }, "no git binary for the test")
+        process.executableURL = URL(fileURLWithPath: binary)
+        process.arguments = arguments
+        process.currentDirectoryURL = repo
+        process.environment = ["GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid", "GIT_COMMITTER_NAME": "Test",
+                               "GIT_COMMITTER_EMAIL": "test@example.invalid", "HOME": home.path, "PATH": "/usr/bin:/bin"]
+        let errors = Pipe()
+        process.standardError = errors
+        try process.run()
+        let message = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0, "git \(arguments.joined(separator: " ")): \(message)")
+    }
+
+    /// Files marks modified, untracked and deleted files and follows changes (spec §21.4).
+    @MainActor
+    func testGitStatusMarksInFiles() throws {
+        let base = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Caches/ProofsheetUITests-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let repo = base.appending(path: "project", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: repo.appending(path: "docs"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        func git(_ arguments: String...) throws { try runGit(arguments, in: repo, home: base) }
+        func write(_ path: String, _ text: String) throws { try Data(text.utf8).write(to: repo.appending(path: path)) }
+        try git("init", "-q", "-b", "main")
+        for name in ["README.md", "docs/guide.md", "old.md"] { try write(name, "# \(name)\n") }
+        try git("add", "-A")
+        try git("commit", "-q", "-m", "first")
+        try write("docs/guide.md", "# Guide, changed\n")
+        try write("new.md", "# New\n")
+        try FileManager.default.removeItem(at: repo.appending(path: "old.md"))
+
+        app = XCUIApplication()
+        app.launchArguments = ["-ProofsheetUITesting", "-ProofsheetOpenFolder", repo.path]
+        app.launch()
+        XCTAssertTrue(waitForTitle(containing: "README"))
+        func marks(_ expected: String) -> String {
+            let deadline = Date().addingTimeInterval(10)
+            var value = ""
+            while Date() < deadline {
+                value = files.value as? String ?? ""
+                if value == expected { break }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            }
+            return value
+        }
+        XCTAssertEqual(marks("docs/guide.md:modified,new.md:untracked,old.md:deleted"), "docs/guide.md:modified,new.md:untracked,old.md:deleted")
+        XCTAssertTrue(row("Deleted").exists, "deleted files are listed in their own group")
+        XCTAssertTrue(files.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "docs, changes inside")).firstMatch.exists)
+
+        try git("add", "-A") // staging: index only, the tree doesn't change
+        try git("commit", "-q", "-m", "second")
+        XCTAssertEqual(marks("-"), "-", "a commit clears the marks")
+    }
+
     @MainActor
     func testCompareWithLastCommit() throws {
         let base = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Caches/ProofsheetUITests-\(UUID().uuidString)", directoryHint: .isDirectory)
         let repo = base.appending(path: "project", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: base) }
-        func git(_ arguments: String...) throws {
-            let process = Process()
-            // The real binary: /usr/bin/git runs xcrun, which refuses to run in the (sandboxed) test runner.
-            let candidates = ["/Applications/Xcode.app/Contents/Developer/usr/bin/git", "/Library/Developer/CommandLineTools/usr/bin/git",
-                              "/opt/homebrew/bin/git", "/usr/local/bin/git"]
-            let binary = try XCTUnwrap(candidates.first { FileManager.default.isExecutableFile(atPath: $0) }, "no git binary for the test")
-            process.executableURL = URL(fileURLWithPath: binary)
-            process.arguments = arguments
-            process.currentDirectoryURL = repo
-            process.environment = ["GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid", "GIT_COMMITTER_NAME": "Test",
-                                   "GIT_COMMITTER_EMAIL": "test@example.invalid", "HOME": base.path, "PATH": "/usr/bin:/bin"]
-            let errors = Pipe()
-            process.standardError = errors
-            try process.run()
-            let message = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-            process.waitUntilExit()
-            XCTAssertEqual(process.terminationStatus, 0, "git \(arguments.joined(separator: " ")): \(message)")
-        }
+        func git(_ arguments: String...) throws { try runGit(arguments, in: repo, home: base) }
         try git("init", "-q", "-b", "main")
         try Data("# Project\n\nThe old paragraph.\n\nUnchanged ending.\n".utf8).write(to: repo.appending(path: "README.md"))
         try git("add", "-A")

@@ -133,7 +133,8 @@ final class FolderWindowController: HostWindowController {
                 if shows != self.showsIgnoredFiles { self.showsIgnoredFiles = shows; self.rescan() }
             }
         }
-        watcher = FolderWatcher(url: rootURL) { [weak self] in self?.rescan() }
+        watcher = FolderWatcher(url: rootURL, onChange: { [weak self] in self?.rescan() },
+                                onGitChange: { [weak self] in self?.refreshGitStatus() })
         if (try? rootURL.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal == false {
             pollTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.rescan() }
@@ -167,6 +168,7 @@ final class FolderWindowController: HostWindowController {
             self.tree = tree
             showTree()
             updateIndex(paths: tree.filePaths)
+            refreshGitStatus()
             if let current = activeDocument?.markdownDocument?.fileURL, let path = relativePath(of: current) {
                 filesPane.files.select(path)
             } else if opensReadmeAfterScan, activeDocument == nil, let readme = Self.readme(in: tree) {
@@ -420,6 +422,49 @@ final class FolderWindowController: HostWindowController {
         let pending = afterScan
         afterScan = []
         pending.forEach { $0() }
+    }
+
+    // MARK: Git status in Files (spec §21.4)
+
+    private var gitTask: Task<Void, Never>?
+    private var lastGitRead = Date.distantPast
+
+    /// Reads git status off the main thread, at most once a second.
+    private func refreshGitStatus() {
+        guard let tree else { return }
+        var paths: [String] = []
+        func collect(_ node: FolderTree.Node) {
+            if node.isIgnored { return } // git doesn't report ignored files
+            if !node.isDirectory { paths.append(node.relativePath) }
+            node.children.forEach(collect)
+        }
+        tree.root.children.forEach(collect)
+        let listed = paths
+        gitTask?.cancel()
+        let root = rootURL
+        let wait = max(0, 1 - Date().timeIntervalSince(lastGitRead))
+        gitTask = Task { @MainActor [weak self] in
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            guard !Task.isCancelled else { return }
+            let result = await Task.detached(priority: .utility) { Result { try GitStatus.read(folder: root, paths: listed) } }.value
+            guard let self, !Task.isCancelled else { return }
+            lastGitRead = Date()
+            let files = filesPane.files
+            switch result {
+            case .success(let status):
+                files.gitStatus = status
+                files.gitUnavailableReason = nil
+            case .failure(let error):
+                files.gitStatus = GitStatus()
+                let unsupported = error as? GitRepository.Unsupported
+                files.gitUnavailableReason = unsupported == .notInRepository ? nil
+                    : String(localized: "No git status: \(unsupported?.reason ?? error.localizedDescription)")
+            }
+            if AppDelegate.isUITesting {
+                let marks = files.gitStatus.states.sorted { $0.key < $1.key }.map { "\($0.key):\($0.value.rawValue)" } + files.gitStatus.deleted.map { "\($0):deleted" }
+                files.testingGit = marks.isEmpty ? "-" : marks.joined(separator: ",")
+            }
+        }
     }
 
     // MARK: File management (spec §21.1, §21.2)
