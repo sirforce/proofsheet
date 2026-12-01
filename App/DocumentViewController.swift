@@ -1256,6 +1256,43 @@ final class DocumentViewController: NSSplitViewController {
         }
     }
 
+    // MARK: Export as Word (spec §19.12)
+
+    @objc func exportAsWord(_ sender: Any?) {
+        guard let window, let lastPage else { return }
+        let url = markdownDocument?.fileURL
+        let wordType = UTType("org.openxmlformats.wordprocessingml.document") ?? UTType(filenameExtension: "docx") ?? .data
+        if AppDelegate.isUITesting {
+            let destination = FileManager.default.temporaryDirectory.appending(path: "ui-export-\(UUID().uuidString).docx")
+            Task { await exportWord(page: lastPage, to: destination) }
+            return
+        }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [wordType]
+        panel.nameFieldStringValue = (url?.deletingPathExtension().lastPathComponent ?? "Untitled") + ".docx"
+        if let directory = url?.deletingLastPathComponent() { panel.directoryURL = directory }
+        panel.isExtensionHidden = false
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let destination = panel.url, let self else { return }
+            Task { @MainActor in await self.exportWord(page: lastPage, to: destination) }
+        }
+    }
+
+    private func exportWord(page: (html: String, features: RenderedDocument.Features, title: String?), to destination: URL) async {
+        let url = markdownDocument?.fileURL
+        let source = isEditing ? editor.text : (markdownDocument?.currentText ?? "")
+        let metadata = ExportMetadata.make(source: source, firstHeading: page.title, fileURL: url)
+        do {
+            let docx = try await DOCXExporter.export(page: page.html, documentURL: url, metadata: metadata,
+                                                     allowRemoteImages: ProofsheetSettings.load().loadRemoteImagesInViewer)
+            try docx.write(to: destination, options: .atomic)
+            logger.info("Exported Word document: \(docx.count, privacy: .public) bytes")
+            content.lastExport = "docx:\(docx.count)"
+        } catch {
+            presentError(error)
+        }
+    }
+
     // MARK: Validation
 
     // MARK: Edit mode (spec §18.4)
@@ -1680,7 +1717,7 @@ final class DocumentViewController: NSSplitViewController {
         case #selector(setAppearanceLight(_:)): item.state = ProofsheetSettings.load().appearance == .light ? .on : .off; return true
         case #selector(setAppearanceDark(_:)): item.state = ProofsheetSettings.load().appearance == .dark ? .on : .off; return true
         case #selector(exportAsPDF(_:)), #selector(printWholeDocument(_:)): return lastPage != nil && activePrintJob == nil
-        case #selector(exportAsHTML(_:)), #selector(exportAsEPUB(_:)), #selector(copyAsRichText(_:)): return lastPage != nil
+        case #selector(exportAsHTML(_:)), #selector(exportAsEPUB(_:)), #selector(exportAsWord(_:)), #selector(copyAsRichText(_:)): return lastPage != nil
         case #selector(openInEditor(_:)):
             item.title = EditorLauncher.menuTitle(for: markdownDocument?.fileURL)
             return markdownDocument?.fileURL != nil

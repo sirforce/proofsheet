@@ -52,6 +52,7 @@ enum MainMenu {
         export.addItem(withTitle: String(localized: "PDF…"), action: #selector(DocumentViewController.exportAsPDF(_:)), keyEquivalent: "")
         export.addItem(withTitle: String(localized: "HTML…"), action: #selector(DocumentViewController.exportAsHTML(_:)), keyEquivalent: "")
         export.addItem(withTitle: String(localized: "EPUB…"), action: #selector(DocumentViewController.exportAsEPUB(_:)), keyEquivalent: "")
+        export.addItem(withTitle: String(localized: "Word Document…"), action: #selector(DocumentViewController.exportAsWord(_:)), keyEquivalent: "")
         file.addItem(withTitle: String(localized: "Export As"), action: nil, keyEquivalent: "").submenu = export
         file.addItem(.separator())
         file.addItem(item(String(localized: "Page Setup…"), #selector(NSDocument.runPageLayout(_:)), "p", [.command, .shift]))

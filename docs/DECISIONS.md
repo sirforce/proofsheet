@@ -2,6 +2,13 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-30 · Phase 10: Export as Word, written in-house
+
+- **The pipeline:** render offscreen (as for HTML), embed local images, lay the page out once more in a light offscreen view, snapshot diagrams and math at 2× (as for Copy as Rich Text), then walk the laid-out page into blocks and runs (headings, paragraphs with bold/italic/strikethrough/code/links/super- and subscript, lists, tables with header rows and alignment, code, quotes, alerts, images, rules) and write WordprocessingML.
+- **What Word gets:** built-in `heading 1–6` styles with outline levels (the navigation pane and the Table of Contents feature work), numbering definitions for bulleted and numbered lists (each list restarts, nested levels indent), native tables (`Table` style plus borders on each table, header row repeats across pages), Menlo code with shading, links as hyperlinks (web) or bookmark links (in the document; bookmarks on headings), images as DrawingML pictures at their layout size (at most 6.5 in wide) with alt text, alerts and quotes as bordered paragraph styles, task boxes ☐/☑. Front matter goes to the document properties (title, author, language), not the body.
+- **Checks:** every XML part parses; `textutil -info` identifies Office Open XML and `textutil -convert txt` reads the text; AppKit's own Word reader reads the table back as a table (it doesn't load DrawingML pictures, so images are checked in the package); Quick Look renders it (headings, table, math images, code, links). Exporting twice gives identical bytes (no dates in the properties).
+- **Found by looking:** Quick Look ignored the table style (no borders) and the document-default font (serif); borders now also sit on each table and the Normal style names its font.
+
 ## 2026-11-30 · Phase 10: Export as EPUB
 
 - **EPUBCheck v5.4.0 is the oracle** (test-time only, `scripts/fetch-epubcheck.sh`). Both test books (a three-part book with front matter, cross-chapter links, a table, task lists, inline and display math, code and an alert; the showcase README with diagrams, math and an image) pass with **0 errors and 0 warnings** (one info: MathJax's embedded font type).
