@@ -199,3 +199,15 @@ math-renderer mjx-container svg { overflow: visible; }
 @media (prefers-contrast: more) { #ps-cursor-marker { background: color-mix(in srgb, AccentColor 16%, transparent); } }
 @media (prefers-reduced-motion: reduce) { #ps-cursor-marker { transition: none; } }
 @media print { #ps-cursor-marker { display: none !important; } }
+
+/* Rendered comparison (spec §19.15): changed blocks, tinted with a bar like the cursor marker. */
+.ps-diff-added, .ps-diff-removed, .ps-diff-changed { border-radius: 4px; box-shadow: -10px 0 0 -6px var(--ps-diff-bar); background-color: var(--ps-diff-fill); }
+.ps-diff-added { --ps-diff-bar: rgb(26, 127, 55); --ps-diff-fill: rgba(46, 160, 67, 0.12); }
+.ps-diff-removed { --ps-diff-bar: rgb(207, 34, 46); --ps-diff-fill: rgba(248, 81, 73, 0.12); }
+.ps-diff-changed { --ps-diff-bar: rgb(154, 103, 0); --ps-diff-fill: rgba(212, 167, 44, 0.16); }
+@media (prefers-color-scheme: dark) {
+  .ps-diff-added { --ps-diff-bar: rgb(63, 185, 80); --ps-diff-fill: rgba(46, 160, 67, 0.18); }
+  .ps-diff-removed { --ps-diff-bar: rgb(248, 81, 73); --ps-diff-fill: rgba(248, 81, 73, 0.18); }
+  .ps-diff-changed { --ps-diff-bar: rgb(210, 153, 34); --ps-diff-fill: rgba(187, 128, 9, 0.22); }
+}
+@media print { .ps-diff-added, .ps-diff-removed, .ps-diff-changed { box-shadow: none; background: none; } }

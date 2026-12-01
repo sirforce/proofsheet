@@ -690,6 +690,15 @@ window.Proofsheet = {
     return null
   },
   sourceLineAtTop() { return sourceLineAtTop() },
+
+  /** Rendered comparison (spec §19.15): tints top-level blocks, { index: 'added' | 'removed' |
+   * 'changed' }. Classes set by the runtime, never part of the document's HTML. */
+  tintBlocks(tints) {
+    const blocks = documentBlocks()
+    for (const block of blocks) block.classList.remove('ps-diff-added', 'ps-diff-removed', 'ps-diff-changed')
+    for (const [index, kind] of Object.entries(tints ?? {})) blocks[Number(index)]?.classList.add('ps-diff-' + kind)
+    return Object.keys(tints ?? {}).length
+  },
   ready: main(),
 
   /** Export as HTML (spec §19.10): the rendered article, static. Diagrams, math and highlighting

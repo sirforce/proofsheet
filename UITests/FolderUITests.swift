@@ -351,6 +351,51 @@ final class FolderUITests: XCTestCase {
         XCTAssertEqual(app.windows.count, 2, "a window of its own")
     }
 
+    // MARK: Compare With (spec §19.15)
+
+    /// Compare With… against the last commit, read by Proofsheet's own git reader, in source and
+    /// rendered views. The repository lives under ~/Library/Caches (readable by the sandboxed app).
+    @MainActor
+    func testCompareWithLastCommit() throws {
+        let base = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Caches/ProofsheetUITests-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let repo = base.appending(path: "project", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        func git(_ arguments: String...) throws {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+            process.arguments = arguments
+            process.currentDirectoryURL = repo
+            process.environment = ["GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid", "GIT_COMMITTER_NAME": "Test",
+                                   "GIT_COMMITTER_EMAIL": "test@example.invalid", "HOME": base.path, "PATH": "/usr/bin:/bin"]
+            try process.run()
+            process.waitUntilExit()
+            XCTAssertEqual(process.terminationStatus, 0, "git \(arguments.joined(separator: " "))")
+        }
+        try git("init", "-q", "-b", "main")
+        try Data("# Project\n\nThe old paragraph.\n\nUnchanged ending.\n".utf8).write(to: repo.appending(path: "README.md"))
+        try git("add", "-A")
+        try git("commit", "-q", "-m", "first")
+        try Data("# Project\n\nThe new paragraph.\n\nUnchanged ending.\n\nAn added paragraph.\n".utf8).write(to: repo.appending(path: "README.md"))
+
+        app = XCUIApplication()
+        app.launchArguments = ["-ProofsheetUITesting", "-ProofsheetOpenFolder", repo.path]
+        app.launch()
+        XCTAssertTrue(waitForTitle(containing: "README"))
+        app.menuBars.menuBarItems["File"].click()
+        app.menuBars.menuItems["Compare With…"].click()
+        let summary = app.staticTexts["CompareSummary"].firstMatch
+        XCTAssertTrue(summary.waitForExistence(timeout: 10))
+        let text = summary.value as? String ?? summary.label
+        XCTAssertTrue(text.contains("1 changed") && text.contains("Last Commit"), text)
+        app.radioButtons["Rendered"].click()
+        let compare = app.windows.matching(NSPredicate(format: "title BEGINSWITH 'Compare'")).firstMatch
+        let deadline = Date().addingTimeInterval(20)
+        while Date() < deadline, !((compare.value as? String ?? "").hasPrefix("tints=")) { RunLoop.current.run(until: Date().addingTimeInterval(0.2)) }
+        let tints = compare.value as? String ?? ""
+        XCTAssertTrue(tints.hasPrefix("tints=") && tints != "tints=0/0", "changed blocks are tinted: \(tints)")
+    }
+
     // MARK: Spotlight (spec §19.13)
 
     /// Opening a folder makes its Markdown files searchable in Spotlight by title (Core Spotlight,

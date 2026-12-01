@@ -1108,6 +1108,75 @@ final class DocumentViewController: NSSplitViewController {
         }
     }
 
+    // MARK: Compare With… (spec §19.15)
+
+    @objc func compareWith(_ sender: Any?) {
+        guard let document = markdownDocument, let url = document.fileURL else { return }
+        let current = isEditing ? editor.text : (document.currentText ?? "")
+        let decode: (Data) -> String = { data in (try? EditableText.open(data).get().text) ?? TextDecoding.decode(data) ?? "" }
+        var choices: [CompareWindowController.Choice] = []
+
+        // The last commit, read by the in-house git reader (never runs git).
+        let inFolderWindow = host is FolderWindowController
+        do {
+            let repository = try GitRepository.find(containing: url)
+            let data = try repository.headContents(of: url)
+            choices.append(.init(title: String(localized: "Last Commit (HEAD)"), unavailableReason: nil) { (String(localized: "Last Commit (HEAD)"), decode(data)) })
+        } catch let unsupported as GitRepository.Unsupported where unsupported == .notInRepository && !inFolderWindow {
+            // A single file: the sandbox granted only the file; ask once for the repository folder.
+            choices.append(.init(title: String(localized: "Last Commit (HEAD)…"), unavailableReason: nil) { [weak self] in
+                guard let self, let window else { throw CancellationError() }
+                let panel = NSOpenPanel()
+                panel.canChooseFiles = false
+                panel.canChooseDirectories = true
+                panel.directoryURL = url.deletingLastPathComponent()
+                panel.prompt = String(localized: "Allow")
+                panel.message = String(localized: "To compare with the last commit, allow Proofsheet to read the repository that contains “\(url.lastPathComponent)” (choose its top folder).")
+                _ = window
+                guard panel.runModal() == .OK, let root = panel.url else { throw CancellationError() }
+                FolderBookmarks.remember(root)
+                let data = try GitRepository.find(containing: url).headContents(of: url)
+                return (String(localized: "Last Commit (HEAD)"), decode(data))
+            })
+        } catch {
+            let reason = (error as? GitRepository.Unsupported)?.reason ?? error.localizedDescription
+            choices.append(.init(title: String(localized: "Last Commit (HEAD)"), unavailableReason: reason) { throw CancellationError() })
+        }
+
+        // Saved versions (Versions, newest first).
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        let versions = (NSFileVersion.otherVersionsOfItem(at: url) ?? []).sorted { ($0.modificationDate ?? .distantPast) > ($1.modificationDate ?? .distantPast) }.prefix(20)
+        for version in versions {
+            let title = String(localized: "Version from \(formatter.string(from: version.modificationDate ?? .distantPast))")
+            choices.append(.init(title: title, unavailableReason: nil) { (title, decode(try Data(contentsOf: version.url))) })
+        }
+
+        // Any other file.
+        choices.append(.init(title: String(localized: "Other File…"), unavailableReason: nil) {
+            let panel = NSOpenPanel()
+            panel.directoryURL = url.deletingLastPathComponent()
+            panel.allowsMultipleSelection = false
+            panel.prompt = String(localized: "Compare")
+            guard panel.runModal() == .OK, let other = panel.url else { throw CancellationError() }
+            return (other.lastPathComponent, decode(try Data(contentsOf: other)))
+        })
+
+        // Start with the first available choice (the last commit when there is one).
+        var initial: (title: String, text: String)?
+        for choice in choices where choice.unavailableReason == nil && !choice.title.hasSuffix("…") {
+            if let loaded = try? choice.load() { initial = loaded; break }
+        }
+        if initial == nil, let other = choices.last, let loaded = try? other.load() { initial = loaded }
+        guard let right = initial else { return }
+        let compare = CompareWindowController(fileName: document.displayName ?? url.lastPathComponent,
+                                              left: (isEditing && document.isDocumentEdited ? String(localized: "Current (unsaved)") : String(localized: "Current"), current),
+                                              right: right, documentURL: url, choices: choices, resolves: false)
+        compareWindow = compare
+        compare.showWindow(nil)
+    }
+
     /// UI testing: every Shortcuts action on this document (spec §19.14, §19.18).
     @objc func runIntentsSelfTest(_ sender: Any?) {
         guard AppDelegate.isUITesting, let url = markdownDocument?.fileURL else { return }

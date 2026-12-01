@@ -265,6 +265,13 @@ public final class WebRenderer: NSObject {
         return (chapters.map { ($0["title"] as? String ?? "", $0["xhtml"] as? String ?? "") }, headings, dictionary["mathStyle"] as? String ?? "")
     }
 
+    /// Rendered comparison: tints blocks by index ("added", "removed", "changed").
+    @discardableResult
+    public func tintBlocks(_ tints: [Int: String]) async -> Int {
+        let argument = Dictionary(uniqueKeysWithValues: tints.map { (String($0.key), $0.value) })
+        return (try? await webView.callAsyncJavaScript("return window.Proofsheet?.tintBlocks(tints) ?? 0", arguments: ["tints": argument], contentWorld: .page) as? Int) ?? 0
+    }
+
     public func currentSection() async -> String? {
         (try? await webView.callAsyncJavaScript("return window.Proofsheet?.currentSection() ?? null", arguments: [:], contentWorld: .page)) as? String
     }

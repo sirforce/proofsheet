@@ -2,6 +2,13 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-12-01 · Phase 11: Compare With and the git reader (spec §19.15)
+
+- **The git reader** (RenderKit, read-only, never runs `git`): finds `.git` or a `gitdir:` file (worktrees via `commondir`), resolves HEAD through loose refs, `packed-refs` or a detached id, walks commit → tree → path, and reads loose objects (zlib through the Compression framework, header skipped) and v2 packs (fanout search, large offsets, OFS and REF deltas). SHA-256 repositories (`objectformat`), partial clones (promisor), missing objects and LFS pointers give a one-line reason, shown as the greyed-out "Last Commit" item's tooltip. Every object of generated repositories (loose; `gc --aggressive`; REF deltas via `repack.useDeltaBaseOffset=false`; packed refs; detached HEAD; worktrees) matches `git cat-file`, and so does this project's own repository (4 packs, about 5,000 objects).
+- **Found by the tests:** walking up from a folder outside any repository never ended: as a URL, the parent of `/` is `/..`, not `/`. The walk now stops at `/`.
+- **Compare With…** (File menu): the current text against the last commit, up to 20 saved Versions (`NSFileVersion`), or any other file. In a single-file window the sandbox doesn't grant the repository, so "Last Commit (HEAD)…" asks once for its top folder and keeps a bookmark.
+- **Rendered comparison:** both versions rendered side by side; changed blocks are tinted by classes the runtime adds (`ps-diff-added/removed/changed`, CSS in the page chrome, never document HTML), found by mapping changed lines to `blockLines`. Blank lines are skipped (they separate blocks; a new blank line shouldn't tint the paragraph above it, which a test caught). A user scroll on one side scrolls the other to the matching line.
+
 ## 2026-12-01 · Phase 11: Shortcuts actions and Finder Quick Actions (spec §19.14)
 
 - **Spike: App Intents can't add Finder Quick Actions on macOS 27.** The installed SDK's App Intents interface (and AppKit's) has no Finder, quick-action or file-action API. As the spec directs, Finder gets **Services** instead: "Convert to PDF with Proofsheet" and "Convert to HTML with Proofsheet" (`NSServices`, Markdown files only), which Finder shows under Quick Actions and Services. `pbs -dump_pboard` lists both after install.
