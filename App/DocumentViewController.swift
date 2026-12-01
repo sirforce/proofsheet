@@ -1108,6 +1108,12 @@ final class DocumentViewController: NSSplitViewController {
         }
     }
 
+    /// UI testing: every Shortcuts action on this document (spec §19.14, §19.18).
+    @objc func runIntentsSelfTest(_ sender: Any?) {
+        guard AppDelegate.isUITesting, let url = markdownDocument?.fileURL else { return }
+        Task { @MainActor in content.lastExport = await IntentsSelfTest.run(on: url) }
+    }
+
     // MARK: Copy as Rich Text (spec §19.11)
 
     @objc func copyAsRichText(_ sender: Any?) {

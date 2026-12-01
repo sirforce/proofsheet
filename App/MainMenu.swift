@@ -206,6 +206,7 @@ enum MainMenu {
             view.addItem(item("Simulate External Change", #selector(DocumentViewController.simulateExternalChange(_:)), "x", [.command, .option, .control]))
             view.addItem(item("Simulate git checkout", #selector(DocumentViewController.simulateUncoordinatedReplace(_:)), "g", [.command, .option, .control]))
             view.addItem(item("Simulate Terminal Append", #selector(DocumentViewController.simulateTerminalAppend(_:)), "a", [.command, .option, .control]))
+            view.addItem(withTitle: "Run Shortcuts Actions Self-Test", action: #selector(DocumentViewController.runIntentsSelfTest(_:)), keyEquivalent: "")
 
         }
 

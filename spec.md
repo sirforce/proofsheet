@@ -942,7 +942,8 @@ macOS already indexes `.md` files as plain text. Proofsheet adds structured meta
 
 **Rules**
 - Intents run in the app process with the sandbox's file access. Files come from Shortcuts' file parameters; outputs are returned as files, never written beside the input unless the user's shortcut does so.
-- **Finder Quick Actions:** "Convert to PDF with Proofsheet" and "Convert to HTML with Proofsheet", using App Intents' Finder integration on macOS 26+. Spike first: if App Intents can't appear in Finder's Quick Actions on 26/27, use a Services menu entry (`NSServices`) instead, and record which in DECISIONS.md.
+- **Finder Quick Actions:** "Convert to PDF with Proofsheet" and "Convert to HTML with Proofsheet" as **Services** (`NSServices`): the spike found no App Intents Finder integration on macOS 27 (DECISIONS.md). A service asks once where to save, starting in the files' folder.
+- Get Front Matter returns JSON text (App Intents has no dictionary output); Shortcuts' "Get Dictionary from Input" converts it.
 - Shortcuts runs these without opening a window, and they need no network. Mermaid and math render offscreen through the existing print path.
 
 ### 19.15 Compare and diff (phase 11)

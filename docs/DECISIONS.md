@@ -2,6 +2,14 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-12-01 · Phase 11: Shortcuts actions and Finder Quick Actions (spec §19.14)
+
+- **Spike: App Intents can't add Finder Quick Actions on macOS 27.** The installed SDK's App Intents interface (and AppKit's) has no Finder, quick-action or file-action API. As the spec directs, Finder gets **Services** instead: "Convert to PDF with Proofsheet" and "Convert to HTML with Proofsheet" (`NSServices`, Markdown files only), which Finder shows under Quick Actions and Services. `pbs -dump_pboard` lists both after install.
+- **Services and the sandbox:** a service gets read access to the files Finder hands over, not to their folder, so it asks once where to save (an open panel starting in the files' folder, "Save Here"), never overwrites ("name 2.pdf"), and shows the results in Finder.
+- **Shortcuts actions:** eight App Intents (Convert to PDF, HTML, Word, EPUB; Get Markdown Headings; Get Front Matter; Check Markdown Links; Count Markdown Words) run in the app without a window, return files rather than writing next to the input, and use the same `MarkdownConverter` (RenderKit, unit-tested) as the services. All eight are in the app's App Intents metadata. A UI-testing command runs every action's `perform()` on a fixture handed over as bytes, as Shortcuts does.
+- **Deviation:** App Intents can't return a dictionary type, so **Get Front Matter returns JSON text**; Shortcuts' "Get Dictionary from Input" turns it into a dictionary.
+- **Images next to a file** load when Shortcuts hands over the file itself (with access); when it hands over only bytes, the document is rendered from a temporary copy and relative images show placeholders.
+
 ## 2026-12-01 · Phase 11 spike: Spotlight importer (spec §19.13)
 
 Built a `CSImportExtension` (`MarkdownSpotlight.appex`, sandboxed, no network) declaring `CSSupportedContentTypes` = `net.daringfireball.markdown` and Proofsheet's own `markdown-variant`, filling title, headline (headings), keywords, authors, description, text content and a custom word-count attribute from front matter and one cmark parse. Dev-signed build in `~/Applications`, macOS 27.2.

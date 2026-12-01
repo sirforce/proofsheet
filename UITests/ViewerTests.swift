@@ -423,6 +423,20 @@ final class PrintUITests: XCTestCase {
         XCTAssertTrue(value.contains("export=copy:html+rtf+utf8-plain-text+markdown:"), value)
     }
 
+    /// The Shortcuts actions (spec §19.14), run through their App Intents perform() hooks.
+    @MainActor
+    func testShortcutsActionsRun() throws {
+        let (window, _) = try open("long.md")
+        app.menuBars.menuBarItems["View"].click()
+        app.menuBars.menuItems["Run Shortcuts Actions Self-Test"].click()
+        let state = window.descendants(matching: .any)["ViewerState"]
+        let deadline = Date().addingTimeInterval(60)
+        while !((state.value as? String)?.contains("export=intents=") ?? false) && Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        }
+        XCTAssertTrue((state.value as? String ?? "").contains("export=intents=8/8"), state.value as? String ?? "")
+    }
+
     /// Export as Word (spec §19.12).
     @MainActor
     func testExportAsWord() throws {

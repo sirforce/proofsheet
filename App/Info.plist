@@ -143,5 +143,44 @@
 			</dict>
 		</dict>
 	</array>
+	<key>NSServices</key>
+	<array>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>Convert to PDF with $(PRODUCT_DISPLAY_NAME)</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>convertToPDF</string>
+			<key>NSPortName</key>
+			<string>$(PRODUCT_NAME)</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>net.daringfireball.markdown</string>
+				<string>$(APP_BUNDLE_ID).markdown-variant</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>Convert to HTML with $(PRODUCT_DISPLAY_NAME)</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>convertToHTML</string>
+			<key>NSPortName</key>
+			<string>$(PRODUCT_NAME)</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>net.daringfireball.markdown</string>
+				<string>$(APP_BUNDLE_ID).markdown-variant</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

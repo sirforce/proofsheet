@@ -15,6 +15,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var acknowledgementsCloseObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.servicesProvider = finderServices // Finder Quick Actions (spec §19.14)
+        NSUpdateDynamicServices()
         logger.debug("Launched; RenderKit \(MarkdownRenderKit.version, privacy: .public)")
         RecoveryStore.prune()
         NotificationCenter.default.addObserver(forName: ProofsheetSettings.didChangeNotification, object: nil, queue: .main) { _ in
@@ -73,6 +75,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
+
+    private let finderServices = FinderServices()
 
     static var isUITesting: Bool { ProcessInfo.processInfo.arguments.contains("-ProofsheetUITesting") }
 
