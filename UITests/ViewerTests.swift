@@ -406,12 +406,31 @@ final class PrintUITests: XCTestCase {
         sheet.buttons["Cancel"].click()
     }
 
+    /// Export as HTML (spec §19.10): one static file, no script.
+    @MainActor
+    func testExportAsHTML() throws {
+        let (window, _) = try open("long.md")
+        app.menuBars.menuBarItems["File"].click()
+        app.menuBars.menuItems["Export As"].click()
+        app.menuBars.menuItems["HTML…"].click()
+        // UI-testing mode exports without the save panel and reports the result.
+        let state = window.descendants(matching: .any)["ViewerState"]
+        let deadline = Date().addingTimeInterval(20)
+        while !((state.value as? String)?.contains("export=html:") ?? false) && Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        let value = state.value as? String ?? ""
+        XCTAssertTrue(value.contains("export=html:"), value)
+        XCTAssertTrue(value.contains(":static"), "no script in the exported file: \(value)")
+    }
+
     /// Export as PDF (spec §8): save sheet next to the source, writes a PDF.
     @MainActor
     func testExportAsPDF() throws {
         let (window, _) = try open("long.md")
         app.menuBars.menuBarItems["File"].click()
-        app.menuBars.menuItems["Export as PDF…"].click()
+        app.menuBars.menuItems["Export As"].click()
+        app.menuBars.menuItems["PDF…"].click()
         // UI-testing mode exports without the (system-hosted) save panel and reports the result.
         let state = window.descendants(matching: .any)["ViewerState"]
         let deadline = Date().addingTimeInterval(20)

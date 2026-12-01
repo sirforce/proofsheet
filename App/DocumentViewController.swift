@@ -1107,6 +1107,57 @@ final class DocumentViewController: NSSplitViewController {
         }
     }
 
+    // MARK: Export as HTML (spec §19.10)
+
+    @objc func exportAsHTML(_ sender: Any?) {
+        guard let window, let lastPage else { return }
+        let url = markdownDocument?.fileURL
+        let settings = ProofsheetSettings.load()
+        var options = StandaloneHTML.Options(lightOnly: !settings.exportHTMLLightAndDark, embedImages: settings.exportHTMLEmbedImages)
+        if AppDelegate.isUITesting {
+            let destination = FileManager.default.temporaryDirectory.appending(path: "ui-export-\(UUID().uuidString).html")
+            Task { await exportHTML(page: lastPage, options: options, to: destination) }
+            return
+        }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.html]
+        panel.nameFieldStringValue = (url?.deletingPathExtension().lastPathComponent ?? "Untitled") + ".html"
+        if let directory = url?.deletingLastPathComponent() { panel.directoryURL = directory }
+        panel.isExtensionHidden = false
+        let embed = NSButton(checkboxWithTitle: String(localized: "Embed images"), target: nil, action: nil)
+        embed.state = options.embedImages ? .on : .off
+        embed.toolTip = String(localized: "Images go inside the file. Off: they stay linked by their relative paths.")
+        let both = NSButton(checkboxWithTitle: String(localized: "Light and dark appearance"), target: nil, action: nil)
+        both.state = options.lightOnly ? .off : .on
+        both.toolTip = String(localized: "Follows the reader's appearance. Off: light only.")
+        let accessory = NSStackView(views: [embed, both])
+        accessory.orientation = .vertical
+        accessory.alignment = .leading
+        accessory.edgeInsets = NSEdgeInsets(top: 10, left: 20, bottom: 10, right: 20)
+        panel.accessoryView = accessory
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let destination = panel.url, let self else { return }
+            options.embedImages = embed.state == .on
+            options.lightOnly = both.state == .off
+            Task { @MainActor in await self.exportHTML(page: lastPage, options: options, to: destination) }
+        }
+    }
+
+    private func exportHTML(page: (html: String, features: RenderedDocument.Features, title: String?), options: StandaloneHTML.Options, to destination: URL) async {
+        let url = markdownDocument?.fileURL
+        let source = isEditing ? editor.text : (markdownDocument?.currentText ?? "")
+        let metadata = ExportMetadata.make(source: source, firstHeading: page.title, fileURL: url)
+        do {
+            let html = try await HTMLExporter.export(page: page.html, documentURL: url, metadata: metadata, options: options,
+                                                     allowRemoteImages: ProofsheetSettings.load().loadRemoteImagesInViewer)
+            try Data(html.utf8).write(to: destination, options: .atomic)
+            logger.info("Exported HTML: \(html.utf8.count, privacy: .public) bytes")
+            content.lastExport = "html:\(html.utf8.count):\(StandaloneHTML.isStatic(html) ? "static" : "SCRIPT")"
+        } catch {
+            presentError(error)
+        }
+    }
+
     // MARK: Validation
 
     // MARK: Edit mode (spec §18.4)
@@ -1531,6 +1582,7 @@ final class DocumentViewController: NSSplitViewController {
         case #selector(setAppearanceLight(_:)): item.state = ProofsheetSettings.load().appearance == .light ? .on : .off; return true
         case #selector(setAppearanceDark(_:)): item.state = ProofsheetSettings.load().appearance == .dark ? .on : .off; return true
         case #selector(exportAsPDF(_:)), #selector(printWholeDocument(_:)): return lastPage != nil && activePrintJob == nil
+        case #selector(exportAsHTML(_:)): return lastPage != nil
         case #selector(openInEditor(_:)):
             item.title = EditorLauncher.menuTitle(for: markdownDocument?.fileURL)
             return markdownDocument?.fileURL != nil

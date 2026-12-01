@@ -16,6 +16,7 @@ final class SettingsWindowController: NSWindowController {
             (String(localized: "Rendering"), "doc.richtext", AnyView(RenderingSettingsView(model: model))),
             (String(localized: "Editor"), "pencil.and.list.clipboard", AnyView(EditorSettingsView(model: model))),
             (String(localized: "Printing"), "printer", AnyView(PrintingSettingsView(model: model))),
+            (String(localized: "Export"), "square.and.arrow.up", AnyView(ExportSettingsView(model: model))),
             (String(localized: "Quick Look"), "eye", AnyView(QuickLookSettingsView())),
         ] {
             let hosting = NSHostingController(rootView: view.frame(width: 460).fixedSize())
@@ -257,6 +258,26 @@ struct PrintingSettingsView: View {
                 }
             } footer: {
                 Text("Defaults for documents you haven't printed before. Each document remembers its own paper size, orientation, scale and margins.").font(.callout).foregroundStyle(.secondary)
+            }
+        }
+        .padding(20)
+    }
+}
+
+/// Export defaults (spec §19.16); the export panel can change them per export.
+struct ExportSettingsView: View {
+    @ObservedObject var model: SettingsModel
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Embed images in exported HTML", isOn: $model.settings.exportHTMLEmbedImages)
+                Toggle("Include light and dark appearance", isOn: $model.settings.exportHTMLLightAndDark)
+            } header: {
+                Text("HTML")
+            } footer: {
+                Text("Exported HTML is a single static file: no scripts, diagrams and math already drawn. Without embedding, images stay linked by their relative paths.")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(20)

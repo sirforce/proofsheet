@@ -244,6 +244,15 @@ public final class WebRenderer: NSObject {
         (try? await webView.callAsyncJavaScript("return window.Proofsheet?.sourceLineAtTop() ?? null", arguments: [:], contentWorld: .page)) as? Double
     }
 
+    /// Export as HTML (spec §19.10): the rendered article, made static by the page runtime, and
+    /// MathJax's SVG stylesheet when there is math.
+    public func exportDocument() async -> (html: String, mathStyle: String)? {
+        let result = try? await webView.callAsyncJavaScript("return await window.Proofsheet?.exportDocument() ?? null",
+                                                            arguments: [:], contentWorld: .page)
+        guard let dictionary = result as? [String: Any], let html = dictionary["html"] as? String else { return nil }
+        return (html, dictionary["mathStyle"] as? String ?? "")
+    }
+
     public func currentSection() async -> String? {
         (try? await webView.callAsyncJavaScript("return window.Proofsheet?.currentSection() ?? null", arguments: [:], contentWorld: .page)) as? String
     }

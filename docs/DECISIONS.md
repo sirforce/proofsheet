@@ -2,6 +2,14 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-30 · Phase 10: Export as HTML
+
+- **Rendered offscreen, then made static by the page runtime.** The exporter loads the page in its own offscreen `WebRenderer` (like printing), so zoom, find highlights and folds never leak into the file. The runtime clones the article with Shiki highlighting, Mermaid SVG and MathJax SVG already in place, puts image placeholders back as `<img>` tags (the original `src` is kept on the placeholder), and strips scripts and `on…` attributes. Swift assembles the page: GitHub's CSS inlined (light and dark via `prefers-color-scheme`, or light only), Proofsheet's page CSS (so it lays out like the viewer), MathJax's own SVG stylesheet, a strict CSP (`default-src 'none'`), and a final check that refuses to write any file containing script.
+- **Images are embedded in Swift, not by the page.** The viewer's CSP blocks `fetch`, so the runtime can't read image bytes. Swift embeds relative images that resolve inside the document's folder (symlinks resolved, as the scheme handler allows); remote, outside and missing images are left as they are. Remote images stay remote `<img>` tags.
+- **Rendered in the light appearance**, so diagrams (whose colors Mermaid bakes into the SVG) and the bytes don't depend on the Mac's setting. Exporting twice gives identical bytes (tested).
+- **Found while testing:** the runtime first picked MathJax's stylesheet by searching for `mjx-container`, which also matched Proofsheet's own CSS, so the app stylesheet (with its dark rules) was copied in again as "math". It now takes MathJax's sheet by its id. Light-only exports also drop the `prefers-color-scheme: dark` blocks of Proofsheet's CSS and MathJax's.
+- **Menu:** File ▸ Export As ▸ PDF… / HTML… (Word and EPUB join it). Settings gets an Export tab with the two HTML defaults; the save panel's checkboxes override them per export.
+
 ## 2026-11-30 · Phase 10 spike: AppKit's Word writer (spec §19.12)
 
 Test document: H1–H3, bold/italic/code/link, nested bullet and numbered lists, a 3-row table with a right-aligned column, a code block, a quote and an image (`data:` PNG). Pipeline as specified: HTML → `NSAttributedString` (HTML import) → `.officeOpenXML`.

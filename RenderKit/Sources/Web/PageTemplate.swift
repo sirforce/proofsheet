@@ -48,19 +48,19 @@ public enum PageTemplate {
         ].joined(separator: "; ")
     }
 
-    private static let stylesheets: String = {
-        let light = VendoredData.css("github-markdown-light")
-        let dark = VendoredData.css("github-markdown-dark")
-        var app = ""
-        if let url = MarkdownRenderKit.resourceBundle.url(forResource: "proofsheet", withExtension: "css", subdirectory: "web") {
-            app = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-        }
-        return """
-        <style media="(prefers-color-scheme: light)">\(light)</style>
-        <style media="(prefers-color-scheme: dark)">\(dark)</style>
-        <style>\(app)</style>
-        """
+    /// GitHub's light and dark stylesheets and Proofsheet's own (also inlined by exports).
+    static let lightCSS = VendoredData.css("github-markdown-light")
+    static let darkCSS = VendoredData.css("github-markdown-dark")
+    static let appCSS: String = {
+        guard let url = MarkdownRenderKit.resourceBundle.url(forResource: "proofsheet", withExtension: "css", subdirectory: "web") else { return "" }
+        return (try? String(contentsOf: url, encoding: .utf8)) ?? ""
     }()
+
+    private static let stylesheets: String = """
+        <style media="(prefers-color-scheme: light)">\(lightCSS)</style>
+        <style media="(prefers-color-scheme: dark)">\(darkCSS)</style>
+        <style>\(appCSS)</style>
+        """
 
     /// Page for already-rendered body HTML (print selection / section). Mermaid diagrams
     /// re-render in the print appearance when `features.mermaid` is set; other output

@@ -47,7 +47,11 @@ enum MainMenu {
         file.addItem(item(String(localized: "Open in Editor"), #selector(DocumentViewController.openInEditor(_:)), "e", [.command, .option]))
         file.addItem(item(String(localized: "Show Document Info"), #selector(DocumentViewController.showDocumentInfo(_:)), "i", [.command, .shift]))
         file.addItem(.separator())
-        file.addItem(withTitle: String(localized: "Export as PDF…"), action: #selector(DocumentViewController.exportAsPDF(_:)), keyEquivalent: "")
+        // File ▸ Export As (spec §8, §19.10, §19.12)
+        let export = NSMenu(title: String(localized: "Export As"))
+        export.addItem(withTitle: String(localized: "PDF…"), action: #selector(DocumentViewController.exportAsPDF(_:)), keyEquivalent: "")
+        export.addItem(withTitle: String(localized: "HTML…"), action: #selector(DocumentViewController.exportAsHTML(_:)), keyEquivalent: "")
+        file.addItem(withTitle: String(localized: "Export As"), action: nil, keyEquivalent: "").submenu = export
         file.addItem(.separator())
         file.addItem(item(String(localized: "Page Setup…"), #selector(NSDocument.runPageLayout(_:)), "p", [.command, .shift]))
         file.addItem(withTitle: String(localized: "Print…"), action: #selector(NSDocument.printDocument(_:)), keyEquivalent: "p")

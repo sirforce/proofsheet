@@ -58,6 +58,9 @@ public struct ProofsheetSettings: Sendable, Equatable {
     // Printing (phase 6)
     public var printHeadersAndFooters = true
     public var printBackgrounds = true
+    /// Export as HTML (spec §19.16): embed images as data: URIs; light and dark themes.
+    public var exportHTMLEmbedImages = true
+    public var exportHTMLLightAndDark = true
     public var printLightAppearance = true
     /// Default margins for documents never printed before: normal / narrow / wide.
     public var printMarginPreset = "normal"
@@ -110,6 +113,8 @@ public struct ProofsheetSettings: Sendable, Equatable {
         static let editorPosition = "openEditorAtPosition"
         static let printHeaders = "printHeadersAndFooters"
         static let printBackgrounds = "printBackgrounds"
+        static let exportHTMLEmbedImages = "exportHTMLEmbedImages"
+        static let exportHTMLLightAndDark = "exportHTMLLightAndDark"
         static let printLight = "printLightAppearance"
         static let printMargins = "printMarginPreset"
         static let editorFont = "editorFontName"
@@ -148,6 +153,8 @@ public struct ProofsheetSettings: Sendable, Equatable {
         if defaults.object(forKey: Key.editorPosition) != nil { settings.openEditorAtPosition = defaults.bool(forKey: Key.editorPosition) }
         if defaults.object(forKey: Key.printHeaders) != nil { settings.printHeadersAndFooters = defaults.bool(forKey: Key.printHeaders) }
         if defaults.object(forKey: Key.printBackgrounds) != nil { settings.printBackgrounds = defaults.bool(forKey: Key.printBackgrounds) }
+        if defaults.object(forKey: Key.exportHTMLEmbedImages) != nil { settings.exportHTMLEmbedImages = defaults.bool(forKey: Key.exportHTMLEmbedImages) }
+        if defaults.object(forKey: Key.exportHTMLLightAndDark) != nil { settings.exportHTMLLightAndDark = defaults.bool(forKey: Key.exportHTMLLightAndDark) }
         if defaults.object(forKey: Key.printLight) != nil { settings.printLightAppearance = defaults.bool(forKey: Key.printLight) }
         if let preset = defaults.string(forKey: Key.printMargins) { settings.printMarginPreset = preset }
         settings.editorFontName = defaults.string(forKey: Key.editorFont) ?? ""
@@ -186,6 +193,8 @@ public struct ProofsheetSettings: Sendable, Equatable {
         defaults.set(openEditorAtPosition, forKey: Key.editorPosition)
         defaults.set(printHeadersAndFooters, forKey: Key.printHeaders)
         defaults.set(printBackgrounds, forKey: Key.printBackgrounds)
+        defaults.set(exportHTMLEmbedImages, forKey: Key.exportHTMLEmbedImages)
+        defaults.set(exportHTMLLightAndDark, forKey: Key.exportHTMLLightAndDark)
         defaults.set(printLightAppearance, forKey: Key.printLight)
         defaults.set(printMarginPreset, forKey: Key.printMargins)
         defaults.set(editorFontName, forKey: Key.editorFont)

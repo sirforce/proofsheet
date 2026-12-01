@@ -87,10 +87,20 @@ function wireLinks() {
   })
 }
 
+/** Exports put the original image back (spec §19.10: remote images stay remote <img> tags). */
+function keepOriginal(replacement, img) {
+  replacement.dataset.originalSrc = img.getAttribute('src') || ''
+  replacement.dataset.originalAlt = img.getAttribute('alt') || ''
+  for (const name of ['width', 'height', 'class']) {
+    if (img.hasAttribute(name)) replacement.dataset['original' + name[0].toUpperCase() + name.slice(1)] = img.getAttribute(name)
+  }
+}
+
 /** GitHub-only emoji that can't load (remote images off) become a labeled chip, not a broken image. */
 function emojiChip(img) {
   const chip = document.createElement('span')
   chip.className = 'ps-emoji-chip'
+  keepOriginal(chip, img)
   chip.textContent = img.getAttribute('alt') || ''
   chip.title = 'GitHub emoji — shown as an image on github.com. Allow remote images to load it.'
   img.replaceWith(chip)
@@ -104,6 +114,7 @@ function placeholder(img) {
   post({ type: 'log', message: `image placeholder: ${img.getAttribute('src') || '(no src)'}` })
   const box = document.createElement('span')
   box.className = 'ps-image-placeholder'
+  keepOriginal(box, img)
   box.setAttribute('role', 'img')
   const alt = img.getAttribute('alt') || ''
   box.setAttribute('aria-label', alt || 'Image')
@@ -656,6 +667,32 @@ window.Proofsheet = {
   },
   sourceLineAtTop() { return sourceLineAtTop() },
   ready: main(),
+
+  /** Export as HTML (spec §19.10): the rendered article, static. Diagrams, math and highlighting
+   * as rendered; placeholders back to their <img> (the host embeds local images). */
+  async exportDocument() {
+    const article = document.getElementById('proofsheet-document').cloneNode(true)
+    for (const node of article.querySelectorAll('script, #ps-cursor-marker')) node.remove()
+    for (const box of article.querySelectorAll('.ps-image-placeholder, .ps-emoji-chip')) {
+      const img = document.createElement('img')
+      img.setAttribute('src', box.dataset.originalSrc || '')
+      img.setAttribute('alt', box.dataset.originalAlt || '')
+      for (const name of ['width', 'height', 'class']) {
+        const value = box.dataset['original' + name[0].toUpperCase() + name.slice(1)]
+        if (value) img.setAttribute(name, value)
+      }
+      box.replaceWith(img)
+    }
+    for (const element of article.querySelectorAll('*')) {
+      for (const attribute of [...element.attributes]) {
+        if (/^on/i.test(attribute.name) || attribute.name.startsWith('data-original')) element.removeAttribute(attribute.name)
+      }
+    }
+    // MathJax's own SVG stylesheet (not the app's, which mentions mjx-container too).
+    const mathStyle = document.getElementById('MJX-SVG-styles') ??
+      [...document.head.querySelectorAll('style')].find((style) => !style.media && style.textContent.trimStart().startsWith('mjx-container'))
+    return { html: article.innerHTML, mathStyle: mathStyle ? mathStyle.textContent : '' }
+  },
 
   /** Searches the rendered text and returns { count, index, error } (index is 1-based, 0 = none).
    * Options: caseSensitive, wholeWord, regex (spec §20.3). Repeated calls with the same query and
