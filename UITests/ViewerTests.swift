@@ -423,6 +423,21 @@ final class PrintUITests: XCTestCase {
         XCTAssertTrue(value.contains("export=copy:html+rtf+utf8-plain-text+markdown:"), value)
     }
 
+    /// Export as EPUB (spec §19.12).
+    @MainActor
+    func testExportAsEPUB() throws {
+        let (window, _) = try open("long.md")
+        app.menuBars.menuBarItems["File"].click()
+        app.menuBars.menuItems["Export As"].click()
+        app.menuBars.menuItems["EPUB…"].click()
+        let state = window.descendants(matching: .any)["ViewerState"]
+        let deadline = Date().addingTimeInterval(20)
+        while !((state.value as? String)?.contains("export=epub:") ?? false) && Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        XCTAssertTrue((state.value as? String ?? "").contains("export=epub:"), state.value as? String ?? "")
+    }
+
     /// Export as HTML (spec §19.10): one static file, no script.
     @MainActor
     func testExportAsHTML() throws {

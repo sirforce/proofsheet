@@ -642,6 +642,30 @@ function revealCurrent() {
   }
 }
 
+
+/** The rendered article, static: scripts and the cursor marker removed, image placeholders back
+ * to <img>, no event handlers (Export as HTML and EPUB, spec §19.10, §19.12). */
+function staticArticle() {
+  const article = document.getElementById('proofsheet-document').cloneNode(true)
+  for (const node of article.querySelectorAll('script, #ps-cursor-marker')) node.remove()
+  for (const box of article.querySelectorAll('.ps-image-placeholder, .ps-emoji-chip')) {
+    const img = document.createElement('img')
+    img.setAttribute('src', box.dataset.originalSrc || '')
+    img.setAttribute('alt', box.dataset.originalAlt || '')
+    for (const name of ['width', 'height', 'class']) {
+      const value = box.dataset['original' + name[0].toUpperCase() + name.slice(1)]
+      if (value) img.setAttribute(name, value)
+    }
+    box.replaceWith(img)
+  }
+  for (const element of article.querySelectorAll('*')) {
+    for (const attribute of [...element.attributes]) {
+      if (/^on/i.test(attribute.name) || attribute.name.startsWith('data-original')) element.removeAttribute(attribute.name)
+    }
+  }
+  return article
+}
+
 window.Proofsheet = {
   setSourceMap(lines, lineCount, details) {
     sourceMap = lines
@@ -671,27 +695,120 @@ window.Proofsheet = {
   /** Export as HTML (spec §19.10): the rendered article, static. Diagrams, math and highlighting
    * as rendered; placeholders back to their <img> (the host embeds local images). */
   async exportDocument() {
-    const article = document.getElementById('proofsheet-document').cloneNode(true)
-    for (const node of article.querySelectorAll('script, #ps-cursor-marker')) node.remove()
-    for (const box of article.querySelectorAll('.ps-image-placeholder, .ps-emoji-chip')) {
-      const img = document.createElement('img')
-      img.setAttribute('src', box.dataset.originalSrc || '')
-      img.setAttribute('alt', box.dataset.originalAlt || '')
-      for (const name of ['width', 'height', 'class']) {
-        const value = box.dataset['original' + name[0].toUpperCase() + name.slice(1)]
-        if (value) img.setAttribute(name, value)
-      }
-      box.replaceWith(img)
-    }
-    for (const element of article.querySelectorAll('*')) {
-      for (const attribute of [...element.attributes]) {
-        if (/^on/i.test(attribute.name) || attribute.name.startsWith('data-original')) element.removeAttribute(attribute.name)
-      }
-    }
+    const article = staticArticle()
     // MathJax's own SVG stylesheet (not the app's, which mentions mjx-container too).
     const mathStyle = document.getElementById('MJX-SVG-styles') ??
       [...document.head.querySelectorAll('style')].find((style) => !style.media && style.textContent.trimStart().startsWith('mjx-container'))
     return { html: article.innerHTML, mathStyle: mathStyle ? mathStyle.textContent : '' }
+  },
+
+  /** Export as EPUB (spec §19.12): the static article as XHTML chapters, split at H1 (or at H2
+   * when there is a single H1). In-book links point at their chapter; links to local files and
+   * remote images (not allowed in an EPUB) become plain text. */
+  exportEPUB() {
+    const article = staticArticle()
+    // Front matter is the book's metadata (content.opf), not a chapter.
+    article.querySelector(':scope > table.front-matter')?.remove()
+    // Heading ids live on GitHub's permalink anchors; keep them on the heading itself.
+    for (const anchor of article.querySelectorAll('a.anchor')) {
+      const heading = anchor.parentElement?.querySelector('h1, h2, h3, h4, h5, h6')
+      if (heading && anchor.id && !heading.id) heading.id = anchor.id
+      anchor.remove()
+    }
+    // Math: MathJax's custom elements aren't EPUB content; keep the SVG, labeled for VoiceOver.
+    for (const container of [...article.querySelectorAll('mjx-container')]) {
+      const svg = container.querySelector('svg')
+      const label = container.querySelector('mjx-assistive-mml')?.textContent?.trim() ?? ''
+      // A span even for display math: it can sit inside a paragraph (CSS makes it a block).
+      const wrapper = document.createElement('span')
+      wrapper.className = container.getAttribute('display') === 'true' ? 'math display' : 'math'
+      if (svg) {
+        svg.setAttribute('role', 'img')
+        if (label) svg.setAttribute('aria-label', label)
+        wrapper.append(svg)
+      } else {
+        wrapper.textContent = label
+      }
+      container.replaceWith(wrapper)
+    }
+    for (const element of [...article.querySelectorAll('math-renderer')]) element.replaceWith(...element.childNodes)
+    // XHTML rules: no empty ids (GitHub's task checkboxes have id=""); no paragraphs inside the
+    // spans of Mermaid's HTML labels.
+    for (const element of article.querySelectorAll('[id=""]')) element.removeAttribute('id')
+    for (const paragraph of [...article.querySelectorAll('foreignObject p')]) {
+      const span = document.createElement('span')
+      for (const attribute of paragraph.attributes) span.setAttribute(attribute.name, attribute.value)
+      span.style.display = 'block'
+      span.append(...paragraph.childNodes)
+      paragraph.replaceWith(span)
+    }
+    // Obsolete presentational attributes (GitHub allows align) become CSS.
+    for (const element of article.querySelectorAll('[align]')) {
+      const value = element.getAttribute('align').toLowerCase()
+      element.removeAttribute('align')
+      if (!['left', 'right', 'center'].includes(value)) continue
+      if (element.tagName === 'IMG' && value !== 'center') element.style.float = value
+      else element.style.textAlign = value
+    }
+    const headingIn = (element) => element.matches('h1, h2, h3, h4, h5, h6') ? element
+      : element.matches('.markdown-heading') ? element.querySelector('h1, h2, h3, h4, h5, h6') : null
+    const blocks = [...article.children]
+    const h1Count = blocks.filter((block) => headingIn(block)?.tagName === 'H1').length
+    const split = h1Count > 1 ? 'H1' : 'H2'
+    const chapters = []
+    for (const block of blocks) {
+      const heading = headingIn(block)
+      if (!chapters.length || (heading && heading.tagName === split && chapters[chapters.length - 1].nodes.some((n) => n.textContent.trim()))) {
+        chapters.push({ nodes: [], title: '' })
+      }
+      const chapter = chapters[chapters.length - 1]
+      if (!chapter.title && heading) chapter.title = heading.textContent.trim()
+      chapter.nodes.push(block)
+    }
+    const fileOf = new Map()
+    chapters.forEach((chapter, index) => {
+      for (const node of chapter.nodes) {
+        if (node.id) fileOf.set(node.id, index)
+        for (const element of node.querySelectorAll('[id]')) fileOf.set(element.id, index)
+      }
+    })
+    const unwrap = (element) => element.replaceWith(...element.childNodes)
+    for (const link of [...article.querySelectorAll('a[href]')]) {
+      const href = link.getAttribute('href')
+      if (href.startsWith('#')) {
+        const id = decodeURIComponent(href.slice(1))
+        const target = fileOf.has(id) ? id : fileOf.has('user-content-' + id) ? 'user-content-' + id : null
+        if (target === null) { unwrap(link); continue }
+        link.setAttribute('href', `chapter-${fileOf.get(target) + 1}.xhtml#${target}`)
+      } else if (!/^(https?:|mailto:)/i.test(href)) {
+        unwrap(link)
+      }
+    }
+    for (const img of [...article.querySelectorAll('img')]) {
+      const src = img.getAttribute('src') || ''
+      if (/^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith('//') || !src) {
+        const span = document.createElement('span')
+        span.textContent = img.getAttribute('alt') || ''
+        img.replaceWith(span)
+      }
+    }
+    const serializer = new XMLSerializer()
+    const headings = []
+    chapters.forEach((chapter, index) => {
+      for (const node of chapter.nodes) {
+        const found = headingIn(node) ? [headingIn(node)] : [...node.querySelectorAll('h1, h2, h3')]
+        for (const heading of found) {
+          if (!['H1', 'H2', 'H3'].includes(heading.tagName)) continue
+          headings.push({ chapter: index + 1, id: heading.id || '', level: Number(heading.tagName.slice(1)), text: heading.textContent.trim() })
+        }
+      }
+    })
+    const mathStyle = document.getElementById('MJX-SVG-styles')?.textContent ?? ''
+    return {
+      chapters: chapters.map((chapter) => ({ title: chapter.title, xhtml: chapter.nodes.map((node) => serializer.serializeToString(node)).join('\n') })),
+      headings,
+      mathStyle,
+    }
   },
 
   /** Searches the rendered text and returns { count, index, error } (index is 1-based, 0 = none).

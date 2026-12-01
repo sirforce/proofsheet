@@ -253,6 +253,18 @@ public final class WebRenderer: NSObject {
         return (html, dictionary["mathStyle"] as? String ?? "")
     }
 
+    /// Export as EPUB (spec §19.12): XHTML chapters, the headings for the navigation document,
+    /// and MathJax's stylesheet.
+    public func exportEPUB() async -> (chapters: [(title: String, xhtml: String)], headings: [EPUBWriter.Heading], mathStyle: String)? {
+        let result = try? await webView.callAsyncJavaScript("return window.Proofsheet?.exportEPUB() ?? null", arguments: [:], contentWorld: .page)
+        guard let dictionary = result as? [String: Any], let chapters = dictionary["chapters"] as? [[String: Any]] else { return nil }
+        let headings = (dictionary["headings"] as? [[String: Any]] ?? []).compactMap { item -> EPUBWriter.Heading? in
+            guard let chapter = (item["chapter"] as? NSNumber)?.intValue, let level = (item["level"] as? NSNumber)?.intValue else { return nil }
+            return EPUBWriter.Heading(chapter: chapter, id: item["id"] as? String ?? "", level: level, text: item["text"] as? String ?? "")
+        }
+        return (chapters.map { ($0["title"] as? String ?? "", $0["xhtml"] as? String ?? "") }, headings, dictionary["mathStyle"] as? String ?? "")
+    }
+
     public func currentSection() async -> String? {
         (try? await webView.callAsyncJavaScript("return window.Proofsheet?.currentSection() ?? null", arguments: [:], contentWorld: .page)) as? String
     }

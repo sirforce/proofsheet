@@ -1,6 +1,7 @@
 import AppKit
 import MarkdownRenderKit
 import os
+import UniformTypeIdentifiers
 
 /// One document's viewer (spec §7, §18): rendered document, and in Edit mode the source
 /// beside it, plus everything that belongs to the document — zoom, find, appearance, live
@@ -1218,6 +1219,43 @@ final class DocumentViewController: NSSplitViewController {
         }
     }
 
+    // MARK: Export as EPUB (spec §19.12)
+
+    @objc func exportAsEPUB(_ sender: Any?) {
+        guard let window, let lastPage else { return }
+        let url = markdownDocument?.fileURL
+        let epubType = UTType("org.idpf.epub-container") ?? UTType(filenameExtension: "epub") ?? .data
+        if AppDelegate.isUITesting {
+            let destination = FileManager.default.temporaryDirectory.appending(path: "ui-export-\(UUID().uuidString).epub")
+            Task { await exportEPUB(page: lastPage, to: destination) }
+            return
+        }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [epubType]
+        panel.nameFieldStringValue = (url?.deletingPathExtension().lastPathComponent ?? "Untitled") + ".epub"
+        if let directory = url?.deletingLastPathComponent() { panel.directoryURL = directory }
+        panel.isExtensionHidden = false
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let destination = panel.url, let self else { return }
+            Task { @MainActor in await self.exportEPUB(page: lastPage, to: destination) }
+        }
+    }
+
+    private func exportEPUB(page: (html: String, features: RenderedDocument.Features, title: String?), to destination: URL) async {
+        let url = markdownDocument?.fileURL
+        let source = isEditing ? editor.text : (markdownDocument?.currentText ?? "")
+        let metadata = ExportMetadata.make(source: source, firstHeading: page.title, fileURL: url)
+        do {
+            let epub = try await HTMLExporter.exportEPUB(page: page.html, documentURL: url, metadata: metadata,
+                                                         allowRemoteImages: ProofsheetSettings.load().loadRemoteImagesInViewer)
+            try epub.write(to: destination, options: .atomic)
+            logger.info("Exported EPUB: \(epub.count, privacy: .public) bytes")
+            content.lastExport = "epub:\(epub.count)"
+        } catch {
+            presentError(error)
+        }
+    }
+
     // MARK: Validation
 
     // MARK: Edit mode (spec §18.4)
@@ -1642,7 +1680,7 @@ final class DocumentViewController: NSSplitViewController {
         case #selector(setAppearanceLight(_:)): item.state = ProofsheetSettings.load().appearance == .light ? .on : .off; return true
         case #selector(setAppearanceDark(_:)): item.state = ProofsheetSettings.load().appearance == .dark ? .on : .off; return true
         case #selector(exportAsPDF(_:)), #selector(printWholeDocument(_:)): return lastPage != nil && activePrintJob == nil
-        case #selector(exportAsHTML(_:)), #selector(copyAsRichText(_:)): return lastPage != nil
+        case #selector(exportAsHTML(_:)), #selector(exportAsEPUB(_:)), #selector(copyAsRichText(_:)): return lastPage != nil
         case #selector(openInEditor(_:)):
             item.title = EditorLauncher.menuTitle(for: markdownDocument?.fileURL)
             return markdownDocument?.fileURL != nil

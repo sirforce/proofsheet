@@ -2,6 +2,13 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-30 · Phase 10: Export as EPUB
+
+- **EPUBCheck v5.4.0 is the oracle** (test-time only, `scripts/fetch-epubcheck.sh`). Both test books (a three-part book with front matter, cross-chapter links, a table, task lists, inline and display math, code and an alert; the showcase README with diagrams, math and an image) pass with **0 errors and 0 warnings** (one info: MathJax's embedded font type).
+- **What EPUBCheck found, and the fixes:** GitHub's CSS uses `:has(>…)` selectors EPUBCheck can't parse, `data:` icon URLs (RSC-020) and `direction` (not allowed in EPUB CSS, also in MathJax's sheet): the EPUB stylesheet drops those rules and declarations. GitHub's task checkboxes carry `id=""`: removed. Display math sits inside a `<p>`, so it's a block-styled `<span>`, not a `<div>`. Mermaid's HTML labels put `<p>` inside `<span>`: they become block spans. The GitHub-style front matter table is book metadata, not a chapter, so it's left out.
+- **Structure:** chapters split at H1, or at H2 when there's a single H1. XHTML comes from the browser's `XMLSerializer` (well-formed by construction). In-book `#anchor` links point at their chapter file; links to local files and remote images (not allowed in an EPUB) become plain text; obsolete `align` becomes CSS; MathJax's custom elements become a labeled SVG (alt text from its assistive MathML). Images inside the document's folder are copied in as files.
+- **Deterministic:** stored ZIP with fixed timestamps, `mimetype` first; the identifier is a UUID derived from the title and chapters; `dcterms:modified` is the front matter `date` (else 2000-01-01). Exporting twice gives identical bytes (tested).
+
 ## 2026-11-30 · Phase 10: Copy as Rich Text
 
 - **Inline styles from computed styles.** The fragment is laid out offscreen with the export's light CSS; each element gets, inline, the inherited properties that differ from its parent and the box properties that aren't defaults; classes and ids go. So Mail, Pages, Notes and Slack keep headings, code fonts, tables and quotes without a stylesheet, and the HTML stays compact.
