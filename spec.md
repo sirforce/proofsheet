@@ -657,7 +657,7 @@ All macOS automatic text substitutions are off in the editor and cannot be enabl
 
 ## 19. Version 1.2 and later: folders, writing help, content in and out, Mac integration
 
-Status: **phases 8 and 9 built** (Nov 30, 2026; reviews in docs/FOLDERS-REVIEW.md and docs/WRITING-REVIEW.md); phase 9b in section 20; phases 10–11 specified, not started (10 is planned for 1.3). Decided by the owner on Nov 30, 2026. Built as phases 8–11 (section 16), one release each or combined as the owner chooses.
+Status: **phases 8, 9 and 9b built** (Nov 30, 2026; reviews in docs/FOLDERS-REVIEW.md, docs/WRITING-REVIEW.md and docs/NAVIGATION-REVIEW.md); phase 9b in section 20; phases 10–11 specified, not started (10 is planned for 1.3). Decided by the owner on Nov 30, 2026. Built as phases 8–11 (section 16), one release each or combined as the owner chooses.
 
 Everything in section 18 still holds. In particular:
 
@@ -1024,7 +1024,7 @@ macOS already indexes `.md` files as plain text. Proofsheet adds structured meta
 
 ## 20. Phase 9b: navigation and editing polish (1.2)
 
-Status: **specified, not started.** Owner requests and decisions, Nov 30, 2026 (section 17). Built after phase 9 and released with phases 8–9 as 1.2; phase 10 becomes 1.3.
+Status: **built** (Nov 30, 2026; review in docs/NAVIGATION-REVIEW.md). Owner requests and decisions, Nov 30, 2026 (section 17). Built after phase 9 and released with phases 8–9 as 1.2; phase 10 becomes 1.3.
 
 The bar: polished and modern, as a savvy developer expects of a professionally made Mac app. Everything is keyboard-first, every control has a label for VoiceOver, and nothing in this section changes the file's bytes except an explicit save or a command the user chooses (sections 18.1–18.2 still hold).
 

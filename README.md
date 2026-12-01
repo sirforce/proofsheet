@@ -53,9 +53,9 @@ Press <kbd>Space</kbd> on a `.md` file in Finder and see it the way GitHub shows
 
 ![PDF export](docs/images/15-pdf-export.png)
 
-## Coming in 1.2: folders and writing help
+## Coming in 1.2: folders, writing help and navigation
 
-Open a whole docs folder or repository: a **Files** sidebar that honors `.gitignore`, **Find and Replace in Folder** (rendered text or source, with a preview before anything is written), **link checking** with a Link Report and one-click fixes for broken links, anchors and file-name case that would break on github.com, **paste and drop images** into the editor, **table editing** (Tab between cells, Align Columns), and writing help: move and fold sections, a front matter **Properties** panel, word count and reading time, **link autocomplete**, and **Markdown lint** compatible with markdownlint. Details in [CHANGELOG.md](CHANGELOG.md); the full requirements are in [spec.md §19](spec.md).
+Open a whole docs folder or repository: a **Files** sidebar that honors `.gitignore`, a **Search** pane with Find and Replace in Folder (rendered text or source, include/exclude filters, every change previewed before anything is written), **Open Quickly** (⇧⌘O) to jump to any file, heading or line, browser-style **back and forward** (⌘[ ⌘]), **link checking** with a Link Report and one-click fixes for broken links, anchors and file-name case that would break on github.com, **paste and drop images** into the editor, **table editing** (Tab between cells, Align Columns), and writing help: move and fold sections, a front matter **Properties** panel, word count and reading time, **link autocomplete**, and **Markdown lint** compatible with markdownlint. Editing gets a find bar, a cursor marker in the preview, and optional autosave with recovery copies. Details in [CHANGELOG.md](CHANGELOG.md); the full requirements are in [spec.md §19](spec.md).
 
 ## Install
 

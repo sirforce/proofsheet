@@ -173,10 +173,11 @@ Generated {stats['generated']} by `scripts/project-stats.py` (first-party code o
 | Overnight UI soak (8 h, real app) | 101,518 actions, 4,054 saves verified byte for byte, 0 failures; 480 bytes leaked (TextKit) |
 | Folders (2,000 files): scan · Find in Folder · link check | 63 ms · 15–21 ms · 1.4 s (budgets 500 ms · 200 ms · 2 s) |
 | Keystroke to screen, 1 MB file with coloring | p95 14.3 ms (budget 16 ms, Debug build) |
+| Open Quickly (2,000 files): worst keystroke | ~3 ms optimized (budget 50 ms) |
 | Languages recognized for highlighting | {len(linguist['lookup']):,} names/aliases → {len(linguist['shiki'])} grammars |
 | Emoji shortcodes | {len(emoji):,} Unicode + {len(custom_emoji)} GitHub-only |
 | Third-party npm packages bundled (all license-tracked) | {npm_packages} |
-| Commits · phases · documented decisions | {commits} · 9 · {decisions} |
+| Commits · phases · documented decisions | {commits} · 10 (1–9, 9b) · {decisions} |
 | App bundle · DMG | {mb(app_bytes)} · {mb(dmg_bytes)} |
 
 ## Lines of code
