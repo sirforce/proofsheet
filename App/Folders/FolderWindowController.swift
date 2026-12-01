@@ -94,6 +94,10 @@ final class FolderWindowController: HostWindowController {
             guard let self, let viewer = activeDocument else { return }
             window?.makeFirstResponder(viewer.isEditing ? viewer.editor.textView : viewer.content.renderer?.webView)
         }
+        contentsPane.stack.backlinks.onSelect = { [weak self] link in
+            guard let self else { return }
+            showFile(rootURL.appending(path: link.path)) { viewer in viewer.reveal(line: link.line, range: link.range) }
+        }
         filesPane.files.onNewFile = { [weak self] folder in self?.newFile(in: folder) }
         filesPane.files.onNewFolder = { [weak self] folder in self?.newFolder(in: folder) }
         filesPane.files.onRename = { [weak self] path, name in self?.rename(path, to: name) }
@@ -257,7 +261,27 @@ final class FolderWindowController: HostWindowController {
     override func activeDocumentDidChange() {
         contentsPane.show(activeDocument?.tableOfContents)
         updateTitle()
+        refreshBacklinks()
     }
+
+    /// "Linked From" for the file shown (spec §21.3), from the folder index (editors included).
+    private func refreshBacklinks() {
+        backlinksTask?.cancel()
+        guard let url = activeDocument?.markdownDocument?.fileURL, let target = relativePath(of: url) else {
+            contentsPane.showBacklinks([])
+            return
+        }
+        backlinksTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let documents = await currentDocuments()
+            guard !Task.isCancelled else { return }
+            let headings = documents.first { $0.path == target }?.headings.map { (anchor: $0.anchor, text: $0.text) } ?? []
+            let links = Backlinks.find(to: target, in: documents.map { ($0.path, $0.source) }, headings: headings)
+            contentsPane.showBacklinks(links)
+        }
+    }
+
+    private var backlinksTask: Task<Void, Never>?
 
     /// Keeps memory flat while browsing: files beyond the most recent few are closed unless
     /// they're being edited, have unsaved changes or are waiting for a choice.
@@ -630,6 +654,7 @@ final class FolderWindowController: HostWindowController {
             let update = await index.update(paths: paths)
             if let self { SpotlightIndexer.shared.folderChanged(root: rootURL, changed: update.changed, removed: update.removed) }
             if AppDelegate.isUITesting, let self { observeSpotlightForTesting() }
+            self?.refreshBacklinks()
             guard let self, searchPaneVisible, !searchPane.search.query.text.isEmpty else { return }
             runSearch(searchPane.search.request) // results follow changes on disk
         }

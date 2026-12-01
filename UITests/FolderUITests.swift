@@ -269,6 +269,19 @@ final class FolderUITests: XCTestCase {
         XCTAssertTrue(row("notes.md").waitForExistence(timeout: 10), "Undo restores it from the Trash")
     }
 
+    /// "Linked From" lists the files linking to the one shown; clicking one opens it (spec §21.3).
+    @MainActor
+    func testLinkedFromListsAndOpensBacklinks() throws {
+        _ = launch("-ProofsheetOpenFolder")
+        XCTAssertTrue(waitForTitle(containing: "README"))
+        let backlinks = app.tables["Backlinks"]
+        XCTAssertTrue(backlinks.waitForExistence(timeout: 10))
+        let link = backlinks.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "docs/guide.md, line 5")).firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 10), "docs/guide.md links back to the README")
+        link.click()
+        XCTAssertTrue(waitForTitle(containing: "guide"))
+    }
+
     /// The Search pane (spec §20.3): dismissing a result, excluding files, inline previews of a
     /// replacement, and Replace This Match writing just that change.
     @MainActor

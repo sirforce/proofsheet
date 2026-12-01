@@ -132,6 +132,7 @@ final class SearchPaneController: PaneViewController {
 /// The Contents pane: the selected file's table of contents.
 final class ContentsPaneController: PaneViewController {
     private let empty = MessageViewController()
+    let stack = ContentsStackController()
 
     init() {
         super.init(title: String(localized: "Contents"), identifier: "ContentsPane")
@@ -140,11 +141,18 @@ final class ContentsPaneController: PaneViewController {
     override func loadView() {
         super.loadView()
         empty.message = String(localized: "No file selected")
-        container.show(empty)
+        container.show(stack)
+        stack.tableOfContents.show(empty)
     }
 
     func show(_ tableOfContents: SidebarViewController?) {
         loadViewIfNeeded()
-        container.show(tableOfContents ?? empty)
+        stack.tableOfContents.show(tableOfContents ?? empty)
+    }
+
+    /// "Linked From" (spec §21.3).
+    func showBacklinks(_ links: [Backlinks.Backlink]) {
+        loadViewIfNeeded()
+        stack.showBacklinks(links)
     }
 }
