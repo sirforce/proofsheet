@@ -6,12 +6,12 @@ Generated 2026-11-30 by `scripts/project-stats.py` (first-party code only; vendo
 
 | | |
 | --- | --- |
-| First-party code (non-blank lines, excl. docs/config) | **24,734** |
-| Swift | 22,763 lines in 125 files |
+| First-party code (non-blank lines, excl. docs/config) | **24,838** |
+| Swift | 22,867 lines in 125 files |
 | Automated test cases (unit + integration, executed) | **264** (167 test functions, 8 parameterized → 105 cases) |
 | UI tests (XCUITest, real app) | **71** |
 | GitHub parity | **99.5%** of 737 documents · headings 96.7% |
-| Markdown fixtures | 752 (+ 1474 GitHub reference files, 437 markdownlint test documents) |
+| Markdown fixtures | 760 (+ 1474 GitHub reference files, 437 markdownlint test documents) |
 | Visual snapshot baselines | 64 (light + dark) |
 | XSS payloads neutralized | 32 + 4 security fixtures + whole-corpus check |
 | Mermaid diagram types verified | 22 |
@@ -24,23 +24,23 @@ Generated 2026-11-30 by `scripts/project-stats.py` (first-party code only; vendo
 | Languages recognized for highlighting | 1,358 names/aliases → 198 grammars |
 | Emoji shortcodes | 1,913 Unicode + 23 GitHub-only |
 | Third-party npm packages bundled (all license-tracked) | 132 |
-| Commits · phases · documented decisions | 50 · 10 (1–9, 9b) · 78 |
+| Commits · phases · documented decisions | 53 · 10 (1–9, 9b) · 79 |
 | App bundle · DMG | 32.2 MB · — |
 
 ## Lines of code
 
 | Area | Files | Non-blank lines | Total lines |
 | --- | ---: | ---: | ---: |
-| Viewer app (Swift) | 35 | 8,986 | 9,951 |
+| Viewer app (Swift) | 35 | 9,007 | 9,973 |
 | Quick Look extensions (Swift) | 2 | 324 | 352 |
 | RenderKit framework (Swift) | 46 | 8,155 | 8,935 |
 | Page runtime (JavaScript) | 1 | 750 | 808 |
 | Page styles (CSS) | 1 | 176 | 201 |
 | Unit & integration tests (Swift) | 34 | 3,306 | 3,604 |
-| UI tests (Swift) | 8 | 1,992 | 2,169 |
+| UI tests (Swift) | 8 | 2,075 | 2,258 |
 | Build & tooling scripts | 14 | 1,045 | 1,121 |
 | Project & config (yml, xcconfig, plist, entitlements) | 10 | 529 | 543 |
-| Documentation (Markdown) | 18 | 1,862 | 2,429 |
+| Documentation (Markdown) | 19 | 1,919 | 2,502 |
 
 ## Fixtures
 
@@ -49,6 +49,7 @@ Generated 2026-11-30 by `scripts/project-stats.py` (first-party code only; vendo
 | encoding | 5 |
 | features | 26 |
 | folder | 8 |
+| marketing-folder | 8 |
 | mermaid | 23 |
 | perf | 2 |
 | quicklook | 1 |
