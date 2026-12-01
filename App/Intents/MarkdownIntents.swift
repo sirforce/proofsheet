@@ -133,14 +133,14 @@ enum IntentsSelfTest {
         func check(_ name: String, _ body: () async throws -> Void) async {
             do { try await body(); passed.append(name) } catch { failed.append(name) }
         }
-        await check("pdf") { var intent = ConvertMarkdownToPDFIntent(); intent.files = [file]; _ = try await intent.perform() }
-        await check("html") { var intent = ConvertMarkdownToHTMLIntent(); intent.files = [file]; _ = try await intent.perform() }
-        await check("word") { var intent = ConvertMarkdownToWordIntent(); intent.files = [file]; _ = try await intent.perform() }
-        await check("epub") { var intent = ConvertMarkdownToEPUBIntent(); intent.files = [file]; _ = try await intent.perform() }
-        await check("headings") { var intent = GetMarkdownHeadingsIntent(); intent.file = file; _ = try await intent.perform() }
-        await check("frontmatter") { var intent = GetFrontMatterIntent(); intent.file = file; _ = try await intent.perform() }
-        await check("links") { var intent = CheckMarkdownLinksIntent(); intent.file = file; _ = try await intent.perform() }
-        await check("words") { var intent = CountWordsIntent(); intent.file = file; _ = try await intent.perform() }
+        await check("pdf") { let intent = ConvertMarkdownToPDFIntent(); intent.files = [file]; _ = try await intent.perform() }
+        await check("html") { let intent = ConvertMarkdownToHTMLIntent(); intent.files = [file]; _ = try await intent.perform() }
+        await check("word") { let intent = ConvertMarkdownToWordIntent(); intent.files = [file]; _ = try await intent.perform() }
+        await check("epub") { let intent = ConvertMarkdownToEPUBIntent(); intent.files = [file]; _ = try await intent.perform() }
+        await check("headings") { let intent = GetMarkdownHeadingsIntent(); intent.file = file; _ = try await intent.perform() }
+        await check("frontmatter") { let intent = GetFrontMatterIntent(); intent.file = file; _ = try await intent.perform() }
+        await check("links") { let intent = CheckMarkdownLinksIntent(); intent.file = file; _ = try await intent.perform() }
+        await check("words") { let intent = CountWordsIntent(); intent.file = file; _ = try await intent.perform() }
         return "intents=\(passed.count)/8" + (failed.isEmpty ? "" : ":failed-" + failed.joined(separator: ","))
     }
 }

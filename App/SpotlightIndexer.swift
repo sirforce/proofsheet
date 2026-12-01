@@ -9,7 +9,7 @@ import MarkdownRenderKit
 @MainActor
 final class SpotlightIndexer {
     static let shared = SpotlightIndexer()
-    private static let logger = MarkdownRenderKit.logger(category: "spotlight")
+    private nonisolated static let logger = MarkdownRenderKit.logger(category: "spotlight")
 
     /// UI tests use their own index, so fixtures never appear in the user's Spotlight.
     private let index = AppDelegate.isUITesting ? CSSearchableIndex(name: "ProofsheetUITesting") : CSSearchableIndex.default()
