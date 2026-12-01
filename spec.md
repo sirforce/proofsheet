@@ -564,6 +564,7 @@ Decided on Nov 30, 2026 (second round, after using phases 8–9):
 
 - Phase 9b (section 20) goes into 1.2: editor header with Close Editor; Autosave becomes a setting, off by default, with Save / Don't Save / Cancel and a recovery copy of unsaved edits; a cursor marker in the preview (tinted block and margin bar); an inline find bar and a Search pane replacing the find panels; Open Quickly (⇧⌘O) over files, headings and text with scope chips and prefixes, searching a single file's folder too; back and forward (⌘[ ⌘], toolbar, Go menu) across file switches, jumps and edit positions.
 - Phase 10 (export) moves to 1.3.
+- Dec 1, 2026: phase 11 (Mac integration) also goes into 1.3. 1.3.0 is released only when everything specified is built (phases 10 and 11).
 
 Still open:
 
@@ -657,7 +658,7 @@ All macOS automatic text substitutions are off in the editor and cannot be enabl
 
 ## 19. Version 1.2 and later: folders, writing help, content in and out, Mac integration
 
-Status: **phases 8, 9 and 9b built and released as 1.2.0; phase 10 built** (Nov 30, 2026; reviews in docs/FOLDERS-REVIEW.md, docs/WRITING-REVIEW.md, docs/NAVIGATION-REVIEW.md and docs/EXPORT-REVIEW.md); phase 9b in section 20; phase 10 is planned for 1.3; phase 11 specified, not started. Decided by the owner on Nov 30, 2026. Built as phases 8–11 (section 16), one release each or combined as the owner chooses.
+Status: **phases 8, 9 and 9b built and released as 1.2.0; phase 10 built** (Nov 30, 2026; reviews in docs/FOLDERS-REVIEW.md, docs/WRITING-REVIEW.md, docs/NAVIGATION-REVIEW.md and docs/EXPORT-REVIEW.md); phase 9b in section 20; phases 10 and 11 are planned for 1.3 (owner decision, Dec 1, 2026: 1.3.0 ships when both are built); phase 11 in progress. Decided by the owner on Nov 30, 2026. Built as phases 8–11 (section 16), one release each or combined as the owner chooses.
 
 Everything in section 18 still holds. In particular:
 
