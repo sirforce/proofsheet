@@ -6,10 +6,10 @@ Generated 2026-12-01 by `scripts/project-stats.py` (first-party code only; vendo
 
 | | |
 | --- | --- |
-| First-party code (non-blank lines, excl. docs/config) | **30,989** |
-| Swift | 28,702 lines in 167 files |
-| Automated test cases (unit + integration, executed) | **327** (228 test functions, 9 parameterized → 108 cases) |
-| UI tests (XCUITest, real app) | **88** |
+| First-party code (non-blank lines, excl. docs/config) | **31,366** |
+| Swift | 29,079 lines in 167 files |
+| Automated test cases (unit + integration, executed) | **328** (229 test functions, 9 parameterized → 108 cases) |
+| UI tests (XCUITest, real app) | **89** |
 | GitHub parity | **99.5%** of 737 documents · headings 96.7% |
 | Markdown fixtures | 764 (+ 1474 GitHub reference files, 437 markdownlint test documents) |
 | Visual snapshot baselines | 64 (light + dark) |
@@ -24,23 +24,23 @@ Generated 2026-12-01 by `scripts/project-stats.py` (first-party code only; vendo
 | Languages recognized for highlighting | 1,358 names/aliases → 198 grammars |
 | Emoji shortcodes | 1,913 Unicode + 23 GitHub-only |
 | Third-party npm packages bundled (all license-tracked) | 132 |
-| Commits · phases · documented decisions | 87 · 13 (1–12, 9b) · 89 |
-| App bundle · DMG | 34.5 MB · 15.5 MB |
+| Commits · phases · documented decisions | 97 · 13 (1–12, 9b) · 89 |
+| App bundle · DMG | 35.1 MB · 16.1 MB |
 
 ## Lines of code
 
 | Area | Files | Non-blank lines | Total lines |
 | --- | ---: | ---: | ---: |
-| Viewer app (Swift) | 39 | 10,766 | 11,900 |
+| Viewer app (Swift) | 39 | 10,931 | 12,074 |
 | Quick Look extensions (Swift) | 2 | 324 | 352 |
-| RenderKit framework (Swift) | 67 | 10,788 | 11,753 |
+| RenderKit framework (Swift) | 67 | 10,835 | 11,803 |
 | Page runtime (JavaScript) | 1 | 1,015 | 1,086 |
 | Page styles (CSS) | 1 | 210 | 239 |
-| Unit & integration tests (Swift) | 51 | 4,416 | 4,813 |
-| UI tests (Swift) | 8 | 2,408 | 2,617 |
+| Unit & integration tests (Swift) | 51 | 4,426 | 4,824 |
+| UI tests (Swift) | 8 | 2,563 | 2,780 |
 | Build & tooling scripts | 15 | 1,062 | 1,138 |
 | Project & config (yml, xcconfig, plist, entitlements) | 10 | 569 | 583 |
-| Documentation (Markdown) | 22 | 2,139 | 2,799 |
+| Documentation (Markdown) | 24 | 2,212 | 2,897 |
 
 ## Fixtures
 
