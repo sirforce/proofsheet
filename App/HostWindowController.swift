@@ -93,6 +93,10 @@ class HostWindowController: NSWindowController, NSWindowDelegate {
     }
 
     /// The documents a report covers: the current file (with the editor's text).
+    /// How links from other files name `url` (Copy Link to Heading from Another File, spec §21.5):
+    /// the file's name here; folder windows use the path inside the folder.
+    func linkPath(for url: URL) -> String { url.lastPathComponent }
+
     func documentsForLinkReport() async -> (root: URL, documents: [(path: String, source: String)])? {
         guard let document = activeDocument, let scope = document.linkScope() else { return nil }
         let source = document.markdownDocument?.currentText ?? ""

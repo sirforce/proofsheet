@@ -57,6 +57,15 @@ public final class WebRenderer: NSObject {
     public var onSourceClick: ((SourceClick) -> Void)?
     /// Pointer moved over a link (nil when it leaves) — for a status overlay.
     public var onHoverLink: ((String?) -> Void)?
+    /// A heading's link icon was clicked (spec §21.5): its anchor and where to show the menu (page coordinates).
+    public var onHeadingLink: ((String, CGPoint) -> Void)?
+    /// Writes a code block's text (its Copy button); tests replace it to keep the pasteboard alone.
+    public var copyText: (String) -> Void = { text in
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+    /// The heading under the last right-click (its anchor), for the context menu.
+    public private(set) var contextHeading: String?
 
     /// Folders relative images may load from (change before each `load` when reusing).
     public var readableRoots: [URL] {
@@ -356,6 +365,16 @@ public final class WebRenderer: NSObject {
             if let click = Self.sourceClick(from: body) { onSourceClick?(click) }
         case "hover":
             onHoverLink?(body["href"] as? String)
+        case "copyText":
+            // A code block's Copy button (spec §21.5).
+            guard let text = body["text"] as? String else { return }
+            copyText(text)
+        case "contextHeading":
+            contextHeading = body["anchor"] as? String
+        case "headingLink":
+            guard let anchor = body["anchor"] as? String else { return }
+            let x = (body["x"] as? NSNumber)?.doubleValue ?? 0, y = (body["y"] as? NSNumber)?.doubleValue ?? 0
+            onHeadingLink?(anchor, CGPoint(x: x, y: y))
         case "log":
             logger.debug("page: \(body["message"] as? String ?? "", privacy: .public)")
         default:

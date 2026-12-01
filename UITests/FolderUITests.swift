@@ -282,6 +282,33 @@ final class FolderUITests: XCTestCase {
         XCTAssertTrue(waitForTitle(containing: "guide"))
     }
 
+    /// Contents rows copy links to their headings, with the file's path for other files (spec §21.5).
+    @MainActor
+    func testCopyLinkToHeadingFromContents() throws {
+        _ = launch("-ProofsheetOpenFolder")
+        XCTAssertTrue(waitForTitle(containing: "README"))
+        row("docs").click()
+        app.typeKey(.rightArrow, modifierFlags: []) // expand docs
+        XCTAssertTrue(row("guide.md").waitForExistence(timeout: 5))
+        row("guide.md").click()
+        XCTAssertTrue(waitForTitle(containing: "guide"))
+        let contents = app.outlines["TableOfContents"]
+        XCTAssertTrue(contents.waitForExistence(timeout: 5))
+        let first = contents.cells.firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        first.rightClick()
+        app.menuItems["Copy Link to Heading from Another File"].click()
+        let state = app.descendants(matching: .any).matching(identifier: "ViewerState").firstMatch
+        let deadline = Date().addingTimeInterval(5)
+        var link = ""
+        while Date() < deadline {
+            link = (state.value as? String ?? "").split(separator: " ").first { $0.hasPrefix("copiedLink=") }.map { String($0.dropFirst("copiedLink=".count)) } ?? ""
+            if link != "-" && !link.isEmpty { break }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        XCTAssertTrue(link.hasPrefix("docs/guide.md#"), link)
+    }
+
     /// The Search pane (spec §20.3): dismissing a result, excluding files, inline previews of a
     /// replacement, and Replace This Match writing just that change.
     @MainActor

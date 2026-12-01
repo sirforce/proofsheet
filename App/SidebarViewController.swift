@@ -13,6 +13,8 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
 
     var onSelectHeading: ((String) -> Void)?
     var onPrintSection: ((String) -> Void)?
+    /// Copy Link to Heading (anchor, from another file), spec §21.5.
+    var onCopyLink: ((String, Bool) -> Void)?
     /// Edit mode: dragging a heading moves its section before another heading (nil: to the end
     /// of its siblings), spec §19.5.
     var onMoveHeading: ((String, String?) -> Void)?
@@ -198,5 +200,18 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         item.target = self
         item.representedObject = node.heading.anchor
         menu.addItem(item)
+        menu.addItem(.separator())
+        for (title, other) in [(String(localized: "Copy Link to Heading"), false), (String(localized: "Copy Link to Heading from Another File"), true)] {
+            let copy = NSMenuItem(title: title, action: #selector(copyClickedLink(_:)), keyEquivalent: "")
+            copy.target = self
+            copy.representedObject = node.heading.anchor
+            copy.tag = other ? 1 : 0
+            menu.addItem(copy)
+        }
+    }
+
+    @objc private func copyClickedLink(_ sender: NSMenuItem) {
+        guard let anchor = sender.representedObject as? String else { return }
+        onCopyLink?(anchor, sender.tag == 1)
     }
 }

@@ -71,6 +71,11 @@ function wireLinks() {
     if (!link || event.defaultPrevented || event.button !== 0) return
     const href = link.getAttribute('href')
     event.preventDefault()
+    if (link.matches('.markdown-heading > a.anchor')) {
+      const rect = link.getBoundingClientRect()
+      post({ type: 'headingLink', anchor: href.slice(1), x: rect.left, y: rect.bottom })
+      return
+    }
     if (href.startsWith('#')) {
       const id = decodeURIComponent(href.slice(1))
       const target = document.getElementById('user-content-' + id) || document.getElementById(id) ||
@@ -85,6 +90,55 @@ function wireLinks() {
     }
     post({ type: 'link', href: link.href, modifiers: { command: event.metaKey, option: event.altKey, shift: event.shiftKey } })
   })
+}
+
+/** Copy buttons on code blocks (spec §21.5), as on github.com: top right, shown on hover or
+ * keyboard focus, copying the code exactly. Viewer UI only: exports and print leave them out. */
+const COPY_ICON = '<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><path fill="currentColor" d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 0 1 0 1.5h-1.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-1.5a.75.75 0 0 1 1.5 0v1.5A1.75 1.75 0 0 1 9.25 16h-7.5A1.75 1.75 0 0 1 0 14.25Z"></path><path fill="currentColor" d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0 1 14.25 11h-7.5A1.75 1.75 0 0 1 5 9.25Zm1.75-.25a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z"></path></svg>'
+const CHECK_ICON = '<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><path fill="currentColor" d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z"></path></svg>'
+
+function addCopyButtons() {
+  let count = 0
+  for (const pre of document.querySelectorAll('#proofsheet-document pre')) {
+    if (pre.closest('.ps-mermaid, mjx-container') || pre.parentElement.classList.contains('highlight-source-mermaid')) continue
+    const host = pre.parentElement.classList.contains('highlight') ? pre.parentElement : pre
+    if (host.querySelector(':scope > .ps-copy')) continue
+    host.classList.add('ps-copy-host')
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'ps-copy'
+    button.setAttribute('aria-label', 'Copy code')
+    button.title = 'Copy'
+    button.innerHTML = COPY_ICON
+    button.addEventListener('click', (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      // The code as written: the block's text without the button, less the final newline.
+      const code = pre.cloneNode(true)
+      code.querySelector('.ps-copy')?.remove()
+      post({ type: 'copyText', text: code.textContent.replace(/\n$/, '') })
+      button.innerHTML = CHECK_ICON
+      button.classList.add('ps-copied')
+      setTimeout(() => { button.innerHTML = COPY_ICON; button.classList.remove('ps-copied') }, 1500)
+    })
+    host.append(button)
+    count++
+  }
+  return count
+}
+
+/** The heading (its anchor, without the user-content- prefix) at an element, if any. */
+function headingAnchorAt(element) {
+  const wrapper = element?.closest?.('.markdown-heading')
+  return wrapper?.querySelector('a.anchor')?.getAttribute('href')?.slice(1) ?? null
+}
+
+/** Copy Link to Heading (spec §21.5): the host builds the heading items of the context menu
+ * from the heading under the pointer; the heading's link icon opens the same items. */
+function wireHeadingLinks() {
+  document.addEventListener('contextmenu', (event) => {
+    post({ type: 'contextHeading', anchor: headingAnchorAt(event.target) })
+  }, true)
 }
 
 /** Exports put the original image back (spec §19.10: remote images stay remote <img> tags). */
@@ -315,6 +369,7 @@ async function main() {
   const started = performance.now()
   wireLinks()
   wireImages()
+  wireHeadingLinks()
   post({ type: 'contentLoaded' })
   const run = async (enabled, task) => (enabled ? task() : null)
   const [highlight, diagrams, math] = await Promise.allSettled([
@@ -322,6 +377,7 @@ async function main() {
     run(features.has('mermaid'), renderMermaid),
     run(features.has('math'), renderMath),
   ])
+  addCopyButtons()
   const errors = [highlight, diagrams, math].filter((r) => r.status === 'rejected').map((r) => String(r.reason))
   const value = (r, fallback) => (r.status === 'fulfilled' && r.value != null ? r.value : fallback)
   post({
@@ -647,7 +703,11 @@ function revealCurrent() {
  * to <img>, no event handlers (Export as HTML and EPUB, spec §19.10, §19.12). */
 function staticArticle() {
   const article = document.getElementById('proofsheet-document').cloneNode(true)
-  for (const node of article.querySelectorAll('script, #ps-cursor-marker')) node.remove()
+  for (const node of article.querySelectorAll('script, #ps-cursor-marker, .ps-copy')) node.remove()
+  for (const host of article.querySelectorAll('.ps-copy-host')) {
+    host.classList.remove('ps-copy-host')
+    if (!host.classList.length) host.removeAttribute('class')
+  }
   for (const box of article.querySelectorAll('.ps-image-placeholder, .ps-emoji-chip')) {
     const img = document.createElement('img')
     img.setAttribute('src', box.dataset.originalSrc || '')
@@ -937,6 +997,7 @@ window.Proofsheet = {
     if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null
     const container = document.createElement('div')
     for (let i = 0; i < selection.rangeCount; i++) container.append(selection.getRangeAt(i).cloneContents())
+    for (const button of container.querySelectorAll('.ps-copy')) button.remove()
     return container.innerHTML
   },
 

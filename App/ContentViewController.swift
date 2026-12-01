@@ -17,6 +17,10 @@ final class ContentViewController: NSViewController {
     var onSourceClick: ((WebRenderer.SourceClick) -> Void)?
     var onLinkActivated: ((URL, NSEvent.ModifierFlags) -> Void)?
     var editorMenuItems: () -> [NSMenuItem] = { [] }
+    /// A heading's link icon was clicked: its anchor and the point (in the web view) for a menu.
+    var onHeadingLink: ((String, NSPoint) -> Void)?
+    /// The heading under the last right-click, for Copy Link to Heading (spec §21.5).
+    var contextHeading: String? { renderer?.contextHeading }
 
     private let container = NSView()
     private let statusOverlay = StatusOverlay()
@@ -114,6 +118,11 @@ final class ContentViewController: NSViewController {
         renderer.onAnchorJump = { [weak self] line in self?.onAnchorJump?(line) }
         renderer.onSourceClick = { [weak self] click in self?.onSourceClick?(click) }
         renderer.onHoverLink = { [weak self] href in self?.showStatus(href) }
+        renderer.onHeadingLink = { [weak self, weak webView] anchor, point in
+            guard let self, let webView else { return }
+            let scaled = NSPoint(x: point.x * webView.pageZoom, y: point.y * webView.pageZoom)
+            onHeadingLink?(anchor, webView.isFlipped ? scaled : NSPoint(x: scaled.x, y: webView.bounds.height - scaled.y))
+        }
         webView.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(webView, positioned: .below, relativeTo: nil)
         NSLayoutConstraint.activate([
@@ -289,6 +298,8 @@ final class ContentViewController: NSViewController {
 
     /// Folded sections in the editor (UI tests).
     var lastFolds = 0 { didSet { updateTestingState() } }
+    /// UI testing: the last Copy Link to Heading.
+    var lastCopiedLink: String? { didSet { updateTestingState() } }
     /// Performance (UI tests): keystroke p95/max in ms, and the last preview refresh in ms.
     var keystrokeStats: String? { didSet { updateTestingState() } }
     var lastPreviewMilliseconds: Int? { didSet { updateTestingState() } }
@@ -308,7 +319,7 @@ final class ContentViewController: NSViewController {
     private func updateTestingState() {
         guard ProcessInfo.processInfo.arguments.contains("-ProofsheetUITesting") else { return }
         let find = lastFind.map { "\($0.index)/\($0.count)" } ?? "-"
-        testingStateView.setAccessibilityValue("zoom=\(Int((zoom * 100).rounded())) section=\(lastSection ?? "-") find=\(find) source=\(isShowingSource) appearance=\(view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? "dark" : "light") export=\(lastExport ?? "-") print=\(lastPrint ?? "-") saved=\(lastSave ?? "-") insert=\(lastInsert ?? "-") folds=\(lastFolds) marker=\(lastMarker.map(String.init) ?? "-") history=\(lastHistory ?? "0/0") cursor=\(lastCursorLine.map(String.init) ?? "-") keys=\(keystrokeStats ?? "-") preview=\(lastPreviewMilliseconds.map(String.init) ?? "-") shortcutClashes=\(NSApp.mainMenu.map { MainMenu.duplicateShortcuts(in: $0).joined(separator: ",").replacingOccurrences(of: " ", with: "_") }.flatMap { $0.isEmpty ? nil : $0 } ?? "none")")
+        testingStateView.setAccessibilityValue("zoom=\(Int((zoom * 100).rounded())) section=\(lastSection ?? "-") find=\(find) source=\(isShowingSource) appearance=\(view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? "dark" : "light") export=\(lastExport ?? "-") print=\(lastPrint ?? "-") saved=\(lastSave ?? "-") insert=\(lastInsert ?? "-") folds=\(lastFolds) copiedLink=\(lastCopiedLink ?? "-") marker=\(lastMarker.map(String.init) ?? "-") history=\(lastHistory ?? "0/0") cursor=\(lastCursorLine.map(String.init) ?? "-") keys=\(keystrokeStats ?? "-") preview=\(lastPreviewMilliseconds.map(String.init) ?? "-") shortcutClashes=\(NSApp.mainMenu.map { MainMenu.duplicateShortcuts(in: $0).joined(separator: ",").replacingOccurrences(of: " ", with: "_") }.flatMap { $0.isEmpty ? nil : $0 } ?? "none")")
     }
 }
 

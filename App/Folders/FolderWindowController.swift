@@ -974,6 +974,8 @@ final class FolderWindowController: HostWindowController {
         relativePath(of: url) != nil ? rootURL : nil
     }
 
+    override func linkPath(for url: URL) -> String { relativePath(of: url) ?? url.lastPathComponent }
+
     override func documentsForLinkReport() async -> (root: URL, documents: [(path: String, source: String)])? {
         let documents = await currentDocuments()
         return (rootURL, documents.map { ($0.path, $0.source) })

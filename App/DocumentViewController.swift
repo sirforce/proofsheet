@@ -102,8 +102,17 @@ final class DocumentViewController: NSSplitViewController {
             guard let self else { return [] }
             let appearance = NSMenuItem(title: String(localized: "Appearance"), action: nil, keyEquivalent: "")
             appearance.submenu = ProofsheetSettings.appearanceMenu(target: self, action: #selector(chooseAppearance(_:)))
-            return [openInEditorMenuItem(), appearance]
+            var items = [openInEditorMenuItem(), appearance]
+            if let anchor = content.contextHeading { items = headingLinkItems(anchor) + [.separator()] + items }
+            return items
         }
+        content.onHeadingLink = { [weak self] anchor, point in
+            guard let self, let webView = content.renderer?.webView else { return }
+            let menu = NSMenu()
+            headingLinkItems(anchor).forEach(menu.addItem)
+            menu.popUp(positioning: nil, at: point, in: webView)
+        }
+        tableOfContents.onCopyLink = { [weak self] anchor, other in self?.copyLink(toHeading: anchor, fromAnotherFile: other) }
 
         content.zoom = settings.defaultZoom
         document.onReload = { [weak self] in self?.documentReloaded() }
@@ -1853,5 +1862,38 @@ final class FindForwardingFieldEditor: NSTextView {
 
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
         item.action == #selector(performTextFinderAction(_:)) ? true : super.validateUserInterfaceItem(item)
+    }
+}
+
+// MARK: Copy Link to Heading (spec §21.5)
+
+extension DocumentViewController {
+    func headingLinkItems(_ anchor: String) -> [NSMenuItem] {
+        [(String(localized: "Copy Link to Heading"), false), (String(localized: "Copy Link to Heading from Another File"), true)].map { title, other in
+            let item = NSMenuItem(title: title, action: #selector(copyHeadingLink(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = anchor
+            item.tag = other ? 1 : 0
+            return item
+        }
+    }
+
+    @objc func copyHeadingLink(_ sender: NSMenuItem) {
+        guard let anchor = sender.representedObject as? String else { return }
+        copyLink(toHeading: anchor, fromAnotherFile: sender.tag == 1)
+    }
+
+    /// `#anchor`, or `path/to/file.md#anchor` (the path as a link from another file would write it).
+    func copyLink(toHeading anchor: String, fromAnotherFile: Bool) {
+        var link = "#" + anchor
+        if fromAnotherFile, let url = markdownDocument?.fileURL {
+            let path = host?.linkPath(for: url) ?? url.lastPathComponent
+            var allowed = CharacterSet.urlPathAllowed
+            allowed.remove(charactersIn: "()")
+            link = (path.addingPercentEncoding(withAllowedCharacters: allowed) ?? path) + link
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(link, forType: .string)
+        if AppDelegate.isUITesting { content.lastCopiedLink = link }
     }
 }
