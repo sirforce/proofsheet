@@ -36,10 +36,12 @@ public enum LinkUpdater {
         return path
     }
 
-    public static func plan(documents: [(path: String, source: String)], moves: [Move]) -> [Update] {
+    /// `filesMove`: the files themselves moved (rename/move); false when only links are redirected
+    /// to another file (spec §21.10), so every document stays where it is.
+    public static func plan(documents: [(path: String, source: String)], moves: [Move], filesMove: Bool = true) -> [Update] {
         var updates: [Update] = []
         for document in documents {
-            let newPath = mapped(document.path, moves)
+            let newPath = filesMove ? mapped(document.path, moves) : document.path
             let directory = (document.path as NSString).deletingLastPathComponent
             let newDirectory = (newPath as NSString).deletingLastPathComponent
             let text = document.source as NSString

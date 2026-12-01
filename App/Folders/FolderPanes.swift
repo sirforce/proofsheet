@@ -102,6 +102,8 @@ final class FilesPaneController: PaneViewController {
         }
         menu.addItem(.separator())
         menu.addItem(withTitle: String(localized: "Folders on Top"), action: #selector(FolderWindowController.toggleFoldersOnTop(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: String(localized: "Show Only Changed Files"), action: #selector(FolderWindowController.toggleOnlyChangedFiles(_:)), keyEquivalent: "")
         return menu
     }
 

@@ -254,6 +254,28 @@ final class FolderUITests: XCTestCase {
         XCTAssertTrue(readme.contains("- [Guide](docs/guide.md)"), "other links are untouched")
     }
 
+    /// Redirect Links to a file points every link to it at another file, after a preview (spec §21.10).
+    @MainActor
+    func testRedirectLinksToAnotherFile() throws {
+        _ = launch("-ProofsheetEditFolderCopy")
+        XCTAssertTrue(waitForTitle(containing: "README"))
+        app.typeKey("f", modifierFlags: [.command, .shift]) // the Search pane carries the testing state
+        XCTAssertTrue(app.searchFields["FolderSearchField"].waitForExistence(timeout: 5))
+        row("notes.md").rightClick()
+        app.menuItems["Redirect Links to “notes.md”…"].click()
+        let target = app.comboBoxes["RedirectTarget"]
+        XCTAssertTrue(target.waitForExistence(timeout: 5))
+        target.typeText("docs/guide.md")
+        app.buttons["Continue"].click()
+        XCTAssertEqual(folderState("linkUpdates", { $0 == "1" }), "1", "README links to notes.md")
+        let confirm = app.buttons["ConfirmReplace"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.click()
+        let readme = Data(base64Encoded: folderState("bytes:README.md", { !$0.isEmpty })).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        XCTAssertTrue(readme.contains("- [Notes](docs/guide.md)"), readme)
+        XCTAssertTrue(row("notes.md").exists, "no file moved")
+    }
+
     /// Move to Trash (⌘⌫) and Undo puts the file back.
     @MainActor
     func testTrashAndUndo() throws {
@@ -508,6 +530,17 @@ final class FolderUITests: XCTestCase {
         XCTAssertEqual(marks("docs/guide.md:modified,new.md:untracked,old.md:deleted"), "docs/guide.md:modified,new.md:untracked,old.md:deleted")
         XCTAssertTrue(row("Deleted").exists, "deleted files are listed in their own group")
         XCTAssertTrue(files.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "docs, changes inside")).firstMatch.exists)
+
+        // View ▸ Show Only Changed Files (spec §21.10).
+        app.menuBars.menuBarItems["View"].click()
+        app.menuBars.menuItems["Sort Files By"].menuItems["Show Only Changed Files"].click()
+        let gone = NSPredicate(format: "exists == false")
+        expectation(for: gone, evaluatedWith: row("README.md"))
+        waitForExpectations(timeout: 5)
+        XCTAssertTrue(row("new.md").exists && row("docs").exists && row("Deleted").exists)
+        app.menuBars.menuBarItems["View"].click()
+        app.menuBars.menuItems["Sort Files By"].menuItems["Show Only Changed Files"].click()
+        XCTAssertTrue(row("README.md").waitForExistence(timeout: 5))
 
         try git("add", "-A") // staging: index only, the tree doesn't change
         try git("commit", "-q", "-m", "second")

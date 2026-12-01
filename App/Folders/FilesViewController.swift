@@ -50,6 +50,13 @@ final class FilesViewController: NSViewController, NSOutlineViewDataSource, NSOu
     /// Why there are no git marks (an unsupported repository), for the pane's tooltip.
     var gitUnavailableReason: String? { didSet { outline.toolTip = gitUnavailableReason } }
     private var changedFolders: Set<String> = []
+    /// Show Only Changed Files (spec §21.10): files git marks, their folders, the Deleted group.
+    var showsOnlyChanged = false {
+        didSet {
+            guard showsOnlyChanged != oldValue, let lastTree else { return }
+            update(lastTree)
+        }
+    }
     private var lastTree: FolderTree?
     private var deletedGroup: Item?
 
@@ -66,6 +73,8 @@ final class FilesViewController: NSViewController, NSOutlineViewDataSource, NSOu
     var onRename: ((String, String) -> Void)?
     var onTrash: (([String]) -> Void)?
     var onMove: (([String], String) -> Void)?
+    /// Redirect Links to a file (spec §21.10).
+    var onRedirectLinks: ((String) -> Void)?
 
     private let outline = FilesOutlineView()
     private var roots: [Item] = []
@@ -138,6 +147,17 @@ final class FilesViewController: NSViewController, NSOutlineViewDataSource, NSOu
         loadViewIfNeeded()
         let expanded = Set(itemsByPath.values.filter { outline.isItemExpanded($0) }.map(\.node.relativePath))
         lastTree = tree
+        var tree = tree
+        if showsOnlyChanged {
+            let states = gitStatus.states
+            func keep(_ node: FolderTree.Node) -> FolderTree.Node? {
+                if !node.isDirectory { return states[node.relativePath] != nil ? node : nil }
+                var copy = node
+                copy.children = node.children.compactMap(keep)
+                return copy.children.isEmpty ? nil : copy
+            }
+            tree.root.children = tree.root.children.compactMap(keep)
+        }
         let selected = (outline.item(atRow: outline.selectedRow) as? Item).flatMap { $0.isSynthetic ? nil : $0.node.relativePath }
         let deletedExpanded = deletedGroup.map { outline.isItemExpanded($0) } ?? false
         roots = tree.root.children.map(Item.init)
@@ -152,7 +172,8 @@ final class FilesViewController: NSViewController, NSOutlineViewDataSource, NSOu
         if deletedExpanded, let deletedGroup { outline.expandItem(deletedGroup) }
         if let selected { select(selected) }
         suppressSelection = false
-        emptyLabel.isHidden = tree.fileCount > 0
+        emptyLabel.stringValue = showsOnlyChanged ? String(localized: "No Changed Files") : String(localized: "No Markdown Files")
+        emptyLabel.isHidden = showsOnlyChanged ? !roots.isEmpty : tree.fileCount > 0
         notice.isHidden = !tree.isTruncated
         notice.stringValue = String(localized: "Showing the first \(tree.fileCount.formatted()) of \(tree.totalFileCount.formatted()) Markdown files.")
     }
@@ -243,6 +264,9 @@ final class FilesViewController: NSViewController, NSOutlineViewDataSource, NSOu
         menu.addItem(.separator())
         add(String(localized: "Rename"), #selector(renameFromMenu(_:)), outline.clickedRow)
         add(String(localized: "Move to Trash"), #selector(trashFromMenu(_:)), item.node.relativePath)
+        if !item.node.isDirectory {
+            add(String(localized: "Redirect Links to “\(item.node.name)”…"), #selector(redirectFromMenu(_:)), item.node.relativePath)
+        }
         menu.addItem(.separator())
         add(String(localized: "Show in Finder"), #selector(showInFinder(_:)), item.node.relativePath)
     }
@@ -359,6 +383,8 @@ final class FilesViewController: NSViewController, NSOutlineViewDataSource, NSOu
             return path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/")) : nil
         }
     }
+
+    @objc private func redirectFromMenu(_ sender: NSMenuItem) { if let path = sender.representedObject as? String { onRedirectLinks?(path) } }
 
     @objc private func showInFinder(_ sender: NSMenuItem) {
         guard let path = sender.representedObject as? String, let rootURL else { return }

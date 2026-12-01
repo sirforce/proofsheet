@@ -49,4 +49,15 @@ import Testing
         #expect(LinkUpdater.plan(documents: [("a.md", "[x](b.md) `[y](c.md)`\n```\n[z](c.md)\n```\n")], moves: [.init(from: "c.md", to: "d.md")]).isEmpty, "code isn't a link")
         #expect(LinkUpdater.mapped("docs/a.md", [.init(from: "doc", to: "x")]) == "docs/a.md", "a prefix of a name isn't a folder")
     }
+
+    @Test func redirectingLinksLeavesEveryFileWhereItIs() {
+        let old = "Old notes with [a link](other.md).\n"
+        let readme = "[Old](docs/old.md#part) and [web](https://x.test/docs/old.md).\n"
+        let documents: [(path: String, source: String)] = [("docs/old.md", old), ("README.md", readme), ("docs/b.md", "[o](old.md?x=1)\n")]
+        let updates = LinkUpdater.plan(documents: documents, moves: [.init(from: "docs/old.md", to: "guides/new.md")], filesMove: false)
+        #expect(updates.allSatisfy { $0.path == $0.newPath })
+        #expect(!updates.contains { $0.path == "docs/old.md" }, "links inside the old file stay as they are")
+        #expect(LinkUpdater.apply(updates.filter { $0.path == "README.md" }, to: readme) == "[Old](guides/new.md#part) and [web](https://x.test/docs/old.md).\n")
+        #expect(LinkUpdater.apply(updates.filter { $0.path == "docs/b.md" }, to: "[o](old.md?x=1)\n") == "[o](../guides/new.md?x=1)\n")
+    }
 }

@@ -103,6 +103,7 @@ final class FolderWindowController: HostWindowController {
         filesPane.files.onRename = { [weak self] path, name in self?.rename(path, to: name) }
         filesPane.files.onTrash = { [weak self] paths in self?.trash(paths) }
         filesPane.files.onMove = { [weak self] paths, folder in self?.move(paths, into: folder) }
+        filesPane.files.onRedirectLinks = { [weak self] path in self?.redirectLinks(to: path) }
         filesPane.files.isEdited = { [weak self] path in
             guard let self else { return false }
             let url = rootURL.appending(path: path).standardizedFileURL
@@ -478,13 +479,9 @@ final class FolderWindowController: HostWindowController {
                 try epub.write(to: destination, options: .atomic)
                 if AppDelegate.isUITesting { searchPane.search.testingExtras["folderExport"] = "folderExport=epub:\(documents.count)files" }
             } else {
-                let combined = FolderExport.combine(documents)
                 let (info, options) = PrintSettingsStore.settings(for: nil, base: .shared)
-                let job = PrintJob(content: .page(FolderExport.page(for: combined, title: name)), title: name,
-                                   documentURL: FolderExport.documentURL(in: rootURL), printInfo: info, options: options,
-                                   allowRemoteImages: settings.loadRemoteImagesInViewer)
-                guard await job.prepare() else { NSSound.beep(); return }
-                let result = try await PDFExporter.export(job, to: destination, documentTitle: name, files: combined.files)
+                let result = try await FolderExport.exportPDF(root: rootURL, documents: documents, title: name, printInfo: info, options: options,
+                                                              allowRemoteImages: settings.loadRemoteImagesInViewer, to: destination)
                 Self.logger.info("Exported folder PDF: \(result.pageCount, privacy: .public) pages, \(result.outlineEntries, privacy: .public) bookmarks")
                 if AppDelegate.isUITesting { searchPane.search.testingExtras["folderExport"] = "folderExport=pdf:pages:\(result.pageCount),outline:\(result.outlineEntries)" }
             }
@@ -496,6 +493,7 @@ final class FolderWindowController: HostWindowController {
     // MARK: Git status in Files (spec §21.4)
 
     private var gitTask: Task<Void, Never>?
+    private var isGitRepository = false
     private var lastGitRead = Date.distantPast
 
     /// Reads git status off the main thread, at most once a second.
@@ -521,9 +519,12 @@ final class FolderWindowController: HostWindowController {
             let files = filesPane.files
             switch result {
             case .success(let status):
+                isGitRepository = true
                 files.gitStatus = status
                 files.gitUnavailableReason = nil
             case .failure(let error):
+                isGitRepository = false
+                files.showsOnlyChanged = false
                 files.gitStatus = GitStatus()
                 let unsupported = error as? GitRepository.Unsupported
                 files.gitUnavailableReason = unsupported == .notInRepository ? nil
@@ -644,6 +645,44 @@ final class FolderWindowController: HostWindowController {
         }
     }
 
+    /// Redirect Links to a file (spec §21.10): every link to `path` points at another file instead.
+    func redirectLinks(to path: String) {
+        guard let window, let tree else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Redirect links to “\((path as NSString).lastPathComponent)”")
+        alert.informativeText = String(localized: "Links to this file, in every file of the folder, will point at the file you choose. You'll see every change before anything is written.")
+        let field = NSComboBox(frame: NSRect(x: 0, y: 0, width: 320, height: 26))
+        field.completes = true
+        field.usesDataSource = false
+        field.addItems(withObjectValues: tree.filePaths.filter { $0 != path })
+        field.placeholderString = String(localized: "Path in the folder")
+        field.setAccessibilityIdentifier("RedirectTarget")
+        alert.accessoryView = field
+        alert.addButton(withTitle: String(localized: "Continue"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .alertFirstButtonReturn else { return }
+            let target = field.stringValue.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            guard !target.isEmpty, target != path, FileManager.default.fileExists(atPath: url(target).path(percentEncoded: false)) else {
+                NSSound.beep()
+                return
+            }
+            Task { @MainActor in
+                let documents = await self.currentDocuments().map { (path: $0.path, source: $0.source) }
+                let updates = LinkUpdater.plan(documents: documents, moves: [.init(from: path, to: target)], filesMove: false)
+                if updates.isEmpty {
+                    if AppDelegate.isUITesting { self.searchPane.search.testingExtras["linkUpdates"] = "linkUpdates=0" }
+                    let none = NSAlert()
+                    none.messageText = String(localized: "No links point to “\((path as NSString).lastPathComponent)”.")
+                    none.beginSheetModal(for: window, completionHandler: nil)
+                    return
+                }
+                self.offerLinkUpdates(updates, sources: Dictionary(documents.map { ($0.path, $0.source) }, uniquingKeysWith: { a, _ in a }))
+            }
+        }
+    }
+
     private func offerLinkUpdates(_ updates: [LinkUpdater.Update], sources: [String: String]) {
         guard !updates.isEmpty, let window else { return }
         let replacements = updates.map { update in
@@ -721,6 +760,12 @@ final class FolderWindowController: HostWindowController {
         settings.filesSortOrder = FolderTree.SortOrder.allCases[max(0, min(2, sender.tag))].rawValue
         settings.save()
         for controller in Self.openWindows { controller.showTree() }
+    }
+
+    /// Show Only Changed Files (spec §21.10): per window, in git repositories.
+    @objc func toggleOnlyChangedFiles(_ sender: Any?) {
+        guard isGitRepository else { NSSound.beep(); return }
+        filesPane.files.showsOnlyChanged.toggle()
     }
 
     @objc func toggleFoldersOnTop(_ sender: Any?) {
@@ -1096,6 +1141,9 @@ final class FolderWindowController: HostWindowController {
         case #selector(toggleFoldersOnTop(_:)):
             item.state = settings.filesFoldersFirst ? .on : .off
             return true
+        case #selector(toggleOnlyChangedFiles(_:)):
+            item.state = filesPane.files.showsOnlyChanged ? .on : .off
+            return isGitRepository
         case #selector(toggleSideBySide(_:)):
             item.state = settings.folderPaneLayout == "columns" ? .on : .off
             return true
