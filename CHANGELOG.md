@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — 1.3.1
+## Unreleased
 
 **Fixed:** Document Info opened off the screen's right edge beside a wide window; it now opens on whichever side has room and stays on screen (README screenshot retaken).
 
