@@ -32,5 +32,5 @@ Phase 11 (spec §19.13–19.15) checked against the spec. ✅ = verified (automa
 | Check | Status |
 | --- | --- |
 | Unit and integration tests | ✅ 202 passed (296 cases) |
-| UI tests, full suite | ⏳ |
+| UI tests, full suite | ✅ 79 passed, 0 failed; keystroke p95 12.5 ms; preview refresh 49 ms; no crashes; print queue empty |
 | No network requests; no new entitlements; no new dependencies | ✅ (git is used only by tests) |
