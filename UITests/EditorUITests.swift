@@ -663,6 +663,37 @@ final class EditorUITests: XCTestCase {
         XCTAssertEqual(saveAgain().map { String(decoding: $0, as: UTF8.self) }, "# Tasks\n\n- [x] first\n- [X] second\n", "one Undo per toggle")
     }
 
+    /// `:` and two letters offer emoji; choosing one inserts the shortcode.
+    @MainActor
+    func testEmojiAutocompleteInsertsTheShortcode() throws {
+        let (_, editor) = try openForEditing(Data("Start\n".utf8))
+        editor.typeKey(.downArrow, modifierFlags: .command)
+        editor.typeText("Nice :tad")
+        let list = app.tables.firstMatch // the completion window's list
+        XCTAssertTrue(list.waitForExistence(timeout: 5), "the completion list opens")
+        editor.typeKey(.downArrow, modifierFlags: [])
+        editor.typeKey(.return, modifierFlags: [])
+        XCTAssertEqual(save().map { String(decoding: $0, as: UTF8.self) }, "Start\nNice :tada:")
+    }
+
+    /// Spreadsheet cells (TSV on the pasteboard) paste as a table, one Undo; ⌥⇧⌘V keeps the text.
+    @MainActor
+    func testPastingSpreadsheetCellsMakesATable() throws {
+        let (_, editor) = try openForEditing(Data("Intro\n\n".utf8))
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        let tsv = "Fruit\tQty\nApple\t3\n"
+        pasteboard.setString(tsv, forType: NSPasteboard.PasteboardType("public.utf8-tab-separated-values-text"))
+        pasteboard.setString(tsv, forType: .string)
+        defer { pasteboard.clearContents() }
+        editor.typeKey(.downArrow, modifierFlags: .command)
+        app.typeKey("v", modifierFlags: .command)
+        XCTAssertEqual(save().map { String(decoding: $0, as: UTF8.self) }, "Intro\n\n| Fruit | Qty |\n| ----- | --- |\n| Apple | 3   |\n")
+        app.typeKey("z", modifierFlags: .command)
+        app.typeKey("v", modifierFlags: [.command, .option, .shift]) // Paste and Match Style: the text as it is
+        XCTAssertEqual(saveAgain().map { String(decoding: $0, as: UTF8.self) }, "Intro\n\n" + tsv)
+    }
+
     @MainActor
     func testFilesThatCantRoundTripOpenReadOnly() throws {
         let latin1 = Data([0x23, 0x20, 0x43, 0x61, 0x66, 0xE9, 0x0A]) // "# Café" in Latin-1

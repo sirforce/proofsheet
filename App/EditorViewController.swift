@@ -221,6 +221,8 @@ final class EditorTextView: NSTextView, @MainActor NSAccessibilityCustomRotorIte
 
     // MARK: Link completion (spec §19.8)
 
+    private var isCompletingEmoji = false
+
     /// Candidates for the link destination being typed.
     var linkCompletions: ((LinkCompletion.Context) -> [String])?
 
@@ -229,11 +231,22 @@ final class EditorTextView: NSTextView, @MainActor NSAccessibilityCustomRotorIte
         return LinkCompletion.context(in: string, at: selectedRange().location)
     }
 
+    /// The emoji shortcode being typed (spec §21.7).
+    private var emojiContext: EmojiCompletion.Context? {
+        guard selectedRange().length == 0, linkCompletions != nil else { return nil }
+        return EmojiCompletion.context(in: string, at: selectedRange().location)
+    }
+
     override var rangeForUserCompletion: NSRange {
-        linkContext?.range ?? super.rangeForUserCompletion
+        linkContext?.range ?? emojiContext?.range ?? super.rangeForUserCompletion
     }
 
     override func completions(forPartialWordRange charRange: NSRange, indexOfSelectedItem index: UnsafeMutablePointer<Int>) -> [String]? {
+        if linkContext == nil, let emoji = emojiContext, emoji.range == charRange {
+            index.pointee = -1 // nothing is inserted until a completion is chosen
+            let candidates = EmojiCompletion.candidates(for: emoji.partial).map(\.display)
+            return candidates.isEmpty ? nil : candidates
+        }
         guard let context = linkContext, context.range == charRange, let linkCompletions else {
             return super.completions(forPartialWordRange: charRange, indexOfSelectedItem: index)
         }
@@ -242,9 +255,24 @@ final class EditorTextView: NSTextView, @MainActor NSAccessibilityCustomRotorIte
         return candidates.isEmpty ? nil : candidates
     }
 
-    /// Typing `](` opens the completion list.
+    /// The list shows "😄  :smile:"; the text gets ":smile:".
+    override func insertCompletion(_ word: String, forPartialWordRange charRange: NSRange, movement: Int, isFinal flag: Bool) {
+        let text = word.contains("  :") ? EmojiCompletion.shortcode(fromDisplay: word) : word
+        super.insertCompletion(text, forPartialWordRange: charRange, movement: movement, isFinal: flag)
+    }
+
+    /// Typing `](` opens the completion list; so does `:` and a second letter (emoji).
     override func didChangeText() {
         super.didChangeText()
+        if !isCompletingEmoji, let emoji = emojiContext, (emoji.partial as NSString).length == 2 {
+            isCompletingEmoji = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                if self.emojiContext != nil { self.complete(nil) }
+                self.isCompletingEmoji = false
+            }
+            return
+        }
         let caret = selectedRange().location
         guard linkCompletions != nil, caret >= 2, selectedRange().length == 0,
               (string as NSString).substring(with: NSRange(location: caret - 2, length: 2)) == "](" else { return }
@@ -439,6 +467,8 @@ final class EditorTextView: NSTextView, @MainActor NSAccessibilityCustomRotorIte
             return super.validateMenuItem(item)
         case #selector(insertTable(_:)):
             return isEditable
+        case #selector(pasteAsTable(_:)):
+            return isEditable && pasteboardTable != nil
         case #selector(moveSectionUp(_:)), #selector(moveSectionDown(_:)):
             return isEditable && MarkdownSections.section(containing: selectedRange().location, in: string) != nil
         case #selector(insertTableRowAbove(_:)), #selector(insertTableRowBelow(_:)), #selector(insertTableColumnLeft(_:)),
@@ -506,7 +536,53 @@ final class EditorTextView: NSTextView, @MainActor NSAccessibilityCustomRotorIte
     override func paste(_ sender: Any?) {
         // Images and files become a file next to the document and a link (spec §19.3).
         if isEditable, let insertion = insertion(from: .general, copy: false), onInsert?(insertion, selectedRange()) == true { return }
+        // Spreadsheets (TSV on the pasteboard) paste as a table (spec §21.7).
+        if isEditable, NSPasteboard.general.availableType(from: [Self.tabSeparatedType]) != nil, pasteTable() { return }
         pastePlainText()
+    }
+
+    // MARK: Paste as Table (spec §21.7)
+
+    static let tabSeparatedType = NSPasteboard.PasteboardType("public.utf8-tab-separated-values-text")
+
+    /// Edit ▸ Paste as Table: tab-separated or CSV text with two or more columns.
+    @objc func pasteAsTable(_ sender: Any?) {
+        if !pasteTable() { NSSound.beep() }
+    }
+
+    private var pasteboardTable: String? {
+        let pasteboard = NSPasteboard.general
+        guard let text = pasteboard.string(forType: Self.tabSeparatedType) ?? pasteboard.string(forType: .string) else { return nil }
+        return TablePaste.markdown(from: text)
+    }
+
+    /// Inserts the pasteboard's table as one Undo, on lines of its own (with a blank line before
+    /// and after when text is next to it).
+    private func pasteTable() -> Bool {
+        guard isEditable, var table = pasteboardTable else { return false }
+        let ns = string as NSString
+        let selection = selectedRange()
+        let lineStart = ns.lineRange(for: NSRange(location: selection.location, length: 0)).location
+        let before = ns.substring(with: NSRange(location: lineStart, length: selection.location - lineStart))
+        if !before.trimmingCharacters(in: .whitespaces).isEmpty { table = "\n\n" + table }
+        else if lineStart > 0, ns.lineRange(for: NSRange(location: lineStart - 1, length: 0)).length > 1 { table = "\n" + table }
+        // After: the rest of the line moves below; a table runs on into following text, so a
+        // blank line must separate them.
+        let end = NSMaxRange(selection)
+        let endLine = ns.lineRange(for: NSRange(location: end, length: 0))
+        let after = ns.substring(with: NSRange(location: end, length: NSMaxRange(endLine) - end))
+        if !after.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            table += "\n\n"
+        } else if NSMaxRange(endLine) >= ns.length {
+            table += "\n"
+        } else if ns.lineRange(for: NSRange(location: NSMaxRange(endLine), length: 0)).length > 1,
+                  !ns.substring(with: ns.lineRange(for: NSRange(location: NSMaxRange(endLine), length: 0))).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            table += "\n" // the line's own ending closes the table row; this makes the blank line
+        }
+        if lineEnding != .lf { table = table.replacingOccurrences(of: "\n", with: lineEnding.rawValue) }
+        replace(selection, with: table, select: NSRange(location: selection.location + (table as NSString).length, length: 0),
+                actionName: String(localized: "Paste as Table"))
+        return true
     }
 
     // MARK: Pasting and dropping images and files (spec §19.3)

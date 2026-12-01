@@ -71,6 +71,7 @@ enum MainMenu {
         edit.addItem(withTitle: String(localized: "Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(item(String(localized: "Paste and Match Style"), #selector(NSTextView.pasteAsPlainText(_:)), "v", [.command, .option, .shift]))
         edit.addItem(item(String(localized: "Paste as Markdown"), #selector(EditorTextView.pasteAsMarkdown(_:)), "v", [.command, .control]))
+        edit.addItem(withTitle: String(localized: "Paste as Table"), action: #selector(EditorTextView.pasteAsTable(_:)), keyEquivalent: "")
         edit.addItem(withTitle: String(localized: "Delete"), action: #selector(NSText.delete(_:)), keyEquivalent: "")
         edit.addItem(withTitle: String(localized: "Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         edit.addItem(.separator())
