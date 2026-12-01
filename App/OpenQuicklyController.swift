@@ -342,7 +342,7 @@ final class OpenQuicklyController: NSObject, NSTextFieldDelegate, NSTableViewDat
         }
         let count = results.count
         let announcement = count == 0 ? String(localized: "No results")
-            : (results.moreFiles || results.moreHeadings || results.moreText) ? String(localized: "More than \(count) results") : String(localized: "\(count) results")
+            : (results.moreFiles || results.moreHeadings || results.moreText) ? String(AttributedString(localized: "More than ^[\(count) result](inflect: true)").characters) : String(AttributedString(localized: "^[\(count) result](inflect: true)").characters)
         setRows(rows, announcement: announcement)
         lastQuery = query
     }

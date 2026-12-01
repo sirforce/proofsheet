@@ -86,7 +86,7 @@ final class ReplacePreviewController: NSWindowController, NSOutlineViewDataSourc
     private func updateSummary() {
         let total = files.reduce(0) { $0 + $1.changes.count }
         let fileCount = files.filter { $0.changes.contains { chosen.contains($0.id) } }.count
-        summary.stringValue = String(localized: "\(chosen.count) of \(total) changes in \(fileCount) files")
+        summary.stringValue = String(AttributedString(localized: "\(chosen.count) of ^[\(total) change](inflect: true) in ^[\(fileCount) file](inflect: true)").characters)
         replaceButton.isEnabled = !chosen.isEmpty
     }
 

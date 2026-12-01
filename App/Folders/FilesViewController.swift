@@ -182,6 +182,8 @@ final class FilesViewController: NSViewController, NSOutlineViewDataSource, NSOu
 /// A row: icon, name, and a dot for unsaved changes. Ignored files are dimmed.
 private final class FileCell: NSTableCellView {
     private let editedDot = NSImageView()
+    /// Without unsaved changes the dot takes no room, so names get the full width.
+    private lazy var collapsedDot = editedDot.widthAnchor.constraint(equalToConstant: 0)
 
     init(identifier: NSUserInterfaceItemIdentifier) {
         super.init(frame: .zero)
@@ -220,6 +222,7 @@ private final class FileCell: NSTableCellView {
         imageView?.image = NSImage(systemSymbolName: isFolder ? "folder" : "doc.text", accessibilityDescription: nil)
         imageView?.alphaValue = isIgnored ? 0.5 : 1
         editedDot.isHidden = !isEdited
+        collapsedDot.isActive = !isEdited
         toolTip = name
         var label = name
         if isIgnored { label += ", " + String(localized: "ignored") }

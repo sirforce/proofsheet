@@ -1132,7 +1132,9 @@ final class DocumentViewController: NSSplitViewController {
         editor.apply(ProofsheetSettings.load())
         let item = NSSplitViewItem(viewController: editor)
         item.minimumThickness = 280
-        item.holdingPriority = .defaultLow
+        // Above the preview's (250): the editor keeps the width it's given; the preview absorbs
+        // resizes. At equal priority, layout inside the editor pulled it to its minimum.
+        item.holdingPriority = .init(260)
         insertSplitViewItem(item, at: 0)
         editorItem = item
         if let window, window.frame.width < 1200 {

@@ -78,11 +78,11 @@ final class MarketingScreenshots: XCTestCase {
         // Find with all matches highlighted.
         setAppearance("Light")
         goTo("Proofsheet for Markdown", in: window)
-        app.typeKey("f", modifierFlags: .command)
-        window.searchFields["SearchField"].typeText("render\r")
-        Thread.sleep(forTimeInterval: 0.8)
+        app.typeKey("f", modifierFlags: .command) // the find bar (1.2)
+        window.searchFields["FindBarField"].typeText("render")
+        Thread.sleep(forTimeInterval: 1.0)
         shot(window, "07-find")
-        window.searchFields["SearchField"].typeKey(.escape, modifierFlags: [])
+        window.searchFields["FindBarField"].typeKey(.escape, modifierFlags: [])
     }
 
     @MainActor
@@ -130,23 +130,109 @@ final class MarketingScreenshots: XCTestCase {
         Thread.sleep(forTimeInterval: 1.5)
         shot(window, "19-editor-dark")
         setAppearance("Light")
+        // Find and Replace with Regular Expressions: the find bar with Replace and .* on (1.2).
         app.typeKey("f", modifierFlags: [.command, .option, .shift])
-        let find = app.windows["Find and Replace"]
+        let find = window.searchFields["FindBarField"]
         if find.waitForExistence(timeout: 5) {
-            find.checkBoxes["Regular Expression"].click()
-            find.textFields["RegexFindField"].click()
-            find.textFields["RegexFindField"].typeText("(\\w+)\\.md")
-            find.textFields["RegexReplaceField"].click()
-            find.textFields["RegexReplaceField"].typeText("$1.markdown")
-            Thread.sleep(forTimeInterval: 0.5)
-            shot(find, "20-find-replace")
-            find.buttons["Previous"].firstMatch.typeKey(.escape, modifierFlags: [])
+            find.typeText("(\\w+) diagrams")
+            let replace = window.textFields["FindBarReplaceField"]
+            replace.click()
+            replace.typeText("$1 charts")
+            Thread.sleep(forTimeInterval: 0.8)
+            shot(window, "20-find-replace")
+            replace.typeKey(.escape, modifierFlags: [])
         }
         app.typeKey("i", modifierFlags: [.command, .shift])
         let info = app.windows.matching(NSPredicate(format: "title BEGINSWITH 'Info'")).firstMatch
         if info.waitForExistence(timeout: 5) {
             Thread.sleep(forTimeInterval: 0.5)
             shot(info, "21-document-info")
+        }
+    }
+
+    /// 1.2: folder window, Search pane, Open Quickly, Issues, cursor marker, Properties.
+    /// A copy of the demo folder in the app's container (never a repository file).
+    @MainActor
+    func testFolderScreenshots() {
+        app = XCUIApplication()
+        app.launchArguments = ["-ProofsheetUITesting", "-ProofsheetWindowSize=1600x1000", "-ProofsheetEditFolderCopy",
+                               Self.fixtures.appending(path: "marketing-folder/atlas").path]
+        app.launch()
+        let window = app.windows.firstMatch
+        guard window.waitForExistence(timeout: 10), window.webViews.firstMatch.waitForExistence(timeout: 10) else { return XCTFail("no folder window") }
+        Thread.sleep(forTimeInterval: 2.0)
+        setAppearance("Light")
+        let files = app.outlines["FilesSidebar"]
+        func open(_ name: String) {
+            let row = files.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR value == %@", name, name)).firstMatch
+            if row.waitForExistence(timeout: 5) { row.click() }
+            Thread.sleep(forTimeInterval: 1.5)
+        }
+        // Expand docs/ and its folders so the tree shows.
+        for folder in ["docs", "guide", "api"] {
+            let row = files.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR value == %@", folder, folder)).firstMatch
+            if row.waitForExistence(timeout: 3) { row.click(); app.typeKey(.rightArrow, modifierFlags: []) }
+        }
+        open("README.md")
+        shot(window, "24-folder-window")
+
+        // Dark, with a diagram.
+        open("deployment.md")
+        setAppearance("Dark")
+        shot(window, "25-folder-dark")
+        setAppearance("Light")
+
+        // Search pane with a replacement previewed inline.
+        app.typeKey("f", modifierFlags: [.command, .shift])
+        let field = app.searchFields["FolderSearchField"]
+        if field.waitForExistence(timeout: 5) {
+            field.typeText("API key")
+            app.descendants(matching: .any)["FolderReplaceToggle"].click()
+            let replacement = app.textFields["FolderReplaceField"]
+            if replacement.waitForExistence(timeout: 3) {
+                replacement.click()
+                replacement.typeText("access token")
+            }
+            Thread.sleep(forTimeInterval: 1.5)
+            shot(window, "26-search-pane")
+            app.descendants(matching: .any)["FolderSearchClose"].click()
+        }
+
+        // Open Quickly.
+        open("README.md")
+        app.typeKey("o", modifierFlags: [.command, .shift])
+        let quick = app.textFields["OpenQuicklyField"]
+        if quick.waitForExistence(timeout: 5) {
+            quick.typeText("conf")
+            Thread.sleep(forTimeInterval: 1.0)
+            shot(window, "27-open-quickly")
+            quick.typeKey(.escape, modifierFlags: [])
+        }
+
+        // Issues: links and style for the whole folder.
+        app.typeKey("l", modifierFlags: [.command, .option])
+        let issues = app.windows.matching(NSPredicate(format: "title BEGINSWITH 'Issues'")).firstMatch
+        if issues.waitForExistence(timeout: 5) {
+            Thread.sleep(forTimeInterval: 2.0)
+            shot(issues, "28-issues")
+            issues.typeKey("w", modifierFlags: .command)
+        }
+
+        // Edit mode: the cursor marker and Properties.
+        open("configuration.md")
+        app.typeKey("e", modifierFlags: [.command, .shift])
+        let editor = window.textViews["MarkdownEditor"]
+        if editor.waitForExistence(timeout: 5) {
+            editor.click()
+            app.typeKey("l", modifierFlags: .command) // Go to Line: the cache_size row
+            let line = app.textFields["GoToLineField"]
+            if line.waitForExistence(timeout: 3) { line.typeText("17\r") }
+            editor.typeKey(.rightArrow, modifierFlags: .command)
+            Thread.sleep(forTimeInterval: 1.5)
+            shot(window, "29-cursor-marker")
+            app.typeKey("p", modifierFlags: [.command, .option])
+            Thread.sleep(forTimeInterval: 1.0)
+            shot(window, "30-properties")
         }
     }
 

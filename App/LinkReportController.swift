@@ -146,7 +146,7 @@ final class LinkReportController: NSWindowController, NSTableViewDataSource, NST
     private func updateSummary() {
         if showsStyle, let style {
             let fixable = style.filter { $0.issue.fix != nil }.count
-            var text = String(localized: "\(style.count) style suggestions in \(Set(style.map(\.path)).count) files (\(fixable) with a fix).")
+            var text = String(AttributedString(localized: "^[\(style.count) style suggestion](inflect: true) in ^[\(Set(style.map(\.path)).count) file](inflect: true) (\(fixable) with a fix).").characters)
             if !ignoredConfiguration.isEmpty { text += " " + String(localized: "Not supported in .markdownlint: \(ignoredConfiguration.joined(separator: ", ")).") }
             summary.stringValue = text
             updateFixButton()
@@ -157,8 +157,8 @@ final class LinkReportController: NSWindowController, NSTableViewDataSource, NST
         let errors = problems.filter { $0.severity == .error }.count
         let warnings = problems.filter { $0.severity == .warning }.count
         summary.stringValue = problems.isEmpty
-            ? String(localized: "No link problems. \(webLinks.count) web links (not checked).")
-            : String(localized: "\(errors) errors, \(warnings) warnings in \(files) files. \(webLinks.count) web links (not checked).")
+            ? String(AttributedString(localized: "No link problems. ^[\(webLinks.count) web link](inflect: true) (not checked).").characters)
+            : String(AttributedString(localized: "^[\(errors) error](inflect: true), ^[\(warnings) warning](inflect: true) in ^[\(files) file](inflect: true). ^[\(webLinks.count) web link](inflect: true) (not checked).").characters)
         updateFixButton()
         updateTestingState()
     }

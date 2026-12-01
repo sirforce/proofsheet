@@ -52,8 +52,12 @@ final class EditorHeaderView: NSVisualEffectView {
         closeButton.toolTip = String(localized: "Close Editor (⇧⌘E)")
         closeButton.setAccessibilityIdentifier("CloseEditor")
 
-        let stack = NSStackView(views: [nameLabel, editedDot, NSView(), statusLabel, autosaveLabel, autosaveSwitch, closeButton])
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.init(1), for: .horizontal)
+        let stack = NSStackView(views: [nameLabel, editedDot, spacer, statusLabel, autosaveLabel, autosaveSwitch, closeButton])
         stack.orientation = .horizontal
+        // Stretch with the editor pane; never hold the split at the header's own width.
+        stack.setHuggingPriority(.init(1), for: .horizontal)
         stack.spacing = 8
         stack.setCustomSpacing(4, after: nameLabel)
         stack.setCustomSpacing(14, after: statusLabel)

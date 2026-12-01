@@ -66,6 +66,14 @@ final class FolderWindowController: HostWindowController {
         accessingSecurityScope = FolderBookmarks.startAccessing(rootURL)
         shouldCascadeWindows = true
         setUpLayout(sidebarCollapsed: !ProofsheetSettings.load().showFilesSidebarForFolders, size: NSSize(width: 1100, height: 1000))
+        // Folder trees need room for nested names: wider by default, and remembered once resized.
+        sidebarItem.maximumThickness = 480
+        let splitView = splitViewController.splitView
+        splitView.autosaveName = "ProofsheetFolderSidebar"
+        if UserDefaults.standard.object(forKey: "NSSplitView Subview Frames ProofsheetFolderSidebar") == nil || AppDelegate.isUITesting {
+            splitView.layoutSubtreeIfNeeded()
+            splitView.setPosition(270, ofDividerAt: 0)
+        }
         window?.identifier = NSUserInterfaceItemIdentifier("FolderWindow")
         window?.isRestorable = false // reopened from File ▸ Open Recent (docs/DECISIONS.md)
         window?.representedURL = rootURL
@@ -475,6 +483,8 @@ final class FolderWindowController: HostWindowController {
         }
     }
 
+    override var issuesTitle: String { rootURL.lastPathComponent }
+
     // MARK: Open Quickly (spec §20.4)
 
     override func quickOpenContext() async -> QuickOpenContext {
@@ -598,7 +608,7 @@ final class FolderWindowController: HostWindowController {
             }
         }
         if !written.isEmpty { replaceLog[id] = written }
-        var text = String(localized: "Replaced \(count) in \(written.count + inEditors) files.")
+        var text = String(AttributedString(localized: "Replaced \(count) in ^[\(written.count + inEditors) file](inflect: true).").characters)
         if inEditors > 0 { text += " " + String(localized: "Open files: use Undo.") }
         if !skipped.isEmpty { text += " " + String(localized: "Skipped (changed or not editable): \(skipped.joined(separator: ", ")).") }
         filesPane.search.addLogEntry(id: id, text: text, canRevert: !written.isEmpty)
@@ -623,7 +633,7 @@ final class FolderWindowController: HostWindowController {
                 changed.append(entry.url.lastPathComponent)
             }
         }
-        var text = String(localized: "Reverted \(reverted) files.")
+        var text = String(AttributedString(localized: "Reverted ^[\(reverted) file](inflect: true).").characters)
         if !changed.isEmpty { text += " " + String(localized: "Not reverted (changed since): \(changed.joined(separator: ", ")).") }
         filesPane.search.markReverted(id: id, text: text)
         reportWrittenBytes(entries.map { ($0.url, (try? Data(contentsOf: $0.url)) ?? Data()) })

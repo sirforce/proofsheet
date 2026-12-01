@@ -337,7 +337,7 @@ final class FolderSearchViewController: NSViewController, NSOutlineViewDataSourc
             status.textColor = .secondaryLabelColor
             status.stringValue = request.query.text.isEmpty ? ""
                 : matchCount == 0 ? String(localized: "No results")
-                : String(localized: "\(matchCount) results in \(files.count) files")
+                : String(AttributedString(localized: "^[\(matchCount) result](inflect: true) in ^[\(files.count) file](inflect: true)").characters)
         }
         status.setAccessibilityValue(status.stringValue)
         replaceButton.isEnabled = matchCount > 0 && error == nil

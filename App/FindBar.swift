@@ -52,6 +52,11 @@ final class FindBar: NSTitlebarAccessoryViewController, NSSearchFieldDelegate, N
         field.action = #selector(fieldChanged(_:))
         field.setAccessibilityIdentifier("FindBarField")
         field.widthAnchor.constraint(greaterThanOrEqualToConstant: 220).isActive = true
+        // Room for long patterns without stretching across a wide window.
+        let preferred = field.widthAnchor.constraint(equalToConstant: 420)
+        preferred.priority = .defaultHigh
+        preferred.isActive = true
+        field.widthAnchor.constraint(lessThanOrEqualToConstant: 520).isActive = true
 
         count.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         count.textColor = .secondaryLabelColor
@@ -91,7 +96,9 @@ final class FindBar: NSTitlebarAccessoryViewController, NSSearchFieldDelegate, N
             line.heightAnchor.constraint(equalToConstant: 16).isActive = true
             return line
         }
-        let findRow = NSStackView(views: [disclosure, field, count, previous, next, separator(), caseButton, wordButton, regexButton, NSView(), done])
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.init(1), for: .horizontal)
+        let findRow = NSStackView(views: [disclosure, field, count, previous, next, separator(), caseButton, wordButton, regexButton, spacer, done])
         findRow.spacing = 6
         findRow.setCustomSpacing(10, after: count)
 

@@ -43,7 +43,10 @@ final class PropertiesViewController: NSViewController, NSTextFieldDelegate, NST
         NSLayoutConstraint.activate([
             grid.topAnchor.constraint(equalTo: document.topAnchor, constant: 8),
             grid.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: 12),
-            grid.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -12),
+            // The grid has a fixed content width; pinned edge to edge it held the whole editor
+            // pane at that width (even hidden). It may be narrower than the pane, and fills it when it can.
+            grid.trailingAnchor.constraint(lessThanOrEqualTo: document.trailingAnchor, constant: -12),
+            grid.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -12).withPriority(.init(249)),
             grid.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -8),
             document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
             scroll.topAnchor.constraint(equalTo: box.topAnchor),
@@ -98,6 +101,7 @@ final class PropertiesViewController: NSViewController, NSTextFieldDelegate, NST
             grid.addRow(with: [newKey, newValue])
         }
         grid.column(at: 0).width = 110
+        if grid.numberOfColumns > 1 { grid.column(at: 1).xPlacement = .fill }
     }
 
     private func control(for property: FrontMatterProperties.Property) -> NSView {
@@ -113,6 +117,9 @@ final class PropertiesViewController: NSViewController, NSTextFieldDelegate, NST
             let field = NSTokenField()
             field.objectValue = items.map(\.value)
             field.tokenizingCharacterSet = CharacterSet(charactersIn: ",")
+            // One line that scrolls: a wrapped second line had no room in the row and was hidden.
+            field.cell?.wraps = false
+            field.cell?.isScrollable = true
             field.delegate = self
             field.setAccessibilityLabel(property.key)
             field.setAccessibilityIdentifier("Property-" + property.key)

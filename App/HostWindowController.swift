@@ -80,7 +80,7 @@ class HostWindowController: NSWindowController, NSWindowDelegate {
 
     @objc func showLinkReport(_ sender: Any?) {
         if linkReport == nil {
-            let report = LinkReportController(title: String(localized: "Issues: \(window?.title ?? "")"))
+            let report = LinkReportController(title: String(localized: "Issues: \(issuesTitle)"))
             report.onRefresh = { [weak self] in self?.refreshLinkReport() }
             report.onReveal = { [weak self] problem in self?.revealLinkProblem(problem) }
             report.onFix = { [weak self] problem in self?.fixLinkProblem(problem) }
@@ -189,6 +189,9 @@ class HostWindowController: NSWindowController, NSWindowDelegate {
 
     /// Runs before the palette shows (single-file windows ask for folder access here).
     func prepareOpenQuickly() async {}
+
+    /// What the Issues window is about: the file, or the folder in folder windows.
+    var issuesTitle: String { window?.title ?? "" }
 
     /// What the palette searches (overridden by folder and single-file windows).
     func quickOpenContext() async -> QuickOpenContext { quickOpenPlaceholderContext() }
