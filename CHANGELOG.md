@@ -31,6 +31,8 @@
 - **Redirect Links to a file:** right-click a file in Files to point every link to it at another file (for links left behind when files moved outside Proofsheet), with the same preview.
 - **Show Only Changed Files:** in the Files sort menu, for folders in a git repository.
 
+**Fixed:** Paste and Match Style (⌥⇧⌘V) did nothing in the editor; PDF bookmarks could land on an earlier lower-case mention of a heading's words.
+
 ## 1.2.0 — 2026-11-30
 
 **Folders: open a whole docs folder or repository in one window.** File ▸ Open accepts folders (also Open Recent and the Dock icon).

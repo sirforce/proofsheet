@@ -236,6 +236,110 @@ final class MarketingScreenshots: XCTestCase {
         }
     }
 
+    /// 1.3 workspace: git marks and Linked From, a code block's Copy button, the rendered
+    /// comparison with the last commit, and the link-update preview after a rename. Uses a git
+    /// copy of the marketing folder made by the test (the app reads it in place).
+    @MainActor
+    func testWorkspaceScreenshots() throws {
+        let base = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Caches/ProofsheetShots-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let repo = base.appending(path: "atlas", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        try FileManager.default.copyItem(at: Self.fixtures.appending(path: "marketing-folder/atlas"), to: repo)
+        func git(_ arguments: String...) throws {
+            let process = Process()
+            // The real binary: /usr/bin/git runs xcrun, which refuses to run in the (sandboxed) test runner.
+            let candidates = ["/Applications/Xcode.app/Contents/Developer/usr/bin/git", "/Library/Developer/CommandLineTools/usr/bin/git", "/opt/homebrew/bin/git"]
+            process.executableURL = URL(fileURLWithPath: try XCTUnwrap(candidates.first { FileManager.default.isExecutableFile(atPath: $0) }))
+            process.arguments = arguments
+            process.currentDirectoryURL = repo
+            process.environment = ["GIT_AUTHOR_NAME": "Atlas", "GIT_AUTHOR_EMAIL": "docs@example.invalid", "GIT_COMMITTER_NAME": "Atlas",
+                                   "GIT_COMMITTER_EMAIL": "docs@example.invalid", "HOME": base.path, "PATH": "/usr/bin:/bin"]
+            try process.run()
+            process.waitUntilExit()
+        }
+        try git("init", "-q", "-b", "main")
+        try git("add", "-A")
+        try git("commit", "-q", "-m", "Docs")
+        // Work in progress: an edited guide, a new page.
+        let guide = repo.appending(path: "docs/getting-started.md")
+        var text = try String(contentsOf: guide, encoding: .utf8)
+        text = text.replacingOccurrences(of: "## Get an API key\n\nCreate an API key in the dashboard and keep it out of source control:",
+                                         with: "## Get an API key\n\nCreate an API key in **Settings ▸ Keys**. Keys are secrets: keep them out of source control and rotate them every 90 days:")
+        text += "\n> [!TIP]\n> Set `ATLAS_REGION=eu` to keep requests in the EU.\n"
+        try Data(text.utf8).write(to: guide)
+        try Data("# Scaling\n\nRun one Atlas worker per CPU core. See [Deployment](deployment.md).\n".utf8).write(to: repo.appending(path: "docs/guide/scaling.md"))
+
+        app = XCUIApplication()
+        app.launchArguments = ["-ProofsheetUITesting", "-ProofsheetWindowSize=1600x1000", "-ProofsheetOpenFolder", repo.path]
+        app.launch()
+        let window = app.windows.firstMatch
+        guard window.waitForExistence(timeout: 10), window.webViews.firstMatch.waitForExistence(timeout: 10) else { return XCTFail("no folder window") }
+        _ = app.toolbars.menuButtons["Appearance"].waitForExistence(timeout: 15)
+        Thread.sleep(forTimeInterval: 2.0)
+        setAppearance("Light")
+        let files = app.outlines["FilesSidebar"]
+        func row(_ name: String) -> XCUIElement {
+            files.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ OR value == %@", name, name)).firstMatch
+        }
+        for folder in ["docs", "guide", "api"] {
+            if row(folder).waitForExistence(timeout: 3) { row(folder).click(); app.typeKey(.rightArrow, modifierFlags: []) }
+        }
+        if row("getting-started.md").waitForExistence(timeout: 5) { row("getting-started.md").click() }
+        Thread.sleep(forTimeInterval: 2.5) // git status, backlinks, rendering
+        shot(window, "31-git-backlinks")
+
+        // A code block's Copy button, on hover.
+        let code = window.webViews.firstMatch.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "brew install", "brew install")).firstMatch
+        if code.waitForExistence(timeout: 3) {
+            code.hover()
+            Thread.sleep(forTimeInterval: 0.6)
+            shot(window, "33-copy-button")
+        }
+
+        // Compare With the last commit, rendered.
+        app.menuBars.menuBarItems["File"].click()
+        app.menuBars.menuItems["Compare With…"].click()
+        if app.staticTexts["CompareSummary"].firstMatch.waitForExistence(timeout: 10) {
+            app.radioButtons["Rendered"].click()
+            Thread.sleep(forTimeInterval: 2.5)
+            let compare = app.windows.matching(NSPredicate(format: "title BEGINSWITH 'Compare'")).firstMatch
+            shot(compare.exists ? compare : window, "32-compare-rendered")
+            compare.typeKey("w", modifierFlags: .command)
+        }
+
+    }
+
+    /// Rename with the link-update preview (an editable copy: renaming writes in the folder).
+    @MainActor
+    func testLinkUpdateScreenshot() {
+        app = XCUIApplication()
+        app.launchArguments = ["-ProofsheetUITesting", "-ProofsheetWindowSize=1600x1000", "-ProofsheetEditFolderCopy",
+                               Self.fixtures.appending(path: "marketing-folder/atlas").path]
+        app.launch()
+        let window = app.windows.firstMatch
+        guard window.waitForExistence(timeout: 10), window.webViews.firstMatch.waitForExistence(timeout: 10) else { return XCTFail("no folder window") }
+        _ = app.toolbars.menuButtons["Appearance"].waitForExistence(timeout: 15)
+        Thread.sleep(forTimeInterval: 2.0)
+        setAppearance("Light")
+        let files = app.outlines["FilesSidebar"]
+        func row(_ name: String) -> XCUIElement {
+            files.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ OR value == %@", name, name)).firstMatch
+        }
+        for folder in ["docs", "guide"] {
+            if row(folder).waitForExistence(timeout: 3) { row(folder).click(); app.typeKey(.rightArrow, modifierFlags: []) }
+        }
+        guard row("configuration.md").waitForExistence(timeout: 5) else { return XCTFail("no configuration.md row") }
+        row("configuration.md").rightClick()
+        app.menuItems["Rename"].click()
+        let field = files.textFields["RenameField"]
+        guard field.waitForExistence(timeout: 3) else { return XCTFail("no rename field") }
+        field.typeText("settings\r")
+        guard app.buttons["ConfirmReplace"].waitForExistence(timeout: 8) else { return XCTFail("no link-update preview") }
+        Thread.sleep(forTimeInterval: 0.8)
+        shot(window, "34-link-updates")
+    }
+
     @MainActor
     func testChangeBarAndCompareScreenshots() {
         app = XCUIApplication()
