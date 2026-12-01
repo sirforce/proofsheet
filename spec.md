@@ -522,6 +522,7 @@ Requirements are in sections 19 and 20 (phase 9b, added Nov 30, 2026, is release
 | 10. Content in and out | Export as HTML, Copy as Rich Text, Word and EPUB export (19.10–19.12) | HTML snapshot and determinism tests; `epubcheck` passes; DOCX spike decided |
 | 9b. Navigation and editing polish | Editor header, optional autosave with recovery copies, cursor marker in the preview, find bar and Search pane, Open Quickly, back and forward (section 20) | Section 20.6 tests pass; palette and keystroke budgets met; byte-fidelity gate green |
 | 11. Mac integration | Spotlight import extension, App Intents and Quick Actions, Compare With… and the git reader (19.13–19.15) | Spikes recorded; `mdimport` shows attributes; git reader agrees with `git cat-file` |
+| 12. Workspace and polish | File management with link updates, backlinks, git status, copy buttons and heading links, clickable task boxes, emoji completion, table paste, folder export (section 21) | Section 21.9 tests pass; byte-fidelity gate green; no file written outside a granted folder |
 
 ## 17. Platform constraints, risks and open decisions
 
@@ -565,6 +566,7 @@ Decided on Nov 30, 2026 (second round, after using phases 8–9):
 - Phase 9b (section 20) goes into 1.2: editor header with Close Editor; Autosave becomes a setting, off by default, with Save / Don't Save / Cancel and a recovery copy of unsaved edits; a cursor marker in the preview (tinted block and margin bar); an inline find bar and a Search pane replacing the find panels; Open Quickly (⇧⌘O) over files, headings and text with scope chips and prefixes, searching a single file's folder too; back and forward (⌘[ ⌘], toolbar, Go menu) across file switches, jumps and edit positions.
 - Phase 10 (export) moves to 1.3.
 - Dec 1, 2026: phase 11 (Mac integration) also goes into 1.3. 1.3.0 is released only when everything specified is built (phases 10 and 11).
+- Dec 1, 2026: phase 12 (workspace and polish, section 21) also goes into 1.3.
 
 Still open:
 
@@ -1169,3 +1171,66 @@ Each window keeps a history of places, like a browser.
 - the cursor marker adds no measurable keystroke latency (spec 18.7 budget unchanged).
 
 **Ship gate:** the same as 19.18.
+
+## 21. Phase 12: workspace and polish (1.3)
+
+Status: **specified Dec 1, 2026** (owner's choices from a review of obvious additions within the current scope). Released with phases 10 and 11 as 1.3.
+
+Everything in sections 18 and 19 still holds: byte fidelity (only the text a command names changes, one Undo each), offline, no new entitlements, no new dependencies.
+
+### 21.1 File management in folder windows
+
+- **Files pane:** New File (⌘N in a folder window makes a Markdown file in the selected folder, named in place), New Folder, Rename (Return or click on a selected name), Move to Trash (⌘⌫), and drag a file or folder onto another folder to move it.
+- **Undo:** each operation is one Undo (Edit menu and ⌘Z in Files): rename back, move back, put back from the Trash.
+- **Rules:** never overwrite (a clash asks for another name); names that would hide a file (leading dot) or break links (slashes, colons) are refused with the reason; files open in Edit mode with unsaved changes move with their document (`NSDocument` keeps the new URL).
+
+### 21.2 Rename and move with link updates
+
+- When a file or folder is renamed or moved, Proofsheet finds the links that point to it, or into it, from the folder's other Markdown files (the link checker's index): relative links, images, and links with `#anchors`.
+- **Preview first,** like Replace in Folder (19.1.2): each change with its file and line, checkboxes, Update Links / Don't Update.
+- **Links inside the moved file** that point elsewhere are updated too, so they still resolve from its new location.
+- **Writes:** only the link destinations change (byte fidelity); files open in an editor change there (one Undo each); others are written safely and can be reverted from the log.
+- Headings: renaming a heading is not covered (anchors are derived from text); the link checker still reports anchors that broke.
+
+### 21.3 Backlinks
+
+- **Linked from:** a section at the end of the Contents pane (folder windows) listing the files that link to the current file, each with the link's line text; clicking one opens it at that line. Links to the file's headings show the heading.
+- Kept current with the folder index; no network, no wikilinks (out of scope).
+
+### 21.4 Git status in Files
+
+- When the folder is in a git repository, Files marks **modified** (M), **added/untracked** (U) and **deleted** files (in a "Deleted" group), with folders showing a dot when something inside changed. The tooltip and VoiceOver say the state in words.
+- Read by the in-house reader (19.15), extended to the index (`.git/index`, versions 2–4): a file is modified when its size, modification time or content hash differs from the index entry; untracked when not in the index and not ignored. Read-only; never runs git. Unsupported repositories (19.15) show no marks, with the reason in the Files pane's tooltip.
+- Refreshes with the folder watcher, at most once a second.
+
+### 21.5 Copy buttons and heading links
+
+- **Code blocks:** a Copy button in the top right on hover, as on github.com, copying the code exactly (no line numbers, no trailing newline added). Keyboard: the button is focusable; VoiceOver: "Copy code".
+- **Headings:** the heading's context menu and its link icon offer **Copy Link to Heading** (`#anchor`) and **Copy Link to Heading from Another File** (`path/to/file.md#anchor`, relative to the folder or the file's folder). Contents rows offer the same.
+- These are viewer UI drawn by the runtime, never part of exported or printed output.
+
+### 21.6 Clickable task boxes
+
+- In Edit mode, clicking a task box in the preview toggles `[ ]` ↔ `[x]` in the source at that list item: one character, one Undo ("Toggle Task"). Uppercase `[X]` is kept as written when unchecking from it.
+- Outside Edit mode, task boxes stay read-only (the viewer never writes).
+- Located through the finer source map (20.2); if the source changed under it, nothing changes and the preview refreshes.
+
+### 21.7 Emoji autocomplete and pasting tables
+
+- **Emoji:** typing `:` and two or more letters offers matching shortcodes from the bundled gemoji list (with the emoji), as link completion does (19.8); Return inserts `:shortcode:`, nothing is inserted until chosen; not inside code.
+- **Tables:** pasting tab-separated text (Numbers, Excel, Google Sheets) or CSV with two or more columns in Edit mode offers **Paste as Table** (the default for spreadsheet sources that put TSV on the pasteboard; ⌥⌘V-style "Paste as Plain Text" keeps the text). The first row becomes the header; pipes and line breaks in cells are escaped; columns are aligned like Align Columns (19.4). One Undo.
+
+### 21.8 Export a folder as one document
+
+- **File ▸ Export Folder As ▸ PDF… / EPUB…** in folder windows: every Markdown file in the Files pane's order (ignored files left out), one chapter per file (EPUB) or each file starting on a new page (PDF, with bookmarks per file and heading).
+- Links between the folder's files become links within the document; images are embedded as in single-file exports.
+- Deterministic like 19.12; EPUB passes `epubcheck`.
+
+### 21.9 Testing and acceptance
+
+**Unit tests (RenderKit):** link updates for renames and moves (relative paths up and down folders, images, anchors, links inside the moved file, percent-encoded names) leaving every other byte unchanged; backlinks; the git index reader against `git status --porcelain` on generated repositories (modified, untracked, deleted, ignored, index v2–v4); TSV/CSV to table (quotes, escapes, CJK widths); emoji matching; task-box toggles byte for byte; folder export ordering, cross-file links and `epubcheck`.
+
+**UI tests:** New File, Rename with link updates (preview, apply, Revert), Move to Trash and Undo; backlinks open the linking file; git marks on a generated repository; Copy button and Copy Link to Heading; clicking a task box toggles it in Edit mode only; emoji completion inserts only when chosen; Paste as Table; Export Folder As PDF and EPUB.
+
+**Ship gate:** the same as 19.18.
+
