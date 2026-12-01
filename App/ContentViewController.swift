@@ -19,6 +19,8 @@ final class ContentViewController: NSViewController {
     var editorMenuItems: () -> [NSMenuItem] = { [] }
     /// A heading's link icon was clicked: its anchor and the point (in the web view) for a menu.
     var onHeadingLink: ((String, NSPoint) -> Void)?
+    /// Edit mode: a task box in the preview was clicked (spec §21.6).
+    var onToggleTask: ((Int, Bool) -> Void)?
     /// The heading under the last right-click, for Copy Link to Heading (spec §21.5).
     var contextHeading: String? { renderer?.contextHeading }
 
@@ -118,6 +120,7 @@ final class ContentViewController: NSViewController {
         renderer.onAnchorJump = { [weak self] line in self?.onAnchorJump?(line) }
         renderer.onSourceClick = { [weak self] click in self?.onSourceClick?(click) }
         renderer.onHoverLink = { [weak self] href in self?.showStatus(href) }
+        renderer.onToggleTask = { [weak self] line, checked in self?.onToggleTask?(line, checked) }
         renderer.onHeadingLink = { [weak self, weak webView] anchor, point in
             guard let self, let webView else { return }
             let scaled = NSPoint(x: point.x * webView.pageZoom, y: point.y * webView.pageZoom)

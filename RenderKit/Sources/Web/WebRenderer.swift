@@ -59,6 +59,8 @@ public final class WebRenderer: NSObject {
     public var onHoverLink: ((String?) -> Void)?
     /// A heading's link icon was clicked (spec §21.5): its anchor and where to show the menu (page coordinates).
     public var onHeadingLink: ((String, CGPoint) -> Void)?
+    /// Edit mode: a task box was clicked (the list item's source line, and whether it showed checked).
+    public var onToggleTask: ((Int, Bool) -> Void)?
     /// Writes a code block's text (its Copy button); tests replace it to keep the pasteboard alone.
     public var copyText: (String) -> Void = { text in
         NSPasteboard.general.clearContents()
@@ -369,6 +371,9 @@ public final class WebRenderer: NSObject {
             // A code block's Copy button (spec §21.5).
             guard let text = body["text"] as? String else { return }
             copyText(text)
+        case "toggleTask":
+            guard let line = (body["line"] as? NSNumber)?.intValue else { return }
+            onToggleTask?(line, body["checked"] as? Bool ?? false)
         case "contextHeading":
             contextHeading = body["anchor"] as? String
         case "headingLink":

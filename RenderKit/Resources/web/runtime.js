@@ -557,6 +557,31 @@ function sourceClickInfo(x, y, target) {
   return { line: sourceMap[index], endLine: Math.max(sourceMap[index], endLine), before, after }
 }
 
+// Clickable task boxes (spec §21.6): in Edit mode (a source map is set) the boxes take clicks
+// and report the list item's source line; the host changes the source and the preview follows.
+// Elsewhere they stay disabled: the viewer never writes.
+function updateTaskBoxes() {
+  for (const box of document.querySelectorAll('#proofsheet-document input.task-list-item-checkbox')) {
+    box.disabled = sourceMap.length === 0
+    box.classList.toggle('ps-task-editable', sourceMap.length > 0)
+  }
+}
+
+document.addEventListener('click', (event) => {
+  const box = event.target.closest?.('input.task-list-item-checkbox')
+  if (!box) return
+  event.preventDefault() // the box shows the source's state; it changes when the source does
+  event.stopPropagation()
+  if (!sourceMap.length) return
+  const blocks = documentBlocks()
+  const index = blocks.findIndex((block) => block.contains(box))
+  if (index < 0) return
+  const item = box.closest('li')
+  const ordinal = [...blocks[index].querySelectorAll('li')].indexOf(item)
+  const detail = (sourceDetails[index] ?? []).find((d) => d.tag === 'li' && d.ordinal === ordinal)
+  if (detail) post({ type: 'toggleTask', line: detail.line, checked: box.hasAttribute('checked') })
+}, true)
+
 // Click to type: a plain click (not on a link, not ending a text selection) places the editor's
 // cursor at the same spot in the source.
 document.addEventListener('click', (event) => {
@@ -731,6 +756,7 @@ window.Proofsheet = {
     sourceMap = lines
     sourceLineCount = lineCount
     sourceDetails = details ?? []
+    updateTaskBoxes()
     return documentBlocks().length === lines.length
   },
   markSourceLine(line) { return markSourceLine(line) },

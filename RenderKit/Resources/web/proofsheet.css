@@ -229,3 +229,6 @@ math-renderer mjx-container svg { overflow: visible; }
 }
 @media (prefers-reduced-motion: reduce) { .ps-copy { transition: none; } }
 @media print { .ps-copy { display: none !important; } }
+
+/* Task boxes take clicks in Edit mode (spec §21.6). */
+.ps-task-editable { cursor: pointer; }

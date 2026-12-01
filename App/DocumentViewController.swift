@@ -112,6 +112,7 @@ final class DocumentViewController: NSSplitViewController {
             headingLinkItems(anchor).forEach(menu.addItem)
             menu.popUp(positioning: nil, at: point, in: webView)
         }
+        content.onToggleTask = { [weak self] line, checked in self?.toggleTask(line: line, wasChecked: checked) }
         tableOfContents.onCopyLink = { [weak self] anchor, other in self?.copyLink(toHeading: anchor, fromAnotherFile: other) }
 
         content.zoom = settings.defaultZoom
@@ -520,6 +521,18 @@ final class DocumentViewController: NSSplitViewController {
                                 actionName: String(localized: "Fix Link"))
         window?.makeFirstResponder(editor.textView)
         return true
+    }
+
+    /// A task box clicked in the preview (spec §21.6): one character in the source, one Undo.
+    /// If the source changed under it, nothing changes and the preview refreshes.
+    func toggleTask(line: Int, wasChecked: Bool) {
+        guard isEditing, markdownDocument?.isEditing == true, editor.textView.isEditable else { return }
+        guard let edit = TaskToggle.edit(in: editor.text, line: line, wasChecked: wasChecked) else {
+            schedulePreview()
+            return
+        }
+        editor.textView.replace(edit.range, with: edit.replacement, select: editor.textView.selectedRange(),
+                                actionName: String(localized: "Toggle Task"))
     }
 
     // MARK: Paste and drop images and files (spec §19.3)

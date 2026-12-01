@@ -645,6 +645,24 @@ final class EditorUITests: XCTestCase {
         XCTAssertEqual(lines[6], "Last paragraph stays.")
     }
 
+    // MARK: Phase 12 editing (spec §21.6, §21.7)
+
+    /// Clicking a task box in the preview changes one character in the source; Undo puts it back.
+    @MainActor
+    func testClickingATaskBoxTogglesItInTheSource() throws {
+        let original = "# Tasks\n\n- [ ] first\n- [X] second\n"
+        _ = try openForEditing(Data(original.utf8))
+        let boxes = app.windows.firstMatch.webViews.firstMatch.checkBoxes
+        XCTAssertTrue(boxes.firstMatch.waitForExistence(timeout: 5))
+        boxes.element(boundBy: 0).click()
+        XCTAssertEqual(save().map { String(decoding: $0, as: UTF8.self) }, "# Tasks\n\n- [x] first\n- [X] second\n")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5)) // the preview refreshes
+        app.windows.firstMatch.webViews.firstMatch.checkBoxes.element(boundBy: 1).click()
+        XCTAssertEqual(saveAgain().map { String(decoding: $0, as: UTF8.self) }, "# Tasks\n\n- [x] first\n- [ ] second\n")
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertEqual(saveAgain().map { String(decoding: $0, as: UTF8.self) }, "# Tasks\n\n- [x] first\n- [X] second\n", "one Undo per toggle")
+    }
+
     @MainActor
     func testFilesThatCantRoundTripOpenReadOnly() throws {
         let latin1 = Data([0x23, 0x20, 0x43, 0x61, 0x66, 0xE9, 0x0A]) // "# Café" in Latin-1

@@ -56,4 +56,27 @@ import WebKit
         #expect(renderer.contextHeading == "getting-started")
     }
 
+    @Test func taskBoxesTakeClicksOnlyInEditMode() async throws {
+        let markdown = "# Tasks\n\nIntro.\n\n- [ ] one\n- [x] two\n  - [ ] nested\n"
+        let rendered = MarkdownRenderer(options: .init(profile: .fileView)).render(markdown)
+        let page = PageTemplate.page(for: rendered, title: "")
+        let (renderer, window) = HTMLExporter.makeRenderer(documentURL: nil, allowRemoteImages: false)
+        defer {
+            renderer.tearDown()
+            window.close()
+        }
+        var toggles: [String] = []
+        renderer.onToggleTask = { line, checked in toggles.append("\(line):\(checked)") }
+        renderer.load(page: page, documentURL: nil)
+        #expect(await renderer.waitForRenderComplete(timeout: .seconds(20)) != nil)
+        let click = "for (const box of document.querySelectorAll('input.task-list-item-checkbox')) box.click(); return [...document.querySelectorAll('input.task-list-item-checkbox')].map((b) => b.disabled + '/' + b.checked).join(',')"
+        let viewing = try await renderer.webView.callAsyncJavaScript(click, arguments: [:], contentWorld: .page) as? String
+        #expect(viewing == "true/false,true/true,true/false", "read-only outside Edit mode")
+        #expect(await renderer.setSourceMap(rendered.blockLines, lineCount: 7, details: rendered.blockDetails))
+        let editing = try await renderer.webView.callAsyncJavaScript(click, arguments: [:], contentWorld: .page) as? String
+        #expect(editing == "false/false,false/true,false/false", "clicks don't change the box; the source does")
+        let deadline = Date().addingTimeInterval(5)
+        while toggles.count < 3, Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(toggles == ["5:false", "6:true", "7:false"])
+    }
 }
