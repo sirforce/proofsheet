@@ -5,7 +5,7 @@ The video described in [`SCRIPT.md`](SCRIPT.md), rendered from the app's real sc
 `assets/test-cases-dark.png`, the snapshot-test grid). The renderer only crops, pushes in and cuts
 them, and draws the script's on-screen text, highlights and burned-in captions. It draws no app UI.
 
-## What's in `output/`
+## What the renderer makes (in `output/`, not committed)
 
 | File | What it is |
 | --- | --- |
@@ -17,7 +17,7 @@ them, and draws the script's on-screen text, highlights and burned-in captions. 
 | `VOICEOVER.md` | The narration with the second each line starts, for recording the voiceover |
 
 All are H.264, 30 fps, with no sound: the voiceover is recorded separately and laid on top.
-The videos aren't committed because they're large (about 100 MB together) and rebuild in about a minute:
+None of `output/` is committed; the videos are large (about 100 MB together) and everything rebuilds in about a minute:
 
 ```sh
 swiftc -O marketing/launch-video/render.swift -o build/render-launch-video
@@ -44,7 +44,7 @@ build/render-launch-video . /tmp/stills --stills 17 32.5 47.5             # PNG 
 
 ## Recording the voiceover
 
-Read the lines in `VOICEOVER.md`, starting each on its time. The burned-in captions show the same
+Read the lines in `output/VOICEOVER.md` (made by the renderer), starting each on its time. The burned-in captions show the same
 timing on screen, so you can also just read along with a video. Record one real Space key press for
 0:07.0 in the main cut and 0:04.0 in the short cut. If a line runs long, the timing table in
 `render.swift` (`mainCut` / `shortCut`) moves the shots and captions together.
