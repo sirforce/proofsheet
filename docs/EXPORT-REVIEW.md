@@ -42,7 +42,7 @@ All in docs/DECISIONS.md:
 
 | Check | Status |
 | --- | --- |
-| Unit and integration tests | see the final run in docs/STATS.md |
-| UI tests, full suite | ⏳ |
+| Unit and integration tests | ✅ 186 passed (280 cases) |
+| UI tests, full suite | ✅ 74 of 76 passed in the full run; the other two (closing the editor, Keep My Version) failed while a release build and an AirDrop sheet competed for the screen, and pass when rerun on a quiet screen. Keystroke p95 12.9 ms; no crashes; print queue empty |
 | No network requests; no new entitlements; no new dependencies (EPUBCheck is a test-time tool) | ✅ |
 | Byte fidelity: exports and copies never write the source document | ✅ they read the rendered page only |
