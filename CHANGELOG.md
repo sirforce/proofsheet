@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — 1.3 (phase 10: content in and out)
+## Unreleased — 1.3 (phases 10 and 11: content in and out, Mac integration)
 
 **Export and copy, with nothing lost on the way out.** File ▸ Export As now offers PDF, HTML, EPUB and Word.
 
@@ -9,6 +9,13 @@
 - **Export as EPUB:** an EPUB 3 book with chapters split at H1 (or H2), a table of contents, images, and title, author, language and date from front matter. Passes W3C EPUBCheck with no errors or warnings.
 - **Export as Word:** a real Word document, written by Proofsheet itself: Word heading styles (the navigation pane works), numbered and bulleted lists, native tables with header rows, embedded images, diagrams and math as images, code in a monospaced font, working links.
 - Every export is deterministic: exporting the same document twice gives identical bytes.
+
+**Mac integration (phase 11):**
+
+- **Spotlight:** the Markdown files of folders you open, and files you open, become searchable by title, headings, tags, authors and text; results open in Proofsheet. Settings ▸ General can turn it off and remove everything Proofsheet added.
+- **Shortcuts:** Convert Markdown to PDF, HTML, Word or EPUB; Get Markdown Headings; Get Front Matter; Check Markdown Links; Count Markdown Words. They run without opening a window and return files.
+- **Finder:** right-click Markdown files ▸ Quick Actions (or Services) ▸ **Convert to PDF / HTML with Proofsheet**.
+- **Compare With… (File menu):** compare the current text with the **last git commit**, a saved **Version**, or any other file, line by line or **rendered side by side** with changed blocks tinted and linked scrolling. Proofsheet reads the repository itself (it never runs git or changes anything in it).
 
 ## 1.2.0 — 2026-11-30
 

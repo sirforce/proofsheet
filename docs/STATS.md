@@ -1,15 +1,15 @@
 # Project stats
 
-Generated 2026-11-30 by `scripts/project-stats.py` (first-party code only; vendored assets listed separately).
+Generated 2026-12-01 by `scripts/project-stats.py` (first-party code only; vendored assets listed separately).
 
 ## At a glance
 
 | | |
 | --- | --- |
-| First-party code (non-blank lines, excl. docs/config) | **27,058** |
-| Swift | 24,900 lines in 139 files |
-| Automated test cases (unit + integration, executed) | **280** (183 test functions, 8 parameterized → 105 cases) |
-| UI tests (XCUITest, real app) | **76** |
+| First-party code (non-blank lines, excl. docs/config) | **28,643** |
+| Swift | 26,466 lines in 151 files |
+| Automated test cases (unit + integration, executed) | **296** (199 test functions, 8 parameterized → 105 cases) |
+| UI tests (XCUITest, real app) | **79** |
 | GitHub parity | **99.5%** of 737 documents · headings 96.7% |
 | Markdown fixtures | 761 (+ 1474 GitHub reference files, 437 markdownlint test documents) |
 | Visual snapshot baselines | 64 (light + dark) |
@@ -24,23 +24,23 @@ Generated 2026-11-30 by `scripts/project-stats.py` (first-party code only; vendo
 | Languages recognized for highlighting | 1,358 names/aliases → 198 grammars |
 | Emoji shortcodes | 1,913 Unicode + 23 GitHub-only |
 | Third-party npm packages bundled (all license-tracked) | 132 |
-| Commits · phases · documented decisions | 63 · 10 (1–9, 9b) · 85 |
-| App bundle · DMG | 33.9 MB · 13.8 MB |
+| Commits · phases · documented decisions | 74 · 10 (1–9, 9b) · 88 |
+| App bundle · DMG | 34.5 MB · 15.5 MB |
 
 ## Lines of code
 
 | Area | Files | Non-blank lines | Total lines |
 | --- | ---: | ---: | ---: |
-| Viewer app (Swift) | 35 | 9,261 | 10,248 |
+| Viewer app (Swift) | 38 | 9,902 | 10,957 |
 | Quick Look extensions (Swift) | 2 | 324 | 352 |
-| RenderKit framework (Swift) | 55 | 9,449 | 10,322 |
-| Page runtime (JavaScript) | 1 | 920 | 984 |
-| Page styles (CSS) | 1 | 176 | 201 |
-| Unit & integration tests (Swift) | 39 | 3,708 | 4,038 |
-| UI tests (Swift) | 8 | 2,158 | 2,347 |
+| RenderKit framework (Swift) | 60 | 10,006 | 10,919 |
+| Page runtime (JavaScript) | 1 | 928 | 993 |
+| Page styles (CSS) | 1 | 187 | 213 |
+| Unit & integration tests (Swift) | 43 | 4,004 | 4,362 |
+| UI tests (Swift) | 8 | 2,230 | 2,425 |
 | Build & tooling scripts | 15 | 1,062 | 1,138 |
-| Project & config (yml, xcconfig, plist, entitlements) | 10 | 529 | 543 |
-| Documentation (Markdown) | 20 | 1,980 | 2,587 |
+| Project & config (yml, xcconfig, plist, entitlements) | 10 | 569 | 583 |
+| Documentation (Markdown) | 21 | 2,047 | 2,672 |
 
 ## Fixtures
 
