@@ -120,6 +120,32 @@ struct CountWordsIntent: AppIntent {
     }
 }
 
+enum FolderExportFormat: String, AppEnum {
+    case pdf, epub
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Format"
+    static let caseDisplayRepresentations: [FolderExportFormat: DisplayRepresentation] = [.pdf: "PDF", .epub: "EPUB"]
+}
+
+/// The folder's Markdown files as one PDF or EPUB, as File ▸ Export Folder As makes it (spec §21.10).
+struct ExportMarkdownFolderIntent: AppIntent {
+    static let title: LocalizedStringResource = "Export Markdown Folder"
+    static let description = IntentDescription("Makes one PDF or EPUB from all the Markdown files in a folder: a page or chapter per file, links between the files working inside it.")
+    static let openAppWhenRun = false
+    @Parameter(title: "Folder", supportedContentTypes: [.folder]) var folder: IntentFile
+    @Parameter(title: "Format", default: .pdf) var format: FolderExportFormat
+
+    func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> {
+        guard let url = folder.fileURL else {
+            throw MarkdownConverter.ConversionError.unreadable(String(localized: "Choose a folder."))
+        }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let kind: MarkdownConverter.Format = format == .pdf ? .pdf : .epub
+        let data = try await MarkdownConverter.convertFolder(url, to: kind)
+        return .result(value: IntentFile(data: data, filename: "\(url.lastPathComponent).\(kind.fileExtension)", type: UTType(filenameExtension: kind.fileExtension)))
+    }
+}
+
 /// UI testing (spec §19.18, "the Shortcuts intents, run through AppIntents test hooks"): runs every
 /// action's `perform()` on a Markdown file handed over as bytes, as Shortcuts does, and reports
 /// which succeeded.
@@ -141,6 +167,20 @@ enum IntentsSelfTest {
         await check("frontmatter") { let intent = GetFrontMatterIntent(); intent.file = file; _ = try await intent.perform() }
         await check("links") { let intent = CheckMarkdownLinksIntent(); intent.file = file; _ = try await intent.perform() }
         await check("words") { let intent = CountWordsIntent(); intent.file = file; _ = try await intent.perform() }
-        return "intents=\(passed.count)/8" + (failed.isEmpty ? "" : ":failed-" + failed.joined(separator: ","))
+        // A folder in the app's own temporary space (the sandbox grants only the opened file).
+        await check("folder") {
+            let folder = FileManager.default.temporaryDirectory.appending(path: "intent-folder-\(UUID().uuidString)", directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: folder.appending(path: "more"), withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            try data.write(to: folder.appending(path: "README.md"))
+            try Data("# More\n\nBack to the [README](../README.md).\n".utf8).write(to: folder.appending(path: "more/next.md"))
+            for format in [FolderExportFormat.pdf, .epub] {
+                let intent = ExportMarkdownFolderIntent()
+                intent.folder = IntentFile(fileURL: folder, filename: "folder", type: .folder)
+                intent.format = format
+                _ = try await intent.perform()
+            }
+        }
+        return "intents=\(passed.count)/9" + (failed.isEmpty ? "" : ":failed-" + failed.joined(separator: ","))
     }
 }

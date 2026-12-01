@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// Export a folder as one document (spec §21.8): the folder's Markdown files, in the Files
@@ -115,5 +116,28 @@ extension FolderExport {
     public static func exportEPUB(root: URL, documents: [(path: String, source: String)], metadata: ExportMetadata) async throws -> Data {
         let combined = combine(documents)
         return try await HTMLExporter.exportEPUB(page: page(for: combined, title: metadata.title), documentURL: documentURL(in: root), metadata: metadata)
+    }
+}
+
+extension FolderExport {
+    /// The folder as one PDF (spec §21.8): a page per file, a bookmark per file and heading.
+    @MainActor
+    public static func exportPDF(root: URL, documents: [(path: String, source: String)], title: String, printInfo: NSPrintInfo,
+                                 options: PrintOptions, allowRemoteImages: Bool, to destination: URL) async throws -> PDFExporter.Result {
+        let combined = combine(documents)
+        let job = PrintJob(content: .page(page(for: combined, title: title)), title: title, documentURL: documentURL(in: root),
+                           printInfo: printInfo, options: options, allowRemoteImages: allowRemoteImages)
+        guard await job.prepare() else { throw StandaloneHTML.ExportError.renderFailed }
+        return try await PDFExporter.export(job, to: destination, documentTitle: title, files: combined.files)
+    }
+
+    /// The Markdown files of a folder as the scanner lists them (folders first, by name; ignored
+    /// files left out), read from disk. Files that aren't readable text are skipped.
+    public static func documents(inFolder root: URL) -> [(path: String, source: String)] {
+        FolderScanner.scan(root).filePaths.compactMap { path in
+            guard let data = try? Data(contentsOf: root.appending(path: path)), data.count <= FolderIndex.sizeLimit,
+                  let text = TextDecoding.decode(data) else { return nil }
+            return (path, text)
+        }
     }
 }

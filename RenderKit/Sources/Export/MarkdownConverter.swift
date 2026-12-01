@@ -19,6 +19,30 @@ public enum MarkdownConverter {
         }
     }
 
+    /// A folder as one document (spec §21.10, the Export Markdown Folder action): PDF or EPUB,
+    /// made as File ▸ Export Folder As makes it, from the files on disk.
+    public static func convertFolder(_ root: URL, to format: Format, settings: ProofsheetSettings = .load()) async throws -> Data {
+        let documents = FolderExport.documents(inFolder: root)
+        guard !documents.isEmpty else {
+            throw ConversionError.unreadable(String(localized: "“\(root.lastPathComponent)” has no Markdown files."))
+        }
+        let title = root.lastPathComponent
+        switch format {
+        case .epub:
+            return try await FolderExport.exportEPUB(root: root, documents: documents, metadata: ExportMetadata(title: title))
+        case .pdf:
+            let info = (NSPrintInfo.shared.copy() as? NSPrintInfo) ?? NSPrintInfo()
+            let temporary = FileManager.default.temporaryDirectory.appending(path: "convert-\(UUID().uuidString).pdf")
+            defer { try? FileManager.default.removeItem(at: temporary) }
+            _ = try await FolderExport.exportPDF(root: root, documents: documents, title: title, printInfo: info,
+                                                 options: PrintOptions.defaults(from: settings),
+                                                 allowRemoteImages: settings.loadRemoteImagesInViewer, to: temporary)
+            return try Data(contentsOf: temporary)
+        case .html, .word:
+            throw ConversionError.unreadable(String(localized: "Folders export as PDF or EPUB."))
+        }
+    }
+
     /// The converted bytes, rendered offscreen as in the app (print settings for PDF, Settings ▸
     /// Export for HTML).
     public static func convert(fileURL: URL, to format: Format, settings: ProofsheetSettings = .load()) async throws -> Data {

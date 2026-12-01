@@ -434,7 +434,7 @@ final class PrintUITests: XCTestCase {
         while !((state.value as? String)?.contains("export=intents=") ?? false) && Date() < deadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.3))
         }
-        XCTAssertTrue((state.value as? String ?? "").contains("export=intents=8/8"), state.value as? String ?? "")
+        XCTAssertTrue((state.value as? String ?? "").contains("export=intents=9/9"), state.value as? String ?? "")
     }
 
     /// Export as Word (spec §19.12).
