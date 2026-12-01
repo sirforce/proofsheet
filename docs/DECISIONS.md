@@ -2,6 +2,15 @@
 
 Findings where reality differed from (or refined) the spec, with evidence. Newest first.
 
+## 2026-11-30 · Phase 10 spike: AppKit's Word writer (spec §19.12)
+
+Test document: H1–H3, bold/italic/code/link, nested bullet and numbered lists, a 3-row table with a right-aligned column, a code block, a quote and an image (`data:` PNG). Pipeline as specified: HTML → `NSAttributedString` (HTML import) → `.officeOpenXML`.
+
+- **The HTML import keeps the structure:** 6 runs in `NSTextTableBlock`s, 10 in `NSTextList`s, 1 image attachment. RTF output keeps the table too (`\trowd`).
+- **The Word writer drops it:** the `.docx` (3,882 bytes) has no `styles.xml` and no `w:pStyle` (so **no Word heading styles**: the navigation pane stays empty), **no `<w:tbl>`** (the table becomes plain paragraphs), **no image**, and no `numbering.xml` (lists lose their numbering). The text, bold/italic and the Menlo code font survive. The older `.wordML` writer drops the same things. `textutil -info` opens the file.
+- The spec expected at most a table problem and gave the owner "tables as images" or "drop DOCX". Headings and images are lost as well, so the decision went back to the owner.
+- **Owner decision (Nov 30, 2026): write DOCX in-house.** Proofsheet generates WordprocessingML itself from the rendered page (heading styles, native tables, numbered and bulleted lists, embedded images, monospaced code), packaged with the same deterministic ZIP writer as EPUB. No new dependency; AppKit's writer isn't used.
+
 ## 2026-11-30 · Owner decision: Search gets its own pane
 
 Testing preview 8, the owner asked why Search hid Files. It was a design choice (spec 20.3 followed VS Code, where Search replaces the sidebar), not a technical limit. Of three options (its own pane in the left column, a right-side pane, sidebar tabs) the owner chose **its own pane**: Files, Search and Contents stack in the left column (Contents keeps its own column side by side). ⇧⌘F shows it and focuses the field; Esc in an empty field or ✕ hides it. Clicking a result keeps the file's row visible in Files. Pane sizes are remembered per layout (new autosave names, so older two-pane layouts reset once).

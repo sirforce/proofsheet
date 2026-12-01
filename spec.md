@@ -891,12 +891,11 @@ An in-house rule set modeled on markdownlint (the rule IDs are reused so people 
 No pandoc (GPL, and the sandbox forbids running a user-installed binary) and no new dependency.
 
 **Word (.docx)**
-- Rendered HTML → `NSAttributedString` (HTML import) → `NSAttributedString.DocumentType.officeOpenXML` (AppKit's own writer).
-- Headings map to Word heading styles, so Word's navigation pane works.
-- Code uses a monospaced font.
-- Diagrams and math become images.
-- Tables are exported as Word tables where AppKit's writer supports them.
-- **Spike first:** verify table and heading-style fidelity on macOS 27 and record the result in DECISIONS.md. If AppKit's writer drops table structure, the owner decides between "tables as images" and dropping DOCX.
+- **Written in-house** (owner decision, Nov 30, 2026, after the spike in DECISIONS.md showed AppKit's Word writer drops tables, heading styles, images and list numbering): WordprocessingML generated from the rendered page, packaged with the ZIP writer below.
+- Headings map to Word heading styles (Heading 1–6), so Word's navigation pane works.
+- Native Word tables, with header rows and column alignment.
+- Bulleted and numbered lists (nested), quotes, links, bold/italic/strikethrough, inline code and code blocks in a monospaced font.
+- Images embedded; diagrams and math become images (PNG at 2×, with alt text).
 
 **EPUB 3**
 - Written in-house: XHTML chapters split at H1 (or H2 when there is a single H1), CSS, embedded images, a navigation document from the TOC, and metadata from front matter (`title`, `author`, `lang`, `date`).
