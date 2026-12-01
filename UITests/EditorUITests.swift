@@ -21,11 +21,11 @@ final class EditorUITests: XCTestCase {
     /// Opens these bytes for editing. The app edits a copy in its own container (the sandbox
     /// writes only files the user chose) and reports saved bytes through the testing hook.
     @MainActor
-    func openForEditing(_ bytes: Data, name: String = "doc.md") throws -> (URL, XCUIElement) {
+    func openForEditing(_ bytes: Data, name: String = "doc.md", arguments: [String] = []) throws -> (URL, XCUIElement) {
         let file = directory.appending(path: name)
         try bytes.write(to: file)
         app = XCUIApplication()
-        app.launchArguments = ["-ProofsheetUITesting", "-ProofsheetEditCopy", file.path]
+        app.launchArguments = ["-ProofsheetUITesting"] + arguments + ["-ProofsheetEditCopy", file.path]
         app.launch()
         let window = app.windows.firstMatch
         XCTAssertTrue(window.webViews.firstMatch.waitForExistence(timeout: 10))
@@ -143,12 +143,19 @@ final class EditorUITests: XCTestCase {
 
     @MainActor
     func testDocumentInfoShowsEncodingLineEndingsAndLiveCounts() throws {
-        _ = try openForEditing(Data([0xEF, 0xBB, 0xBF]) + Data("one\r\ntwo\r\n".utf8))
+        // The screenshots' large window: the panel used to open off the screen's right edge beside it.
+        _ = try openForEditing(Data([0xEF, 0xBB, 0xBF]) + Data("one\r\ntwo\r\n".utf8), arguments: ["-ProofsheetWindowSize=1600x1000"])
         // The Info panel becomes the first window, so find the editor across all windows.
         let editor = app.textViews["MarkdownEditor"].firstMatch
         app.typeKey("i", modifierFlags: [.command, .shift]) // File ▸ Show Document Info
         let panel = app.windows.matching(NSPredicate(format: "title BEGINSWITH 'Info'")).firstMatch
         XCTAssertTrue(panel.waitForExistence(timeout: 5))
+        // Fully on screen and full width, even beside a large window (it used to open off the right edge).
+        if let screen = NSScreen.main?.frame {
+            XCTAssertGreaterThanOrEqual(panel.frame.width, 300)
+            XCTAssertGreaterThanOrEqual(panel.frame.minX, screen.minX)
+            XCTAssertLessThanOrEqual(panel.frame.maxX, screen.maxX)
+        }
         XCTAssertTrue(panel.staticTexts["UTF-8 with BOM"].waitForExistence(timeout: 3))
         XCTAssertTrue(panel.staticTexts["CRLF (Windows)"].exists)
         XCTAssertTrue(panel.staticTexts["2"].exists, "two lines")

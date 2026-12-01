@@ -135,6 +135,20 @@ final class DocumentInfoPanelController: NSWindowController {
         panel.contentViewController = hosting
         panel.title = title
     }
+
+    /// Beside the document window, on the right if it fits there, else on the left, else over
+    /// the window's edge, and always on screen. (Always to the right put it off screen next to
+    /// a wide window.)
+    static func topLeft(for size: NSSize, beside window: NSRect, visible: NSRect, gap: CGFloat = 8) -> NSPoint {
+        var x = window.maxX + gap
+        if x + size.width > visible.maxX {
+            x = window.minX - gap - size.width
+            if x < visible.minX { x = visible.maxX - size.width - gap }
+        }
+        x = min(max(x, visible.minX), visible.maxX - size.width)
+        let top = min(max(window.maxY, visible.minY + size.height), visible.maxY)
+        return NSPoint(x: x, y: top)
+    }
 }
 
 /// How word counts read in the badge and Document Info.

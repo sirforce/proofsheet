@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — 1.3.1
+
+**Fixed:** Document Info opened off the screen's right edge beside a wide window; it now opens on whichever side has room and stays on screen (README screenshot retaken).
+
 ## 1.3.0 — 2026-12-01 (phases 10–12: content in and out, Mac integration, workspace)
 
 **Export and copy, with nothing lost on the way out.** File ▸ Export As now offers PDF, HTML, EPUB and Word.

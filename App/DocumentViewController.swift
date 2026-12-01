@@ -1560,13 +1560,21 @@ final class DocumentViewController: NSSplitViewController {
     }
 
     @objc func showDocumentInfo(_ sender: Any?) {
-        if infoPanel == nil {
+        let isNew = infoPanel == nil
+        if isNew {
             infoPanel = DocumentInfoPanelController(title: String(localized: "Info: \(markdownDocument?.displayName ?? "")"))
-            if let panel = infoPanel?.window, let window {
-                panel.setFrameTopLeftPoint(NSPoint(x: window.frame.maxX + 8, y: window.frame.maxY))
-            }
         }
         updateInfoPanel()
+        if isNew, let panel = infoPanel?.window, let content = panel.contentViewController?.view, let window,
+           let screen = window.screen ?? NSScreen.main {
+            // Size to the filled-in content first, then place: placing at the initial size let
+            // the panel grow off the screen's edge afterwards.
+            content.layoutSubtreeIfNeeded()
+            let fitting = content.fittingSize
+            if fitting.width > 0, fitting.height > 0 { panel.setContentSize(fitting) }
+            panel.setFrameTopLeftPoint(DocumentInfoPanelController.topLeft(for: panel.frame.size, beside: window.frame,
+                                                                           visible: screen.visibleFrame))
+        }
         infoPanel?.showWindow(sender)
     }
 
