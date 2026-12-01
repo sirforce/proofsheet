@@ -21,8 +21,8 @@ The quality bar: a Mac user pressing Space on a `.md` file in Finder should assu
 
 ### Non-goals (v1)
 
-- Editing Markdown. This is a viewer, like Preview is for PDFs. Editing is handed to an external editor (section 7). A built-in native Edit mode is specified but deferred (section 18; shipped in 1.1). Full WYSIWYG editing is out of scope; it may come in a later version, not 1.2 (section 19.19).
-- GitHub-specific rendering that requires GitHub's servers: `@mentions` and `#123` issue links resolved against a repo (deferred, not in 1.2), GeoJSON/TopoJSON maps, STL 3D models. These render as plain text or plain code blocks.
+- Editing Markdown in v1.0. It was a viewer, like Preview is for PDFs, with editing handed to an external editor (section 7). The built-in native Edit mode (section 18) shipped in 1.1. Full WYSIWYG editing is out of scope; it may come in a later version (section 19.19).
+- GitHub-specific rendering that requires GitHub's servers: `@mentions` and `#123` issue links resolved against a repo (deferred), GeoJSON/TopoJSON maps, STL 3D models. These render as plain text or plain code blocks.
 - Other formats (`.mdx`, AsciiDoc, reStructuredText). MDX is confirmed out of scope for 1.2 and later (section 17).
 - Intel Macs (see section 2).
 
@@ -507,11 +507,11 @@ Build this in six phases, each ending in a green build, passing tests and a shor
 
 At the end of each phase, report: what was built, test results, budget measurements, deviations from spec (with reasons), and open questions.
 
-### Phase 7 (deferred): Edit mode
+### Phase 7: Edit mode
 
-Not part of v1. Build only after the owner has used the viewer and asks for it; the full requirements are in section 18. Shipped as 1.1.
+Deferred from v1 until the owner had used the viewer; built from the requirements in section 18 and shipped as 1.1.0 (Nov 29, 2026; review in docs/EDITOR-REVIEW.md).
 
-### Phases 8–11: version 1.2 and later
+### Phases 8–12: version 1.2 and later
 
 Requirements are in sections 19 and 20 (phase 9b, added Nov 30, 2026, is released with 8–9 as 1.2; phase 10 then becomes 1.3). Each phase ends with the same report as phases 1–6.
 
@@ -551,7 +551,7 @@ Decided on Nov 29, 2026:
 - Open in Editor: included, System Default unless a specific editor is chosen in Settings (section 7).
 - Deployment floor: macOS 26 Tahoe. Built primarily for personal use; shared publicly if others benefit.
 - Editors: VS Code and Cursor, opened at the current reading position. WYSIWYG editing is not built (see phase 7 for the scoped alternative).
-- Built-in editing: deferred until the viewer has been in use for a while. Requirements are captured in section 18 so it can be revisited without re-deciding the fundamentals.
+- Built-in editing: deferred until the viewer has been in use for a while, with the requirements captured in section 18. (Built as phase 7 and released as 1.1.0 on Nov 29, 2026.)
 
 Decided on Nov 30, 2026:
 
@@ -573,9 +573,9 @@ Still open:
 - [ ] Auto-update: add Sparkle with an appcast hosted in the GitHub repo, or rely on manual downloads.
 - [ ] If shared: repo visibility and an open-source license (e.g. MIT), and whether to build universal (arm64 + x86\_64) so Intel Macs on macOS 26 can run it.
 
-## 18. Deferred: native Edit mode
+## 18. Native Edit mode
 
-Status: **deferred — do not build in v1.** When it is built, the one non-negotiable rule is that saving a file changes only the characters the user changed; every other byte, line ending, space and character stays identical, so a git diff after an edit shows exactly that edit and nothing else.
+Status: **built and released as 1.1.0** (Nov 29, 2026; review in docs/EDITOR-REVIEW.md). Deferred from v1 until the owner had used the viewer. The one non-negotiable rule is that saving a file changes only the characters the user changed; every other byte, line ending, space and character stays identical, so a git diff after an edit shows exactly that edit and nothing else.
 
 Quality, reliability and security outrank features. If a feature below cannot meet the byte-fidelity and test requirements, it is cut rather than shipped weaker.
 
@@ -660,7 +660,14 @@ All macOS automatic text substitutions are off in the editor and cannot be enabl
 
 ## 19. Version 1.2 and later: folders, writing help, content in and out, Mac integration
 
-Status: **phases 8, 9 and 9b built and released as 1.2.0; phase 10 built** (Nov 30, 2026; reviews in docs/FOLDERS-REVIEW.md, docs/WRITING-REVIEW.md, docs/NAVIGATION-REVIEW.md and docs/EXPORT-REVIEW.md); phase 9b in section 20; phases 10, 11 and 12 built for 1.3 (owner decision, Dec 1, 2026: 1.3.0 ships when all three are built; reviews in docs/EXPORT-REVIEW.md, docs/MAC-INTEGRATION-REVIEW.md and docs/WORKSPACE-REVIEW.md). Decided by the owner on Nov 30, 2026. Built as phases 8–11 (section 16), one release each or combined as the owner chooses.
+Status: **built.** Decided by the owner on Nov 30, 2026.
+
+| Release | Phases | Built | Reviews |
+| --- | --- | --- | --- |
+| 1.2.0 (Nov 30, 2026) | 8 folders and links, 9 writing help, 9b navigation and editing polish (section 20) | Nov 30, 2026 | docs/FOLDERS-REVIEW.md, docs/WRITING-REVIEW.md, docs/NAVIGATION-REVIEW.md |
+| 1.3.0 | 10 content in and out, 11 Mac integration, 12 workspace and polish (section 21) | Dec 1, 2026 | docs/EXPORT-REVIEW.md, docs/MAC-INTEGRATION-REVIEW.md, docs/WORKSPACE-REVIEW.md |
+
+Owner decision, Dec 1, 2026: 1.3.0 ships when phases 10, 11 and 12 are all built.
 
 Everything in section 18 still holds. In particular:
 
@@ -1028,7 +1035,7 @@ macOS already indexes `.md` files as plain text. Proofsheet adds structured meta
 
 ## 20. Phase 9b: navigation and editing polish (1.2)
 
-Status: **built** (Nov 30, 2026; review in docs/NAVIGATION-REVIEW.md). Owner requests and decisions, Nov 30, 2026 (section 17). Built after phase 9 and released with phases 8–9 as 1.2; phase 10 becomes 1.3.
+Status: **built** (Nov 30, 2026; review in docs/NAVIGATION-REVIEW.md). Owner requests and decisions, Nov 30, 2026 (section 17). Built after phase 9 and released with phases 8–9 as 1.2.0.
 
 The bar: polished and modern, as a savvy developer expects of a professionally made Mac app. Everything is keyboard-first, every control has a label for VoiceOver, and nothing in this section changes the file's bytes except an explicit save or a command the user chooses (sections 18.1–18.2 still hold).
 
@@ -1174,7 +1181,7 @@ Each window keeps a history of places, like a browser.
 
 ## 21. Phase 12: workspace and polish (1.3)
 
-Status: **built Dec 1, 2026** (owner's choices from a review of obvious additions within the current scope; review in docs/WORKSPACE-REVIEW.md). Released with phases 10 and 11 as 1.3.
+Status: **built Dec 1, 2026** (owner's choices from a review of obvious additions within the current scope; review in docs/WORKSPACE-REVIEW.md). Released with phases 10 and 11 as 1.3.0.
 
 Everything in sections 18 and 19 still holds: byte fidelity (only the text a command names changes, one Undo each), offline, no new entitlements, no new dependencies.
 
