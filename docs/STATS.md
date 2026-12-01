@@ -24,8 +24,8 @@ Generated 2026-11-30 by `scripts/project-stats.py` (first-party code only; vendo
 | Languages recognized for highlighting | 1,358 names/aliases → 198 grammars |
 | Emoji shortcodes | 1,913 Unicode + 23 GitHub-only |
 | Third-party npm packages bundled (all license-tracked) | 132 |
-| Commits · phases · documented decisions | 53 · 10 (1–9, 9b) · 79 |
-| App bundle · DMG | 32.2 MB · — |
+| Commits · phases · documented decisions | 54 · 10 (1–9, 9b) · 79 |
+| App bundle · DMG | 33.9 MB · 13.8 MB |
 
 ## Lines of code
 
@@ -40,7 +40,7 @@ Generated 2026-11-30 by `scripts/project-stats.py` (first-party code only; vendo
 | UI tests (Swift) | 8 | 2,075 | 2,258 |
 | Build & tooling scripts | 14 | 1,045 | 1,121 |
 | Project & config (yml, xcconfig, plist, entitlements) | 10 | 529 | 543 |
-| Documentation (Markdown) | 19 | 1,919 | 2,502 |
+| Documentation (Markdown) | 19 | 1,920 | 2,503 |
 
 ## Fixtures
 
