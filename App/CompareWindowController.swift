@@ -157,6 +157,7 @@ final class CompareWindowController: NSWindowController, NSTableViewDataSource, 
             bar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             bar.bottomAnchor.constraint(equalTo: root.bottomAnchor),
         ])
+        if AppDelegate.isUITesting { root.addSubview(testingState) }
         window?.contentView = root
         show(scroll)
         updateSummary()
@@ -255,6 +256,14 @@ final class CompareWindowController: NSWindowController, NSTableViewDataSource, 
         Task { await other?.scrollToSourceLine(target) }
     }
 
+    private lazy var testingState: NSView = {
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: 1, height: 1))
+        view.setAccessibilityElement(true)
+        view.setAccessibilityRole(.staticText)
+        view.setAccessibilityIdentifier("CompareState")
+        return view
+    }()
+
     /// UI testing: blocks tinted on each side ("left/right").
     private(set) var lastTints = ""
 
@@ -274,7 +283,7 @@ final class CompareWindowController: NSWindowController, NSTableViewDataSource, 
         let leftCount = await leftRenderer.tintBlocks(leftTints)
         let rightCount = await rightRenderer.tintBlocks(rightTints)
         lastTints = "\(leftCount)/\(rightCount)"
-        window?.contentView?.setAccessibilityValue("tints=\(lastTints)")
+        testingState.setAccessibilityValue("tints=\(lastTints)")
     }
 
     // MARK: Table

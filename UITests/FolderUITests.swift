@@ -363,14 +363,21 @@ final class FolderUITests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: base) }
         func git(_ arguments: String...) throws {
             let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+            // The real binary: /usr/bin/git runs xcrun, which refuses to run in the (sandboxed) test runner.
+            let candidates = ["/Applications/Xcode.app/Contents/Developer/usr/bin/git", "/Library/Developer/CommandLineTools/usr/bin/git",
+                              "/opt/homebrew/bin/git", "/usr/local/bin/git"]
+            let binary = try XCTUnwrap(candidates.first { FileManager.default.isExecutableFile(atPath: $0) }, "no git binary for the test")
+            process.executableURL = URL(fileURLWithPath: binary)
             process.arguments = arguments
             process.currentDirectoryURL = repo
             process.environment = ["GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid", "GIT_COMMITTER_NAME": "Test",
                                    "GIT_COMMITTER_EMAIL": "test@example.invalid", "HOME": base.path, "PATH": "/usr/bin:/bin"]
+            let errors = Pipe()
+            process.standardError = errors
             try process.run()
+            let message = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
             process.waitUntilExit()
-            XCTAssertEqual(process.terminationStatus, 0, "git \(arguments.joined(separator: " "))")
+            XCTAssertEqual(process.terminationStatus, 0, "git \(arguments.joined(separator: " ")): \(message)")
         }
         try git("init", "-q", "-b", "main")
         try Data("# Project\n\nThe old paragraph.\n\nUnchanged ending.\n".utf8).write(to: repo.appending(path: "README.md"))
@@ -389,7 +396,7 @@ final class FolderUITests: XCTestCase {
         let text = summary.value as? String ?? summary.label
         XCTAssertTrue(text.contains("1 changed") && text.contains("Last Commit"), text)
         app.radioButtons["Rendered"].click()
-        let compare = app.windows.matching(NSPredicate(format: "title BEGINSWITH 'Compare'")).firstMatch
+        let compare = app.descendants(matching: .any).matching(identifier: "CompareState").firstMatch
         let deadline = Date().addingTimeInterval(20)
         while Date() < deadline, !((compare.value as? String ?? "").hasPrefix("tints=")) { RunLoop.current.run(until: Date().addingTimeInterval(0.2)) }
         let tints = compare.value as? String ?? ""
